@@ -82,7 +82,7 @@ jobs:
       - name: Run the examples in DOSBox-X
         run: |
           mkdir -p shots
-          SHOT=shots/dos-ddplasma.png SHOT_DELAY=5 \
+          SHOT=shots/dos-ddplasma.png SHOT_DELAY=9 \
             sh tools/run-dosbox.sh build-dos32/examples/ddplasma.exe "ddplasma: 600 frames" 600
           SHOT=shots/dos-wingdemo.png SHOT_DELAY=5 \
             sh tools/run-dosbox.sh build-dos32/examples/wingdemo.exe "wingdemo: 300 frames" 300
