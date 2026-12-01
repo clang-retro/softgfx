@@ -4,7 +4,7 @@ This document gives the scope of softgfx and the order of the work.
 
 ## Goal
 
-softgfx is a clean-room implementation of graphics, sound and input APIs
+softgfx is a clean-room implementation of graphics, sound, input and network APIs
 of old PC games. It operates on many platforms. It uses
 [softgl](https://github.com/clang-retro/softgl) for 3D drawing.
 softgl stays a separate OpenGL library. softgfx uses it as a dependency.
@@ -27,6 +27,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 |
 | DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
 | DirectInput | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 |
+| DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
 | Glide 2.x | `glide.h` | `libsgfx-glide.a` | Milestone 4 |
 | Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
@@ -44,6 +45,11 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
    and clippers. It shows the primary surface through the core display.
 5. **Direct3D** (later). It draws into DirectDraw surfaces through
    softgl.
+
+DirectPlay is in softgfx, not in the Win32 SDK. Its service provider
+for TCP/IP and UDP uses the sockets of each target (BSD sockets, Winsock,
+or a packet driver on DOS). A loopback provider in memory is for the
+tests.
 
 ## Display back ends
 
