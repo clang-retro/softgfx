@@ -33,9 +33,6 @@ Each build has one display back end. Set it with `BACKEND`.
 - On Win16, `malloc` cannot give a block of more than 32 KiB. softgfx
   gets the pixel memory of surfaces and WinG bitmaps from `GlobalAlloc`.
   Each block is at most 64 KiB.
-- On Win16 and Win32, softgfx does the stretch of a frame or of
-  `WinGStretchBlt` itself (nearest pixel). GDI only copies rows without a
-  change of size. Wine shows a stretched 8-bit DIB with the wrong colors.
 
 ## dos
 

@@ -127,6 +127,11 @@ jobs:
         run: |
           make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
             CC="$CLANG_RETRO/bin/clang --config=win16.cfg -mcmodel=large" CFLAGS="-Os -Werror" all examples
+          # wingdemo must use the WinG of softgfx, not WING.DLL.
+          if strings build-win16/examples/wingdemo.exe | grep -qx WING; then
+            echo "::error::wingdemo.exe imports WING.DLL"
+            exit 1
+          fi
       - name: Build for Windows 95
         run: |
           make -j"$(nproc)" OUT=build-win95 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
