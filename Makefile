@@ -54,7 +54,7 @@ else
 GDI_SRC := src/wing/minigdi.c
 endif
 
-CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/platform/$(BACKEND).c
+CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c src/platform/$(BACKEND).c
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 

@@ -31,6 +31,11 @@ typedef struct sgfx_window *sgfx_hwnd;
 #define SGFX_MAX_BITMAP 0x7FFFFFFFL
 #endif
 
+/* Pixel memory. On Win16 a block can be up to 64 KiB (malloc stops at
+ * 32 KiB there). sgfx_big_alloc gives zeroed memory. */
+void *sgfx_big_alloc(long size);
+void sgfx_big_free(void *p);
+
 /* The special keys (as in softgfx.h). */
 #define SGFX_KEY_ESCAPE 27
 #define SGFX_KEY_ENTER 13

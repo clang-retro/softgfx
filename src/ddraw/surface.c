@@ -102,7 +102,7 @@ static void free_surface(dd_surface *s) {
     s->clipper->iface.lpVtbl->Release(&s->clipper->iface);
   if (s->dd && s->dd->primary == s)
     s->dd->primary = NULL;
-  free(s->mem);
+  sgfx_big_free(s->mem);
   free(s);
 }
 
@@ -722,7 +722,7 @@ static HRESULT STDMETHODCALLTYPE surf_SetSurfaceDesc(SURF FAR *This, LPDDSURFACE
                       ? (long)desc->lPitch
                       : (long)s->bits.width * sgfx_bytes_pp(&f);
   s->bits.fmt = f;
-  free(s->mem);
+  sgfx_big_free(s->mem);
   s->mem = NULL;
   s->bits.bits = (uint8_t *)desc->lpSurface;
   return DD_OK;
@@ -999,7 +999,7 @@ static dd_surface *new_surface(dd_object *dd, int width, int height, const sgfx_
     *hr = DDERR_OUTOFMEMORY;
     return NULL;
   }
-  s->mem = calloc(1, (size_t)size);
+  s->mem = sgfx_big_alloc(size);
   if (!s->mem) {
     free(s);
     *hr = DDERR_OUTOFMEMORY;

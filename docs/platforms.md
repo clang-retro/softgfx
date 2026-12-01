@@ -30,6 +30,9 @@ Each build has one display back end. Set it with `BACKEND`.
   bitmaps to 24 bits in bands of about 32 KiB.
 - On Win16, the back end gets the instance handle from the start code
   of the C library (`__win16_hinstance`).
+- On Win16, `malloc` cannot give a block of more than 32 KiB. softgfx
+  gets the pixel memory of surfaces and WinG bitmaps from `GlobalAlloc`.
+  Each block is at most 64 KiB.
 
 ## dos
 

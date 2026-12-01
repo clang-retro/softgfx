@@ -17,7 +17,7 @@
 void sgfx_dib_free(sgfx_dib *dib) {
   if (!dib)
     return;
-  free(dib->mem);
+  sgfx_big_free(dib->mem);
   free(dib);
 }
 
@@ -94,7 +94,7 @@ HBITMAP WINAPI WinGCreateBitmap(HDC hdc, BITMAPINFO const FAR *pHeader, void FAR
   dib = (sgfx_dib *)calloc(1, sizeof(*dib));
   if (!dib)
     return 0;
-  dib->mem = calloc(1, (size_t)size);
+  dib->mem = sgfx_big_alloc(size);
   if (!dib->mem) {
     free(dib);
     return 0;
