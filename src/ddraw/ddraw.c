@@ -304,8 +304,8 @@ static HRESULT do_get_gdi_surface(dd_object *dd, LPDIRECTDRAWSURFACE FAR *out) {
   *out = NULL;
   if (!dd->primary)
     return DDERR_NOTFOUND;
-  dd->primary->iface.lpVtbl->AddRef(&dd->primary->iface);
-  *out = (LPDIRECTDRAWSURFACE)&dd->primary->iface;
+  dd->primary->iface1.lpVtbl->AddRef(&dd->primary->iface1);
+  *out = &dd->primary->iface1;
   return DD_OK;
 }
 

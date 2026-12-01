@@ -211,6 +211,66 @@ static void test_16bit(HWND hwnd) {
   dd->lpVtbl->Release(dd);
 }
 
+/* Tests the surface interface versions 1 to 3 and blits between them. */
+static void test_versions(HWND hwnd) {
+  LPDIRECTDRAW dd;
+  LPDIRECTDRAWSURFACE a, b, a1, primary;
+  LPDIRECTDRAWSURFACE2 b2;
+  LPDIRECTDRAWSURFACE3 a3, p3, back3 = NULL;
+  DDSURFACEDESC d;
+  DDSCAPS caps;
+  DDBLTFX fx;
+  CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
+  CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
+  CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 8) == DD_OK);
+  a = offscreen(dd, 4, 4);
+  b = offscreen(dd, 4, 4);
+  CHECK(a->lpVtbl->QueryInterface(a, &IID_IDirectDrawSurface3, (void **)&a3) == DD_OK);
+  CHECK(b->lpVtbl->QueryInterface(b, &IID_IDirectDrawSurface2, (void **)&b2) == DD_OK);
+  CHECK((void *)a3 != (void *)a && (void *)b2 != (void *)b);
+  CHECK(a3->lpVtbl->QueryInterface(a3, &IID_IDirectDrawSurface, (void **)&a1) == DD_OK);
+  CHECK(a1 == a);
+
+  /* Fill b with 7 through version 2, copy it to a through version 3 with
+   * a version 2 source, and read a through version 1. */
+  memset(&fx, 0, sizeof(fx));
+  fx.dwSize = sizeof(fx);
+  fx.dwFillColor = 7;
+  CHECK(b2->lpVtbl->Blt(b2, NULL, NULL, NULL, DDBLT_COLORFILL, &fx) == DD_OK);
+  CHECK(a3->lpVtbl->BltFast(a3, 0, 0, (LPDIRECTDRAWSURFACE3)b2, NULL, 0) == DD_OK);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(a->lpVtbl->Lock(a, NULL, &d, DDLOCK_WAIT, NULL) == DD_OK);
+  CHECK(((uint8_t *)d.lpSurface)[0] == 7 && ((uint8_t *)d.lpSurface)[3 * d.lPitch + 3] == 7);
+  CHECK(a->lpVtbl->Unlock(a, NULL) == DD_OK);
+
+  /* GetAttachedSurface gives a pointer of the version of the caller. */
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT;
+  d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+  d.dwBackBufferCount = 1;
+  CHECK(dd->lpVtbl->CreateSurface(dd, &d, &primary, NULL) == DD_OK);
+  CHECK(primary->lpVtbl->QueryInterface(primary, &IID_IDirectDrawSurface3, (void **)&p3) == DD_OK);
+  caps.dwCaps = DDSCAPS_BACKBUFFER;
+  CHECK(p3->lpVtbl->GetAttachedSurface(p3, &caps, &back3) == DD_OK);
+  CHECK(back3 != NULL);
+  if (back3) {
+    CHECK(back3->lpVtbl->BltFast(back3, 0, 0, (LPDIRECTDRAWSURFACE3)b, NULL, 0) == DD_OK);
+    CHECK(p3->lpVtbl->Flip(p3, NULL, DDFLIP_WAIT) == DD_OK);
+    back3->lpVtbl->Release(back3);
+  }
+  p3->lpVtbl->Release(p3);
+  CHECK(primary->lpVtbl->Release(primary) == 0);
+
+  a1->lpVtbl->Release(a1);
+  a3->lpVtbl->Release(a3);
+  b2->lpVtbl->Release(b2);
+  CHECK(a->lpVtbl->Release(a) == 0);
+  CHECK(b->lpVtbl->Release(b) == 0);
+  CHECK(dd->lpVtbl->Release(dd) == 0);
+}
+
 /* Runs the tests. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("ddraw test", 320, 200);
@@ -218,6 +278,7 @@ int main(void) {
   if (hwnd) {
     test_8bit(hwnd);
     test_16bit(hwnd);
+    test_versions(hwnd);
     SgfxDestroyWindow(hwnd);
   }
   return DONE("ddraw");

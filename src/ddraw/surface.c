@@ -14,6 +14,33 @@
 
 typedef IDirectDrawSurface3 SURF;
 
+/* The interface tables. They are defined at the end of this file. */
+static const IDirectDrawSurfaceVtbl surf1_vtbl;
+static const IDirectDrawSurface2Vtbl surf2_vtbl;
+static const IDirectDrawSurface3Vtbl surf3_vtbl;
+
+/* Gives the surface of an interface pointer of any version, or NULL when
+ * p is NULL or is not a softgfx surface. */
+dd_surface *dd_surf(const void FAR *p) {
+  const void *vt;
+  if (!p)
+    return NULL;
+  vt = (const void *)((const IDirectDrawSurface FAR *)p)->lpVtbl;
+  if (vt == (const void *)&surf1_vtbl)
+    return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface1));
+  if (vt == (const void *)&surf2_vtbl)
+    return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface2));
+  if (vt == (const void *)&surf3_vtbl)
+    return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface3));
+  return NULL;
+}
+
+/* Gives the version 3 pointer of a surface pointer of any version. */
+static SURF FAR *to3(const void FAR *p) {
+  dd_surface *s = dd_surf(p);
+  return s ? &s->iface3 : NULL;
+}
+
 /* The IID of IUnknown. */
 static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 
@@ -82,12 +109,18 @@ static void free_surface(dd_surface *s) {
 /* Gives the surface for IUnknown and IDirectDrawSurface 1 to 3. */
 static HRESULT STDMETHODCALLTYPE surf_QueryInterface(SURF FAR *This, REFIID riid, LPVOID FAR *ppv) {
   const GUID *g = (const GUID *)riid;
+  dd_surface *s = DD_SURF(This);
   if (!ppv)
     return E_POINTER;
-  if (dd_guid_equal(g, &iid_unknown) || dd_guid_equal(g, &IID_IDirectDrawSurface) ||
-      dd_guid_equal(g, &IID_IDirectDrawSurface2) || dd_guid_equal(g, &IID_IDirectDrawSurface3)) {
-    front_of(DD_SURF(This))->ref++;
-    *ppv = This;
+  *ppv = NULL;
+  if (dd_guid_equal(g, &iid_unknown) || dd_guid_equal(g, &IID_IDirectDrawSurface))
+    *ppv = &s->iface1;
+  else if (dd_guid_equal(g, &IID_IDirectDrawSurface2))
+    *ppv = &s->iface2;
+  else if (dd_guid_equal(g, &IID_IDirectDrawSurface3))
+    *ppv = &s->iface3;
+  if (*ppv) {
+    front_of(s)->ref++;
     return DD_OK;
   }
   *ppv = NULL;
@@ -318,8 +351,8 @@ static HRESULT STDMETHODCALLTYPE surf_EnumAttachedSurfaces(SURF FAR *This, LPVOI
     return DDERR_INVALIDPARAMS;
   if (s->next && s->next != front_of(s)) {
     describe(s->next, &desc);
-    surf_AddRef(&s->next->iface);
-    cb((LPDIRECTDRAWSURFACE)&s->next->iface, &desc, ctx);
+    surf_AddRef(&s->next->iface3);
+    cb(&s->next->iface1, &desc, ctx);
   }
   return DD_OK;
 }
@@ -348,7 +381,7 @@ static HRESULT STDMETHODCALLTYPE surf_Flip(SURF FAR *This, LPDIRECTDRAWSURFACE3 
     return DDERR_SURFACEBUSY;
   if (override) {
     dd_surface *o = DD_SURF(override);
-    if (o->owner != f || o == f)
+    if (!o || o->owner != f || o == f)
       return DDERR_INVALIDPARAMS;
     bits = f->bits.bits;
     mem = f->mem;
@@ -383,8 +416,8 @@ static HRESULT STDMETHODCALLTYPE surf_GetAttachedSurface(SURF FAR *This, LPDDSCA
     return DDERR_INVALIDPARAMS;
   *out = NULL;
   if (s->next && (s->next->caps & caps->dwCaps) == caps->dwCaps) {
-    surf_AddRef(&s->next->iface);
-    *out = &s->next->iface;
+    surf_AddRef(&s->next->iface3);
+    *out = &s->next->iface3;
     return DD_OK;
   }
   return DDERR_NOTFOUND;
@@ -695,7 +728,7 @@ static HRESULT STDMETHODCALLTYPE surf_SetSurfaceDesc(SURF FAR *This, LPDDSURFACE
   return DD_OK;
 }
 
-static const IDirectDrawSurface3Vtbl surf_vtbl = {
+static const IDirectDrawSurface3Vtbl surf3_vtbl = {
     surf_QueryInterface,
     surf_AddRef,
     surf_Release,
@@ -738,6 +771,214 @@ static const IDirectDrawSurface3Vtbl surf_vtbl = {
     surf_SetSurfaceDesc,
 };
 
+/* The functions of the tables of versions 1 and 2. Each one changes the
+ * surface pointers to version 3 and calls the version 3 function. I is
+ * the interface type, S is the surface pointer type and M is the field of
+ * the interface in dd_surface. */
+#define SURF_THUNKS(V, I, S, M)                                                                    \
+  /* Gives the surface for an interface. */                                                       \
+  static HRESULT STDMETHODCALLTYPE surf##V##_QueryInterface(I FAR *This, REFIID r,                 \
+                                                            LPVOID FAR *ppv) {                     \
+    return surf_QueryInterface(to3(This), r, ppv);                                                 \
+  }                                                                                                \
+  /* Adds a reference. */                                                                          \
+  static ULONG STDMETHODCALLTYPE surf##V##_AddRef(I FAR *This) {                                   \
+    return surf_AddRef(to3(This));                                                                 \
+  }                                                                                                \
+  /* Removes a reference. */                                                                       \
+  static ULONG STDMETHODCALLTYPE surf##V##_Release(I FAR *This) {                                  \
+    return surf_Release(to3(This));                                                                \
+  }                                                                                                \
+  /* Attaches a surface. */                                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_AddAttachedSurface(I FAR *This, S a) {                \
+    return surf_AddAttachedSurface(to3(This), to3(a));                                             \
+  }                                                                                                \
+  /* Marks an overlay area. */                                                                     \
+  static HRESULT STDMETHODCALLTYPE surf##V##_AddOverlayDirtyRect(I FAR *This, LPRECT r) {          \
+    return surf_AddOverlayDirtyRect(to3(This), r);                                                 \
+  }                                                                                                \
+  /* Copies, stretches or fills. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Blt(I FAR *This, LPRECT d, S s, LPRECT sr, DWORD f,  \
+                                                 LPDDBLTFX fx) {                                   \
+    return surf_Blt(to3(This), d, to3(s), sr, f, fx);                                              \
+  }                                                                                                \
+  /* Does a list of blits. */                                                                      \
+  static HRESULT STDMETHODCALLTYPE surf##V##_BltBatch(I FAR *This, LPDDBLTBATCH b, DWORD n,        \
+                                                      DWORD f) {                                   \
+    return surf_BltBatch(to3(This), b, n, f);                                                      \
+  }                                                                                                \
+  /* Copies without a change of size. */                                                           \
+  static HRESULT STDMETHODCALLTYPE surf##V##_BltFast(I FAR *This, DWORD x, DWORD y, S s,           \
+                                                     LPRECT sr, DWORD t) {                         \
+    return surf_BltFast(to3(This), x, y, to3(s), sr, t);                                           \
+  }                                                                                                \
+  /* Detaches a surface. */                                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_DeleteAttachedSurface(I FAR *This, DWORD f, S a) {    \
+    return surf_DeleteAttachedSurface(to3(This), f, to3(a));                                       \
+  }                                                                                                \
+  /* Calls cb for the attached surfaces. */                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumAttachedSurfaces(I FAR *This, LPVOID c,           \
+                                                                  LPDDENUMSURFACESCALLBACK cb) {   \
+    return surf_EnumAttachedSurfaces(to3(This), c, cb);                                            \
+  }                                                                                                \
+  /* Calls cb for the overlays. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumOverlayZOrders(I FAR *This, DWORD f, LPVOID c,    \
+                                                                LPDDENUMSURFACESCALLBACK cb) {     \
+    return surf_EnumOverlayZOrders(to3(This), f, c, cb);                                           \
+  }                                                                                                \
+  /* Flips the chain. */                                                                           \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Flip(I FAR *This, S o, DWORD f) {                     \
+    return surf_Flip(to3(This), to3(o), f);                                                        \
+  }                                                                                                \
+  /* Gives the back buffer as a pointer of the same version. */                                    \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetAttachedSurface(I FAR *This, LPDDSCAPS c,          \
+                                                                S FAR *out) {                      \
+    LPDIRECTDRAWSURFACE3 o = NULL;                                                                 \
+    HRESULT hr = surf_GetAttachedSurface(to3(This), c, out ? &o : NULL);                           \
+    if (out)                                                                                       \
+      *out = o ? &dd_surf(o)->M : NULL;                                                            \
+    return hr;                                                                                     \
+  }                                                                                                \
+  /* Gives the blit status. */                                                                     \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetBltStatus(I FAR *This, DWORD f) {                  \
+    return surf_GetBltStatus(to3(This), f);                                                        \
+  }                                                                                                \
+  /* Gives the caps. */                                                                            \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetCaps(I FAR *This, LPDDSCAPS c) {                   \
+    return surf_GetCaps(to3(This), c);                                                             \
+  }                                                                                                \
+  /* Gives the clipper. */                                                                         \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetClipper(I FAR *This,                               \
+                                                        LPDIRECTDRAWCLIPPER FAR *c) {              \
+    return surf_GetClipper(to3(This), c);                                                          \
+  }                                                                                                \
+  /* Gives a color key. */                                                                         \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetColorKey(I FAR *This, DWORD f, LPDDCOLORKEY k) {   \
+    return surf_GetColorKey(to3(This), f, k);                                                      \
+  }                                                                                                \
+  /* Gives a device context. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetDC(I FAR *This, HDC FAR *h) {                      \
+    return surf_GetDC(to3(This), h);                                                               \
+  }                                                                                                \
+  /* Gives the flip status. */                                                                     \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetFlipStatus(I FAR *This, DWORD f) {                 \
+    return surf_GetFlipStatus(to3(This), f);                                                       \
+  }                                                                                                \
+  /* Gives the overlay position. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetOverlayPosition(I FAR *This, LPLONG x, LPLONG y) { \
+    return surf_GetOverlayPosition(to3(This), x, y);                                               \
+  }                                                                                                \
+  /* Gives the palette. */                                                                         \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetPalette(I FAR *This,                               \
+                                                        LPDIRECTDRAWPALETTE FAR *p) {              \
+    return surf_GetPalette(to3(This), p);                                                          \
+  }                                                                                                \
+  /* Gives the pixel format. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetPixelFormat(I FAR *This, LPDDPIXELFORMAT p) {      \
+    return surf_GetPixelFormat(to3(This), p);                                                      \
+  }                                                                                                \
+  /* Gives the surface description. */                                                             \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetSurfaceDesc(I FAR *This, LPDDSURFACEDESC d) {      \
+    return surf_GetSurfaceDesc(to3(This), d);                                                      \
+  }                                                                                                \
+  /* Initializes the surface. */                                                                   \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Initialize(I FAR *This, LPDIRECTDRAW dd,              \
+                                                        LPDDSURFACEDESC d) {                       \
+    return surf_Initialize(to3(This), dd, d);                                                      \
+  }                                                                                                \
+  /* Tells if the surface memory is lost. */                                                       \
+  static HRESULT STDMETHODCALLTYPE surf##V##_IsLost(I FAR *This) {                                 \
+    return surf_IsLost(to3(This));                                                                 \
+  }                                                                                                \
+  /* Locks the surface memory. */                                                                  \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Lock(I FAR *This, LPRECT r, LPDDSURFACEDESC d,        \
+                                                  DWORD f, HANDLE e) {                             \
+    return surf_Lock(to3(This), r, d, f, e);                                                       \
+  }                                                                                                \
+  /* Releases a device context. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE surf##V##_ReleaseDC(I FAR *This, HDC h) {                       \
+    return surf_ReleaseDC(to3(This), h);                                                           \
+  }                                                                                                \
+  /* Restores the surface memory. */                                                               \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Restore(I FAR *This) {                                \
+    return surf_Restore(to3(This));                                                                \
+  }                                                                                                \
+  /* Sets the clipper. */                                                                          \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetClipper(I FAR *This, LPDIRECTDRAWCLIPPER c) {      \
+    return surf_SetClipper(to3(This), c);                                                          \
+  }                                                                                                \
+  /* Sets a color key. */                                                                          \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetColorKey(I FAR *This, DWORD f, LPDDCOLORKEY k) {   \
+    return surf_SetColorKey(to3(This), f, k);                                                      \
+  }                                                                                                \
+  /* Sets the overlay position. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetOverlayPosition(I FAR *This, LONG x, LONG y) {     \
+    return surf_SetOverlayPosition(to3(This), x, y);                                               \
+  }                                                                                                \
+  /* Sets the palette. */                                                                          \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetPalette(I FAR *This, LPDIRECTDRAWPALETTE p) {      \
+    return surf_SetPalette(to3(This), p);                                                          \
+  }                                                                                                \
+  /* Unlocks the surface memory. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Unlock(I FAR *This, LPVOID p) {                       \
+    return surf_Unlock(to3(This), p);                                                              \
+  }                                                                                                \
+  /* Moves an overlay. */                                                                          \
+  static HRESULT STDMETHODCALLTYPE surf##V##_UpdateOverlay(I FAR *This, LPRECT a, S d, LPRECT b,   \
+                                                           DWORD f, LPDDOVERLAYFX fx) {            \
+    return surf_UpdateOverlay(to3(This), a, to3(d), b, f, fx);                                     \
+  }                                                                                                \
+  /* Shows the overlays. */                                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_UpdateOverlayDisplay(I FAR *This, DWORD f) {          \
+    return surf_UpdateOverlayDisplay(to3(This), f);                                                \
+  }                                                                                                \
+  /* Changes the overlay order. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE surf##V##_UpdateOverlayZOrder(I FAR *This, DWORD f, S r) {      \
+    return surf_UpdateOverlayZOrder(to3(This), f, to3(r));                                         \
+  }
+
+/* The table entries that all versions have. */
+#define SURF_ENTRIES(V)                                                                            \
+  surf##V##_QueryInterface, surf##V##_AddRef, surf##V##_Release, surf##V##_AddAttachedSurface,     \
+      surf##V##_AddOverlayDirtyRect, surf##V##_Blt, surf##V##_BltBatch, surf##V##_BltFast,         \
+      surf##V##_DeleteAttachedSurface, surf##V##_EnumAttachedSurfaces,                             \
+      surf##V##_EnumOverlayZOrders, surf##V##_Flip, surf##V##_GetAttachedSurface,                  \
+      surf##V##_GetBltStatus, surf##V##_GetCaps, surf##V##_GetClipper, surf##V##_GetColorKey,      \
+      surf##V##_GetDC, surf##V##_GetFlipStatus, surf##V##_GetOverlayPosition,                      \
+      surf##V##_GetPalette, surf##V##_GetPixelFormat, surf##V##_GetSurfaceDesc,                    \
+      surf##V##_Initialize, surf##V##_IsLost, surf##V##_Lock, surf##V##_ReleaseDC,                 \
+      surf##V##_Restore, surf##V##_SetClipper, surf##V##_SetColorKey,                              \
+      surf##V##_SetOverlayPosition, surf##V##_SetPalette, surf##V##_Unlock,                        \
+      surf##V##_UpdateOverlay, surf##V##_UpdateOverlayDisplay, surf##V##_UpdateOverlayZOrder
+
+SURF_THUNKS(1, IDirectDrawSurface, LPDIRECTDRAWSURFACE, iface1)
+SURF_THUNKS(2, IDirectDrawSurface2, LPDIRECTDRAWSURFACE2, iface2)
+
+/* Gives the IDirectDraw interface (version 2). */
+static HRESULT STDMETHODCALLTYPE surf2_GetDDInterface(IDirectDrawSurface2 FAR *This,
+                                                      LPVOID FAR *out) {
+  return surf_GetDDInterface(to3(This), out);
+}
+
+/* Locks the memory pages (version 2). */
+static HRESULT STDMETHODCALLTYPE surf2_PageLock(IDirectDrawSurface2 FAR *This, DWORD flags) {
+  return surf_PageLock(to3(This), flags);
+}
+
+/* Unlocks the memory pages (version 2). */
+static HRESULT STDMETHODCALLTYPE surf2_PageUnlock(IDirectDrawSurface2 FAR *This, DWORD flags) {
+  return surf_PageUnlock(to3(This), flags);
+}
+
+static const IDirectDrawSurfaceVtbl surf1_vtbl = {SURF_ENTRIES(1)};
+
+static const IDirectDrawSurface2Vtbl surf2_vtbl = {
+    SURF_ENTRIES(2),
+    surf2_GetDDInterface,
+    surf2_PageLock,
+    surf2_PageUnlock,
+};
+
 /* Makes one surface of width x height in format f with the caps. */
 static dd_surface *new_surface(dd_object *dd, int width, int height, const sgfx_format *f,
                                DWORD caps, HRESULT *hr) {
@@ -764,7 +1005,10 @@ static dd_surface *new_surface(dd_object *dd, int width, int height, const sgfx_
     *hr = DDERR_OUTOFMEMORY;
     return NULL;
   }
-  s->iface.lpVtbl = (void *)&surf_vtbl; /* const in some headers only */
+  /* The tables are const in some headers only. */
+  s->iface1.lpVtbl = (void *)&surf1_vtbl;
+  s->iface2.lpVtbl = (void *)&surf2_vtbl;
+  s->iface3.lpVtbl = (void *)&surf3_vtbl;
   s->ref = 1;
   s->dd = dd;
   s->caps = caps;
@@ -836,7 +1080,7 @@ HRESULT dd_surface_create(dd_object *dd, const DDSURFACEDESC *desc, LPDIRECTDRAW
       dd_surface *b = new_surface(dd, dd->mode_w, dd->mode_h, &f, bcaps, &hr);
       if (!b) {
         prev->next = s;
-        surf_Release(&s->iface);
+        surf_Release(&s->iface3);
         return hr;
       }
       b->owner = s;
@@ -846,7 +1090,7 @@ HRESULT dd_surface_create(dd_object *dd, const DDSURFACEDESC *desc, LPDIRECTDRAW
     if (n)
       prev->next = s;
     dd->primary = s;
-    *out = (LPDIRECTDRAWSURFACE)&s->iface;
+    *out = &s->iface1;
     return DD_OK;
   }
   if ((desc->dwFlags & (DDSD_WIDTH | DDSD_HEIGHT)) != (DDSD_WIDTH | DDSD_HEIGHT))
@@ -874,6 +1118,6 @@ HRESULT dd_surface_create(dd_object *dd, const DDSURFACEDESC *desc, LPDIRECTDRAW
     s->ck_dst = desc->ddckCKDestBlt;
     s->ck_flags |= DDCKEY_DESTBLT;
   }
-  *out = (LPDIRECTDRAWSURFACE)&s->iface;
+  *out = &s->iface1;
   return DD_OK;
 }

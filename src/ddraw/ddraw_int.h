@@ -28,10 +28,13 @@ struct dd_object {
   sgfx_rgb default_pal[256];
 };
 
-/* A surface. One interface table serves IDirectDrawSurface, 2 and 3:
- * the tables of 1 and 2 are the start of the table of 3. */
+/* A surface. Each interface version has its own pointer and its own
+ * table, so that each call uses the correct function type. The tables of
+ * versions 1 and 2 call the functions of version 3. */
 struct dd_surface {
-  IDirectDrawSurface3 iface;
+  IDirectDrawSurface iface1;
+  IDirectDrawSurface2 iface2;
+  IDirectDrawSurface3 iface3;
   ULONG ref;
   dd_object *dd;
   DWORD caps;
@@ -65,8 +68,10 @@ struct dd_clipper {
   RGNDATA *list;
 };
 
-/* Gives the object of an IDirectDrawSurface pointer of softgfx. */
-#define DD_SURF(p) ((dd_surface *)(void *)(p))
+/* Gives the surface of an IDirectDrawSurface, 2 or 3 pointer of
+ * softgfx, or NULL when p is NULL or is not a softgfx surface. */
+dd_surface *dd_surf(const void FAR *p);
+#define DD_SURF(p) dd_surf(p)
 
 /* Shows the primary surface of dd in its window. */
 void dd_present(dd_object *dd);

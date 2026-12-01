@@ -26,6 +26,11 @@
   default), 24 bits and 32 bits.
 - `SetSurfaceDesc` (IDirectDrawSurface3) can give a surface the memory
   of the program.
+- Each surface has 3 interface pointers: 1 for each version.
+  `QueryInterface` gives the pointer of the version that you ask for.
+  `GetAttachedSurface` gives a pointer of the same version as the
+  caller. You can give a surface pointer of any version to `Blt`,
+  `BltFast` and `Flip`.
 
 ## Blits
 
