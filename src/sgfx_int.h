@@ -1,0 +1,202 @@
+/* sgfx_int.h - the internal interface of softgfx: pixel formats, blits,
+ * palettes and the display back ends.
+ *
+ * This header does not include sgfx_win.h on systems other than
+ * Windows, so that a back end can include the headers of its window
+ * system (Carbon, X11) without a conflict of names.
+ *
+ * Part of clang-retro softgfx.
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+#ifndef SGFX_INT_H
+#define SGFX_INT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(_WIN32) || defined(_WINDOWS) || defined(__WINDOWS__)
+#ifndef SGFX_WINDOWS
+#define SGFX_WINDOWS 1
+#endif
+#include <windows.h>
+typedef HWND sgfx_hwnd;
+#else
+typedef struct sgfx_window *sgfx_hwnd;
+#endif
+
+/* Win16 has no huge model: a bitmap is at most 64 KiB. */
+#if defined(_WINDOWS) && !defined(_WIN32)
+#define SGFX_MAX_BITMAP 65535L
+#else
+#define SGFX_MAX_BITMAP 0x7FFFFFFFL
+#endif
+
+/* Pixel memory. On Win16 a block can be up to 64 KiB (malloc stops at
+ * 32 KiB there). sgfx_big_alloc gives zeroed memory. */
+void *sgfx_big_alloc(long size);
+void sgfx_big_free(void *p);
+
+/* The special keys (as in softgfx.h). */
+#define SGFX_KEY_ESCAPE 27
+#define SGFX_KEY_ENTER 13
+#define SGFX_KEY_LEFT 0x101
+#define SGFX_KEY_RIGHT 0x102
+#define SGFX_KEY_UP 0x103
+#define SGFX_KEY_DOWN 0x104
+
+/* A palette entry. */
+typedef struct sgfx_rgb {
+  uint8_t r, g, b, flags;
+} sgfx_rgb;
+
+/* A pixel format. bpp is 8 (indexed), 16, 24 or 32. The masks are 0
+ * for 8 bits for each pixel. */
+typedef struct sgfx_format {
+  int bpp;
+  uint32_t rmask, gmask, bmask;
+} sgfx_format;
+
+/* A rectangle: its top-left corner and its size. */
+typedef struct sgfx_irect {
+  int x, y, w, h;
+} sgfx_irect;
+
+/* A bitmap in memory. Row 0 is the top row. pal is the palette of an
+ * 8-bit bitmap (256 entries) or NULL. */
+typedef struct sgfx_bits {
+  uint8_t *bits;
+  long pitch;
+  int width, height;
+  sgfx_format fmt;
+  const sgfx_rgb *pal;
+} sgfx_bits;
+
+/* Core functions (src/core). */
+
+/* Gives the number of bytes of a pixel of format f. */
+int sgfx_bytes_pp(const sgfx_format *f);
+
+/* Sets f to the format of bpp bits for each pixel: 8 indexed, 16 as
+ * 5-6-5, 24 and 32 as 8-8-8. */
+void sgfx_format_default(sgfx_format *f, int bpp);
+
+/* Gives 1 when a and b are the same format. */
+int sgfx_format_equal(const sgfx_format *a, const sgfx_format *b);
+
+/* Gives the pixel at (x, y) of b. */
+uint32_t sgfx_get_pixel(const sgfx_bits *b, int x, int y);
+
+/* Changes the pixel at (x, y) of b to v. */
+void sgfx_put_pixel(const sgfx_bits *b, int x, int y, uint32_t v);
+
+/* Gives the color of a pixel value of format f as 0x00RRGGBB. pal is
+ * the palette of an 8-bit format. */
+uint32_t sgfx_pixel_to_rgb(const sgfx_format *f, const sgfx_rgb *pal, uint32_t v);
+
+/* Gives the pixel value of format f for the color 0x00RRGGBB. For an
+ * 8-bit format, it gives the nearest entry of pal (or of the halftone
+ * palette when pal is NULL). */
+uint32_t sgfx_rgb_to_pixel(const sgfx_format *f, const sgfx_rgb *pal, uint32_t rgb);
+
+/* Clips the rectangle r to the bitmap b. Gives 0 when nothing is left. */
+int sgfx_clip_rect(const sgfx_bits *b, sgfx_irect *r);
+
+/* Clips a copy of the rectangle sr of src to (dx, dy) of dst to the two
+ * bitmaps. Gives 0 when nothing is left. */
+int sgfx_clip_copy(const sgfx_bits *dst, int *dx, int *dy, const sgfx_bits *src, sgfx_irect *sr);
+
+/* Sets each pixel of the rectangle r of b to v. Clips r to b. */
+void sgfx_fill(const sgfx_bits *b, const sgfx_irect *r, uint32_t v);
+
+/* Copies the rectangle sr of src to (dx, dy) of dst. The two bitmaps
+ * have the same format. When keyed is not 0, the pixels of src with a
+ * value from key_lo to key_hi are not copied. The rectangles can
+ * overlap. Clips to the two bitmaps. */
+void sgfx_copy(const sgfx_bits *dst, int dx, int dy, const sgfx_bits *src, const sgfx_irect *sr,
+               int keyed, uint32_t key_lo, uint32_t key_hi);
+
+/* Copies the rectangle sr of src to the rectangle dr of dst, with a
+ * change of size (nearest pixel). The two bitmaps have the same format.
+ * mirror bit 0 mirrors left to right, bit 1 mirrors up to down. keyed,
+ * key_lo and key_hi are as for sgfx_copy. dr is clipped to dst; sr must
+ * be in src. */
+void sgfx_stretch(const sgfx_bits *dst, const sgfx_irect *dr, const sgfx_bits *src,
+                  const sgfx_irect *sr, int mirror, int keyed, uint32_t key_lo, uint32_t key_hi);
+
+/* Writes the rectangle sr of src, scaled to dw x dh pixels, to out as
+ * pixels 0x00RRGGBB. out has dpitch pixels from one row to the next. */
+void sgfx_scale_to_rgb(uint32_t *out, long dpitch, int dw, int dh, const sgfx_bits *src,
+                       const sgfx_irect *sr);
+
+/* Writes the halftone palette to pal (256 entries): the 20 static
+ * colors at 0 to 9 and 246 to 255, a 6 x 6 x 6 color cube at 10 to 225
+ * and a gray ramp at 226 to 245. */
+void sgfx_halftone_palette(sgfx_rgb *pal);
+
+/* Gives the index in the halftone palette of the cube color that is
+ * nearest to (r, g, b), with an ordered dither of level 0 to 63
+ * (32 is no dither offset). */
+int sgfx_halftone_index(int r, int g, int b, int level);
+
+/* Gives the dither level (0 to 63) of the pixel (x, y) for the dither
+ * pattern type (0: dispersed 4 x 4, 1: dispersed 8 x 8, 2: clustered
+ * 4 x 4). */
+int sgfx_dither_level(int type, int x, int y);
+
+/* Display back ends (src/platform). Each build has one back end. */
+
+/* Makes a window of width x height client pixels, or sets the nearest
+ * video mode. Gives NULL on failure. */
+sgfx_hwnd sgfx_plat_create_window(const char *title, int width, int height);
+
+/* Destroys a window of sgfx_plat_create_window. */
+void sgfx_plat_destroy_window(sgfx_hwnd w);
+
+/* Processes the events. Gives 0 when the window is closed. */
+int sgfx_plat_pump(sgfx_hwnd w);
+
+/* Gives the next key, or 0. */
+int sgfx_plat_read_key(sgfx_hwnd w);
+
+/* Gives the size of the client area of a window. */
+void sgfx_plat_client_size(sgfx_hwnd w, int *width, int *height);
+
+/* Shows the rectangle sr of src in the rectangle dr of the client area
+ * of a window. Gives 1 on success. */
+int sgfx_plat_present(sgfx_hwnd w, const sgfx_bits *src, const sgfx_irect *sr,
+                      const sgfx_irect *dr);
+
+/* Sets an exclusive display mode for a window: a video mode on DOS, a
+ * client area of that size on a window system. Gives 1 on success. */
+int sgfx_plat_set_mode(sgfx_hwnd w, int width, int height, int bpp);
+
+/* Sets the display mode of the start again. */
+void sgfx_plat_restore_mode(sgfx_hwnd w);
+
+/* Calls cb for each display mode. Stops when cb gives 0. */
+void sgfx_plat_enum_modes(int (*cb)(void *ctx, int width, int height, int bpp), void *ctx);
+
+/* Gives the current display mode. */
+void sgfx_plat_display_mode(int *width, int *height, int *bpp);
+
+/* Waits for the start of the next vertical blank, or for about one
+ * frame when the back end cannot know. */
+void sgfx_plat_wait_vblank(void);
+
+/* Gives a time in milliseconds. */
+unsigned long sgfx_plat_ticks(void);
+
+/* Gives the name of the back end. */
+const char *sgfx_plat_name(void);
+
+/* Gives the last frame of the window (memory back end only). */
+int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *height);
+
+#ifdef SGFX_WINDOWS
+/* Shows the rectangle sr of src in the rectangle dr of the DC hdc (GDI
+ * back end only). Gives 1 on success. */
+int sgfx_gdi_present_dc(HDC hdc, const sgfx_bits *src, const sgfx_irect *sr,
+                        const sgfx_irect *dr);
+#endif
+
+#endif /* SGFX_INT_H */

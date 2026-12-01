@@ -1,0 +1,101 @@
+# Scope and plan
+
+This document gives the scope of softgfx and the order of the work.
+
+## Goal
+
+softgfx is a clean-room implementation of graphics, sound and input APIs
+of old PC games. It operates on many platforms. It uses
+[softgl](https://github.com/clang-retro/softgl) for 3D drawing.
+softgl stays a separate OpenGL library. softgfx uses it as a dependency.
+
+## Rules
+
+- Write all code and all headers here. Do not copy code from Wine, DXVK
+  or vendor SDKs. Use only published API documentation.
+- The license is Apache-2.0 WITH LLVM-exception.
+- Do not use trademarks in the names of the repository or the libraries.
+- Each API is a compile-time option. Each API is a separate static
+  library. A program links only the APIs that it uses.
+
+## APIs
+
+| API | Header | Library | Status |
+| --- | --- | --- | --- |
+| WinG 1.0 | `wing.h` | `libsgfx-wing.a` | Milestone 1 |
+| DirectDraw (DirectX 3 to 7) | `ddraw.h` | `libsgfx-ddraw.a` | Milestone 1 |
+| Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 |
+| DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
+| DirectInput | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 |
+| Glide 2.x | `glide.h` | `libsgfx-glide.a` | Milestone 4 |
+| Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
+| Direct3D 8 and 9 (shaders) | - | - | Not in scope |
+
+## Layers
+
+1. **Core** (`libsgfx.a`). Pixel formats, blits, color keys, palettes,
+   the halftone palette and the display interface.
+2. **Display back ends** (in `libsgfx.a`). Each back end opens a window
+   or a video mode and shows a frame. One back end is compiled for each
+   target.
+3. **WinG** (`libsgfx-wing.a`). The base layer for 2D. It gives DIBs
+   that the program writes directly, and blits to the window.
+4. **DirectDraw** (`libsgfx-ddraw.a`). Surfaces, flips, blits, palettes
+   and clippers. It shows the primary surface through the core display.
+5. **Direct3D** (later). It draws into DirectDraw surfaces through
+   softgl.
+
+## Display back ends
+
+| Target | Back end | Notes |
+| --- | --- | --- |
+| Linux and other Unix systems | X11 (`XPutImage`) | Milestone 1 |
+| Mac OS X 10.0 to 10.7 | Carbon window, QuickDraw `CopyBits` | Milestone 1 |
+| Windows 3.0 and 3.1 (Win16) | GDI (`SetDIBitsToDevice`, `StretchDIBits`) | Milestone 1 |
+| 32-bit DOS (`i386-pc-msdos`) | VGA mode 13h, VESA linear frame buffer | Milestone 1 |
+| Win32 | GDI, or the real DirectX | Later |
+| Any | Memory (no window) | For the tests |
+
+## Milestone 1
+
+A DirectDraw sample and a WinG sample operate on Linux, Mac OS X,
+Win16 and 32-bit DOS.
+
+- The clean-room headers `wing.h` and `ddraw.h`.
+- The core blits for 8, 16 and 32 bits for each pixel.
+- WinG: `WinGCreateDC`, `WinGRecommendDIBFormat`, `WinGCreateBitmap`,
+  `WinGGetDIBPointer`, the color table functions, the halftone palette
+  and brush, `WinGBitBlt` and `WinGStretchBlt`.
+- DirectDraw: `DirectDrawCreate`, `IDirectDraw` and `IDirectDraw2`,
+  display modes, primary surfaces with back buffers, off-screen
+  surfaces, `Lock`, `Blt`, `BltFast`, `Flip`, color keys, palettes and
+  clippers.
+- Tests that run with the memory back end on the CI.
+- Builds for the four targets on the CI. Runs in DOSBox-X and Wine
+  where possible.
+
+## Milestone 2
+
+Direct3D immediate mode on softgl: execute buffers (DirectX 3 and 5),
+`DrawPrimitive` (DirectX 5 to 7), textures, Z-buffers and the
+`IDirect3DDevice7` interface.
+
+## Milestone 3
+
+- DirectSound: a software mixer. Back ends: OSS and ALSA on Linux,
+  Sound Manager on Mac OS X, Sound Blaster on DOS.
+- DirectInput: keyboard, mouse and joystick. On DOS: the keyboard
+  interrupt, the INT 33h mouse driver and the game port.
+
+## Milestone 4
+
+Glide 2.x on softgl. softgl already has a Glide back end that calls
+Glide. This library is the opposite: it gives the Glide API and draws
+with softgl.
+
+## Limits of milestone 1
+
+- Win16 has no huge model. A surface or a DIB is at most 64 KiB in
+  Win16 programs. A 320 x 200 surface with 8 bits for each pixel fits.
+- The Mac OS X build is compiled on the CI. It is not linked or run
+  there yet.
