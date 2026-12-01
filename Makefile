@@ -102,9 +102,12 @@ $(OUT)/examples/ddplasma$(EXE): examples/ddplasma.c $(OUT)/libsgfx-ddraw.a $(OUT
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(LDFLAGS) $(BACKEND_LIBS) $(LDLIBS) -o $@
 
-$(OUT)/examples/wingdemo$(EXE): examples/wingdemo.c $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a
+# wingdemo links the WinG objects, not libsgfx-wing.a. On Win16 the
+# import list of the toolchain has the functions of WING.DLL, and the
+# linker uses an import before it searches a library. See docs/wing.md.
+$(OUT)/examples/wingdemo$(EXE): examples/wingdemo.c $(call obj,$(WING_SRCS)) $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a $(LDFLAGS) $(BACKEND_LIBS) $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(call obj,$(WING_SRCS)) $(OUT)/libsgfx.a $(LDFLAGS) $(BACKEND_LIBS) $(LDLIBS) -o $@
 
 # The tests use the memory back end, in a build of their own.
 TESTS := core_test ddraw_test wing_test

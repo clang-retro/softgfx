@@ -48,3 +48,21 @@ On systems other than Windows, `sgfx_win.h` declares a small GDI:
   program makes its next WinG bitmap.
 - On Win16, a WinG bitmap is at most 64 KiB, and only 8 and 24 bits
   show without a change of format.
+
+## Linking on Win16
+
+The import list of the clang-retro toolchain for Win16
+(`lib/win16/windows.lnk`) has the functions of `WING.DLL`. The linker
+uses an import before it searches a library. Thus, if you link
+`libsgfx-wing.a` as a library, the program calls `WING.DLL` and not
+softgfx.
+
+Link the objects of softgfx WinG directly (`src/wing/wing.o` and
+`src/wing/wing_gdi.o`), as the `wingdemo` rule of the `Makefile` does.
+To make sure, look for the module name `WING` in the program:
+
+```sh
+strings wingdemo.exe | grep -x WING
+```
+
+This command must find nothing.

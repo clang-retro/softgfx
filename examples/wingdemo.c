@@ -35,7 +35,8 @@ int main(int argc, char **argv) {
   HDC wdc, hdc;
   HBITMAP bmp, old;
   HPALETTE hpal;
-  PALETTEENTRY pe[256];
+  static PALETTEENTRY pe[256]; /* static: the Win16 stack is small */
+  static RGBQUAD check[256];
   unsigned char *bits;
   long pitch;
   unsigned long last;
@@ -55,7 +56,10 @@ int main(int argc, char **argv) {
   info.h.biHeight = info.h.biHeight < 0 ? -H : H; /* the recommended orientation */
   /* The color table is the halftone palette. */
   hpal = WinGCreateHalftonePalette();
-  GetPaletteEntries(hpal, 0, 256, pe);
+  if (!hpal || GetPaletteEntries(hpal, 0, 256, pe) != 256) {
+    printf("wingdemo: no halftone palette\n");
+    return 1;
+  }
   for (i = 0; i < 256; i++) {
     info.colors[i].rgbRed = pe[i].peRed;
     info.colors[i].rgbGreen = pe[i].peGreen;
@@ -68,6 +72,18 @@ int main(int argc, char **argv) {
     return 1;
   }
   old = (HBITMAP)SelectObject(wdc, bmp);
+  /* The color table of the bitmap must be the halftone palette. */
+  if (WinGGetDIBColorTable(wdc, 0, 256, check) != 256) {
+    printf("wingdemo: no color table\n");
+    return 1;
+  }
+  for (i = 0; i < 256; i++)
+    if (check[i].rgbRed != pe[i].peRed || check[i].rgbGreen != pe[i].peGreen ||
+        check[i].rgbBlue != pe[i].peBlue) {
+      printf("wingdemo: color %d is %d %d %d, not %d %d %d\n", i, check[i].rgbRed,
+             check[i].rgbGreen, check[i].rgbBlue, pe[i].peRed, pe[i].peGreen, pe[i].peBlue);
+      return 1;
+    }
   pitch = (W + 3) & ~3L;
 
   last = SgfxTicks();
