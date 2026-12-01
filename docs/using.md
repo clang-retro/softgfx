@@ -1,0 +1,52 @@
+# Using softgfx
+
+## Include and link
+
+Add the `include` folder of softgfx to the include path. Link the
+libraries of the APIs that the program uses, then `libsgfx.a`, then the
+libraries of the back end:
+
+```sh
+cc -Isoftgfx/include game.c softgfx/build/libsgfx-ddraw.a softgfx/build/libsgfx.a -lX11
+```
+
+## The window
+
+On systems other than Windows, there is no `CreateWindow`. Use the
+functions of `softgfx.h`. They also operate on Windows and DOS:
+
+```c
+HWND hwnd = SgfxCreateWindow("Game", 320, 200);
+while (SgfxPumpEvents(hwnd)) {
+  if (SgfxReadKey(hwnd) == SGFX_KEY_ESCAPE)
+    break;
+  /* Draw a frame. */
+}
+SgfxDestroyWindow(hwnd);
+```
+
+- Call `SgfxPumpEvents` one time for each frame. It gives 0 when the
+  user closes the window.
+- `SgfxReadKey` gives ASCII characters and the `SGFX_KEY_` values of
+  the arrow keys.
+- On DOS, the window is the full screen. `SgfxCreateWindow` sets the
+  video mode that is nearest to the size.
+
+## DirectDraw
+
+Write the program as for DirectX 3 or 5. Give the window of
+`SgfxCreateWindow` to `SetCooperativeLevel`. `examples/ddplasma.c` is a
+complete example. Refer to [directdraw.md](directdraw.md) for the
+differences from Windows.
+
+## WinG
+
+Write the program as for WinG 1.0. Get the DC of the window with
+`GetDC(hwnd)`. `examples/wingdemo.c` is a complete example. Refer to
+[wing.md](wing.md).
+
+## Portable code
+
+- Use `0`, not `NULL`, for handles (`HWND`, `HANDLE`, `HDC`). On Win16
+  without `STRICT`, a handle is an integer.
+- On Win16, a surface or a WinG bitmap is at most 64 KiB.

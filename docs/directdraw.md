@@ -1,0 +1,47 @@
+# DirectDraw
+
+`libsgfx-ddraw.a` implements DirectDraw of DirectX 3 and 5 (`ddraw.h`).
+
+## Interfaces
+
+| Interface | Status |
+| --- | --- |
+| `IDirectDraw`, `IDirectDraw2` | Implemented, but `EnumSurfaces` and `DuplicateSurface` |
+| `IDirectDrawSurface`, 2 and 3 | Implemented, but overlays and `GetDC` |
+| `IDirectDrawPalette` | Implemented |
+| `IDirectDrawClipper` | Implemented. softgfx clips each blit to the surface. |
+| `IDirectDraw4`, `IDirectDraw7`, `IDirectDrawSurface4` and 7 | Not yet (DirectX 6 and 7) |
+
+## Surfaces
+
+- All surfaces are in system memory. A surface is never lost.
+- A primary surface with `DDSCAPS_FLIP` and 1 to 3 back buffers makes a
+  flip chain. `Flip` exchanges the memory of the surfaces.
+- softgfx shows the primary surface after `Unlock`, `Blt`, `BltFast`,
+  `Flip` and `SetEntries` of its palette.
+- In exclusive mode, the primary surface has the size of the display
+  mode. In normal mode, it has the size of the client area of the
+  window. Use client coordinates (0, 0 is the top-left of the window).
+- The pixel formats are 8 bits with a palette, 16 bits (5-6-5 by
+  default), 24 bits and 32 bits.
+- `SetSurfaceDesc` (IDirectDrawSurface3) can give a surface the memory
+  of the program.
+
+## Blits
+
+| Operation | Status |
+| --- | --- |
+| Copy and stretch (`Blt`, `BltFast`, `BltBatch`) | Implemented |
+| Source color key (`DDBLT_KEYSRC`, `DDBLT_KEYSRCOVERRIDE`, `DDBLTFAST_SRCCOLORKEY`) | Implemented |
+| Color fill and depth fill | Implemented |
+| Mirrors (`DDBLTFX_MIRRORLEFTRIGHT`, `DDBLTFX_MIRRORUPDOWN`, `DDBLTFX_ROTATE180`) | Implemented |
+| `BLACKNESS` and `WHITENESS` raster operations | Implemented |
+| Destination color key, alpha, Z, rotation by 90 degrees | Not implemented (`DDERR_UNSUPPORTED`) |
+| Blits between different pixel formats | Not implemented (`DDERR_INVALIDPIXELFORMAT`) |
+
+## Display modes
+
+`EnumDisplayModes` gives the modes of the back end. On a window system,
+a mode is a size of the client area. On DOS, a mode is a VGA or VESA
+video mode. On Win16, only 8-bit modes are available, because a surface
+is at most 64 KiB.

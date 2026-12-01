@@ -1,0 +1,73 @@
+# Architecture
+
+softgfx has four layers. Each layer uses only the layers below it.
+
+```
++------------------+  +--------------------+
+| DirectDraw       |  | WinG               |   libsgfx-ddraw.a, libsgfx-wing.a
+| src/ddraw/       |  | src/wing/          |
++------------------+  +--------------------+
+|                    GDI layer (WinG only) |   minigdi.c or wing_gdi.c
++------------------------------------------+
+| Core: formats, blits, palettes           |   libsgfx.a
+| src/core/                                |
++------------------------------------------+
+| Display back end: one for each target    |   libsgfx.a
+| src/platform/                            |
++------------------------------------------+
+```
+
+## Core
+
+`src/core/blit.c` operates on bitmaps in memory (`sgfx_bits`). A bitmap
+has a pointer to its top row, a pitch, a size, a pixel format and an
+optional palette. A negative pitch is a bottom-up bitmap. The core has
+these functions:
+
+- Fill a rectangle with a pixel value.
+- Copy a rectangle. The rectangles can overlap. An optional source
+  color key (a range of values) skips pixels.
+- Stretch a rectangle by the nearest pixel, with optional mirrors and
+  a color key.
+- Change pixels to 0x00RRGGBB with a change of size. The back ends use
+  this to show a frame.
+
+`src/core/palette.c` makes the halftone palette and the ordered dither.
+`src/core/app.c` has the window functions of `softgfx.h`.
+
+The core uses `long` for sizes and offsets, because `int` has 16 bits
+on Win16.
+
+## Display back ends
+
+Each back end implements the functions `sgfx_plat_*` of
+`src/sgfx_int.h`: make a window, process events, read keys, show a
+rectangle of a bitmap, set a display mode and wait for the vertical
+blank. Refer to [platforms.md](platforms.md).
+
+## GDI layer
+
+WinG needs device contexts, bitmap handles, palettes and brushes.
+
+- On Windows, `src/wing/wing_gdi.c` uses the real GDI objects. A WinG
+  bitmap handle is a real 1 x 1 bitmap, and a table connects it to the
+  pixels of softgfx.
+- On the other systems, `src/wing/minigdi.c` implements a small subset
+  of GDI. `sgfx_win.h` declares it.
+
+## WinG and DirectDraw
+
+`src/wing/wing.c` implements `wing.h` on the GDI layer.
+`src/ddraw/` implements `ddraw.h`: the DirectDraw object, surfaces,
+palettes and clippers. All surfaces are in system memory. The primary
+surface is shown through the display back end after each change.
+
+## Headers
+
+| Header | Contents |
+| --- | --- |
+| `include/sgfx_win.h` | The Windows types and the GDI subset for systems other than Windows |
+| `include/softgfx.h` | The window and event functions for portable programs |
+| `include/wing.h` | WinG 1.0 |
+| `include/ddraw.h` | DirectDraw of DirectX 3 and 5 |
+| `src/sgfx_int.h` | The internal interface of the core and the back ends |

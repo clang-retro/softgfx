@@ -1,0 +1,19 @@
+# softgfx documentation
+
+softgfx gives the APIs of WinG and DirectDraw on systems that do not
+have them. It does not use code from Microsoft, Wine or other
+implementations. All headers and all code are new.
+
+## Documents
+
+| Document | Contents |
+| --- | --- |
+| [plan.md](plan.md) | The scope of the project and the milestones |
+| [architecture.md](architecture.md) | The layers and the files |
+| [building.md](building.md) | How to build the libraries for each target |
+| [using.md](using.md) | How to write and link a program |
+| [wing.md](wing.md) | The WinG library: what it does and its limits |
+| [directdraw.md](directdraw.md) | The DirectDraw library: what it does and its limits |
+| [platforms.md](platforms.md) | The display back ends |
+| [tests.md](tests.md) | The tests and the CI |
+| [license.md](license.md) | The license |
