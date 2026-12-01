@@ -235,10 +235,60 @@ static int native_format(const sgfx_format *f) {
 #endif
 }
 
+/* Shows the rectangle sr of src in the rectangle dr of the DC hdc when
+ * the two sizes are different. softgfx stretches the pixels (nearest
+ * pixel) into bands of rows, each at most about 32 KiB, and GDI copies
+ * each band without a change of size. Wine shows an 8-bit DIB that
+ * StretchDIBits stretches with the wrong colors (as RGB 3-3-2), so GDI
+ * does not stretch. */
+static int present_stretched(HDC hdc, const sgfx_bits *src, const sgfx_irect *sr,
+                             const sgfx_irect *dr) {
+  int bpp = sgfx_bytes_pp(&src->fmt), band, y, r, x;
+  long row = ((long)dr->w * bpp + 3) & ~3L;
+  sgfx_bits b = *src;
+  sgfx_irect bs, bd;
+  uint8_t *buf;
+  band = (int)(32000L / row);
+  if (band < 1)
+    band = 1;
+  if (band > dr->h)
+    band = dr->h;
+  buf = (uint8_t *)malloc((size_t)(row * band));
+  if (!buf)
+    return 0;
+  b.bits = buf;
+  b.pitch = row;
+  b.width = dr->w;
+  for (y = 0; y < dr->h; y += band) {
+    int n = dr->h - y < band ? dr->h - y : band;
+    for (r = 0; r < n; r++) {
+      long sy = sr->y + (long)(y + r) * sr->h / dr->h;
+      const uint8_t *s = src->bits + sy * src->pitch;
+      uint8_t *o = buf + (long)r * row;
+      for (x = 0; x < dr->w; x++, o += bpp)
+        memcpy(o, s + (sr->x + (long)x * sr->w / dr->w) * bpp, (size_t)bpp);
+    }
+    b.height = n;
+    bs.x = 0;
+    bs.y = 0;
+    bs.w = dr->w;
+    bs.h = n;
+    bd.x = dr->x;
+    bd.y = dr->y + y;
+    bd.w = dr->w;
+    bd.h = n;
+    sgfx_gdi_present_dc(hdc, &b, &bs, &bd);
+  }
+  free(buf);
+  return 1;
+}
+
 /* Shows the rectangle sr of src in the rectangle dr of the DC hdc. */
 int sgfx_gdi_present_dc(HDC hdc, const sgfx_bits *src, const sgfx_irect *sr,
                         const sgfx_irect *dr) {
   int i;
+  if (sr->w != dr->w || sr->h != dr->h)
+    return present_stretched(hdc, src, sr, dr);
   if (native_format(&src->fmt)) {
     int bpp = src->fmt.bpp;
     long pitch = src->pitch < 0 ? -src->pitch : src->pitch;
