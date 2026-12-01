@@ -1,0 +1,58 @@
+# Installs Ubuntu packages with a cache of the .deb files.
+#
+# The first run downloads the packages and saves the .deb files in the
+# Actions cache. The next runs copy the .deb files back to the apt cache,
+# so apt-get downloads only the packages that changed. apt-get still
+# reads the package lists, so the installed versions stay current.
+#
+# Part of clang-retro softgfx.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+name: Install packages with a cache
+description: Installs Ubuntu packages and keeps their .deb files in the Actions cache.
+inputs:
+  packages:
+    description: The packages to install, separated by spaces.
+    required: true
+  i386:
+    description: Set to "true" to add the i386 architecture first.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Find the week and the package list
+      id: week
+      shell: bash
+      run: |
+        echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+        echo "list=$(echo '${{ inputs.i386 }} ${{ inputs.packages }}' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Restore the .deb files
+      uses: actions/cache@v4
+      with:
+        path: ~/apt-debs
+        # A new key each week lets the cache follow the package updates.
+        # Change v1 to start a new cache.
+        key: apt-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.week.outputs.list }}-${{ steps.week.outputs.week }}
+        restore-keys: |
+          apt-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.week.outputs.list }}-
+    - name: Install the packages
+      shell: bash
+      run: |
+        set -eu
+        if [ "${{ inputs.i386 }}" = "true" ]; then
+          sudo dpkg --add-architecture i386
+        fi
+        mkdir -p ~/apt-debs
+        # Give the saved .deb files back to apt.
+        if ls ~/apt-debs/*.deb >/dev/null 2>&1; then
+          sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/
+        fi
+        sudo apt-get -o Acquire::Retries=5 update
+        sudo apt-get -o Acquire::Retries=5 -o APT::Keep-Downloaded-Packages=true \
+          install -y --no-install-recommends ${{ inputs.packages }}
+        # Keep the .deb files for the next run. autoclean removes the old
+        # versions that the package lists do not have now.
+        sudo apt-get autoclean -y
+        rm -f ~/apt-debs/*.deb
+        cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2>/dev/null || true
+        echo "The cache has $(ls ~/apt-debs | wc -l) .deb files."

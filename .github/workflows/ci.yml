@@ -9,6 +9,9 @@
 #   screenshots are artifacts. Also the Win32 (Windows 95) build.
 # - macosx: the Carbon back end, compiled for Mac OS X 10.4 on PowerPC
 #   and Intel with the headers of clang-retro/macosx-sdk.
+#
+# The Ubuntu packages (Wine, DOSBox-X, X11) and the Wine prefix are kept
+# in the Actions cache (.github/actions/apt-install).
 name: CI
 
 on:
@@ -31,9 +34,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the packages
-        run: |
-          sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends gcc-multilib libx11-dev xvfb xauth
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gcc-multilib libx11-dev xvfb xauth
       - name: Test
         run: make -j"$(nproc)" check CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
       - name: Test (32-bit)
@@ -65,9 +68,9 @@ jobs:
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install DOSBox-X
-        run: |
-          sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends dosbox-x xvfb xauth imagemagick
+        uses: ./.github/actions/apt-install
+        with:
+          packages: dosbox-x xvfb xauth imagemagick
       - name: Build
         run: |
           make -j"$(nproc)" OUT=build-dos32 BACKEND=dos EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
@@ -101,10 +104,23 @@ jobs:
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install Wine
+        uses: ./.github/actions/apt-install
+        with:
+          packages: wine wine32:i386 xvfb xauth imagemagick
+          i386: "true"
+      - name: Find the week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      # wineboot makes the Wine prefix in about a minute. The cache keeps
+      # it; a new key each week follows the Wine updates.
+      - name: Restore the Wine prefix
+        uses: actions/cache@v4
+        with:
+          path: ~/.wine
+          key: wineprefix-v1-${{ runner.os }}-${{ steps.week.outputs.week }}
+          restore-keys: wineprefix-v1-${{ runner.os }}-
+      - name: Make the Wine prefix
         run: |
-          sudo dpkg --add-architecture i386
-          sudo apt-get -o Acquire::Retries=5 update
-          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends wine wine32:i386 xvfb xauth imagemagick
           xvfb-run -a wineboot --init
           wineserver -w
       - name: Build for Windows 3.x

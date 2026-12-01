@@ -36,3 +36,16 @@ Set `SHOT` to a PNG file to get a screenshot.
 | `dos32` | The DOS build. The unit tests and the examples in DOSBox-X, with screenshots. |
 | `win16` | The Win16 and Win32 builds. The examples in Wine, with screenshots. |
 | `macosx` | The Carbon back end and the examples, compiled for Mac OS X 10.4 on PowerPC and Intel. |
+
+### The cache
+
+The jobs keep these items in the Actions cache:
+
+- The `.deb` files of the Ubuntu packages (Wine, DOSBox-X, Xvfb and the
+  X11 files). The action `.github/actions/apt-install` restores them
+  before `apt-get install` and saves them after it. Thus `apt-get`
+  downloads only the packages that changed.
+- The Wine prefix (`~/.wine`). `wineboot` then only updates it.
+
+The cache keys change each week, so that the cache follows the package
+updates. To start a new cache, change `v1` in the key.
