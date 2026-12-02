@@ -369,6 +369,127 @@ static void draw_scene(LPDIRECT3DRMVIEWPORT vp, LPDIRECT3DRMFRAME scene, LPDIREC
   CHECK(IDirect3DRMDevice_Update(dev) == D3DRM_OK);
 }
 
+/* The text of a DirectX file with a bowl: a grid of 6 x 6 vertices and
+ * 25 square faces. */
+static char bowl_x[4096];
+
+/* Makes the text of bowl_x. Gives its length. */
+static size_t make_bowl(void) {
+  size_t n = 0;
+  int i, j;
+  n += (size_t)snprintf(bowl_x + n, sizeof(bowl_x) - n, "xof 0302txt 0032\nMesh Bowl {\n36;\n");
+  for (j = 0; j < 6; j++)
+    for (i = 0; i < 6; i++) {
+      float x = -1.0f + 0.4f * (float)i, y = -1.0f + 0.4f * (float)j;
+      n += (size_t)snprintf(bowl_x + n, sizeof(bowl_x) - n, "%.2f;%.2f;%.3f;%s\n", x, y,
+                            0.3f * (x * x + y * y), i == 5 && j == 5 ? ";" : ",");
+    }
+  n += (size_t)snprintf(bowl_x + n, sizeof(bowl_x) - n, "25;\n");
+  for (j = 0; j < 5; j++)
+    for (i = 0; i < 5; i++) {
+      int a = j * 6 + i;
+      n += (size_t)snprintf(bowl_x + n, sizeof(bowl_x) - n, "4;%d,%d,%d,%d;%s\n", a + 6, a + 7,
+                            a + 1, a, i == 4 && j == 4 ? ";" : ",");
+    }
+  n += (size_t)snprintf(bowl_x + n, sizeof(bowl_x) - n, "}\n");
+  return n;
+}
+
+/* Makes a progressive mesh of the bowl. Gives NULL on an error. */
+static LPDIRECT3DRMPROGRESSIVEMESH bowl_pmesh(LPDIRECT3DRM rm) {
+  LPDIRECT3DRM2 rm2 = NULL;
+  LPDIRECT3DRMPROGRESSIVEMESH pm = NULL;
+  D3DRMLOADMEMORY mem;
+  mem.lpMemory = bowl_x;
+  mem.dSize = (DWORD)make_bowl();
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM2, (void **)&rm2) == D3DRM_OK);
+  if (!rm2)
+    return NULL;
+  CHECK(IDirect3DRM2_CreateProgressiveMesh(rm2, &pm) == D3DRM_OK);
+  IDirect3DRM2_Release(rm2);
+  if (pm)
+    CHECK(IDirect3DRMProgressiveMesh_Load(pm, &mem, NULL, D3DRMLOAD_FROMMEMORY, NULL, NULL) ==
+          D3DRM_OK);
+  return pm;
+}
+
+/* Tests progressive meshes: the levels of detail of the bowl. */
+static void test_pmesh(LPDIRECT3DRM rm) {
+  LPDIRECT3DRM2 rm2 = NULL;
+  LPDIRECT3DRMPROGRESSIVEMESH pm = NULL, dup = NULL;
+  LPDIRECT3DRMMESH mesh = NULL;
+  D3DRMPMESHLOADSTATUS st;
+  DWORD fmin = 0, fmax = 0, vmin = 0, vmax = 0, f = 0, v = 0, total = 0;
+  D3DVALUE detail = 0.0f;
+  D3DRMBOX box;
+  unsigned g, gv, gf, vpf;
+  DWORD size;
+
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM2, (void **)&rm2) == D3DRM_OK);
+  if (rm2) {
+    CHECK(IDirect3DRM2_CreateProgressiveMesh(rm2, &pm) == D3DRM_OK);
+    if (pm) {
+      CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(pm, &f) == D3DRMERR_NOTDONEYET);
+      IDirect3DRMProgressiveMesh_Release(pm);
+    }
+    IDirect3DRM2_Release(rm2);
+  }
+  pm = bowl_pmesh(rm);
+  if (!pm)
+    return;
+  CHECK(IDirect3DRMProgressiveMesh_GetLoadStatus(pm, &st) == D3DRM_OK);
+  CHECK((st.dwFlags & D3DRMPMESHSTATUS_COMPLETE) && st.dwLoadResult == D3DRM_OK);
+  CHECK(IDirect3DRMProgressiveMesh_GetFaceDetailRange(pm, &fmin, &fmax) == D3DRM_OK);
+  CHECK(fmax == 50 && fmin >= 1 && fmin < 50);
+  CHECK(IDirect3DRMProgressiveMesh_GetVertexDetailRange(pm, &vmin, &vmax) == D3DRM_OK);
+  CHECK(vmax == 36 && vmin >= 3 && vmin < 36);
+  CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(pm, &f) == D3DRM_OK && f == 50);
+  CHECK(IDirect3DRMProgressiveMesh_GetDetail(pm, &detail) == D3DRM_OK && near(detail, 1.0f));
+  CHECK(IDirect3DRMProgressiveMesh_GetBox(pm, &box) == D3DRM_OK);
+  CHECK(near(box.min.x, -1.0f) && near(box.max.y, 1.0f));
+
+  /* The least detail. */
+  CHECK(IDirect3DRMProgressiveMesh_SetDetail(pm, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(pm, &f) == D3DRM_OK && f == fmin);
+  CHECK(IDirect3DRMProgressiveMesh_GetVertexDetail(pm, &v) == D3DRM_OK && v == vmin);
+  CHECK(IDirect3DRMProgressiveMesh_SetDetail(pm, 2.0f) == D3DRMERR_BADVALUE);
+
+  /* At most 20 triangles. */
+  CHECK(IDirect3DRMProgressiveMesh_SetFaceDetail(pm, 20) == D3DRM_OK);
+  CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(pm, &f) == D3DRM_OK && f <= 20 && f >= fmin);
+  CHECK(IDirect3DRMProgressiveMesh_SetVertexDetail(pm, 30) == D3DRM_OK);
+  CHECK(IDirect3DRMProgressiveMesh_GetVertexDetail(pm, &v) == D3DRM_OK && v == 30);
+  CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(pm, &f) == D3DRM_OK && f < 50);
+
+  /* A mesh of the level of detail has the same triangles. */
+  CHECK(IDirect3DRMProgressiveMesh_CreateMesh(pm, &mesh) == D3DRM_OK);
+  if (mesh) {
+    for (g = 0; g < IDirect3DRMMesh_GetGroupCount(mesh); g++) {
+      size = 0;
+      CHECK(IDirect3DRMMesh_GetGroup(mesh, g, &gv, &gf, &vpf, &size, NULL) == D3DRM_OK);
+      total += gf;
+    }
+    CHECK(total == f);
+    IDirect3DRMMesh_Release(mesh);
+  }
+
+  /* A copy has its own level of detail. */
+  CHECK(IDirect3DRMProgressiveMesh_Duplicate(pm, &dup) == D3DRM_OK);
+  if (dup) {
+    CHECK(IDirect3DRMProgressiveMesh_GetVertexDetail(dup, &v) == D3DRM_OK && v == 30);
+    CHECK(IDirect3DRMProgressiveMesh_SetDetail(dup, 1.0f) == D3DRM_OK);
+    CHECK(IDirect3DRMProgressiveMesh_GetVertexDetail(pm, &v) == D3DRM_OK && v == 30);
+    CHECK(IDirect3DRMProgressiveMesh_Release(dup) == 0);
+  }
+  CHECK(IDirect3DRMProgressiveMesh_Clone(pm, NULL, &IID_IDirect3DRMProgressiveMesh,
+                                         (void **)&dup) == D3DRM_OK);
+  if (dup) {
+    CHECK(IDirect3DRMProgressiveMesh_GetFaceDetail(dup, &v) == D3DRM_OK && v == f);
+    CHECK(IDirect3DRMProgressiveMesh_Release(dup) == 0);
+  }
+  CHECK(IDirect3DRMProgressiveMesh_Release(pm) == 0);
+}
+
 /* The calls of the user visual callback, for each reason. */
 static int uv_calls[2];
 /* The value that the user visual callback gives for CANSEE. */
@@ -644,6 +765,22 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
       CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
       CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
       CHECK(IDirect3DRMClippedVisual_Release(cv) == 0);
+    }
+  }
+
+  /* A progressive mesh at its least detail covers the center. */
+  {
+    LPDIRECT3DRMPROGRESSIVEMESH pm = bowl_pmesh(rm);
+    if (pm) {
+      CHECK(IDirect3DRMProgressiveMesh_SetDetail(pm, 0.5f) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)pm) == D3DRM_OK);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2, H / 2) != 0xF800);
+      CHECK(pixel(s, 2, 2) == 0xF800);
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)pm) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMProgressiveMesh_Release(pm) == 0);
     }
   }
 
@@ -1415,6 +1552,7 @@ int main(void) {
     test_anim(rm);
     test_pick(rm);
     test_clone(rm);
+    test_pmesh(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);

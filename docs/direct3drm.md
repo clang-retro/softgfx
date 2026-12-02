@@ -5,15 +5,15 @@ and 7 (`d3drm.h`, `d3drmobj.h`, `d3drmdef.h` and `d3drmwin.h`). It
 draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
-Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
-animations (done), picking (done), user visuals (done), shadows (done) and progressive
-meshes.
+Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`),
+animations, picking, user visuals, shadows, clipped visuals and
+progressive meshes. These parts are done.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateProgressiveMesh` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -31,7 +31,7 @@ meshes.
 | `IDirect3DRMUserVisual` | Implemented. Refer to [User visuals](#user-visuals). |
 | `IDirect3DRMShadow`, `IDirect3DRMShadow2` | Implemented. Refer to [Shadows](#shadows). |
 | `IDirect3DRMClippedVisual` | Implemented. Refer to [Clipped visuals](#clipped-visuals). |
-| `IDirect3DRMProgressiveMesh` | Part 2 |
+| `IDirect3DRMProgressiveMesh` | Implemented. Refer to [Progressive meshes](#progressive-meshes). |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -265,6 +265,8 @@ have the destroy callbacks or the move callbacks.
   animation set: the copy has copies of the animations.
 - Lights, materials, wraps, user visuals and shadows: the copy has the
   same values.
+- A progressive mesh: the copy shares the levels of detail and has its
+  own detail.
 - Other objects (textures, devices, viewports, arrays) give
   `E_NOTIMPL`.
 - `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
@@ -276,11 +278,11 @@ has a visual, a light and a plane. Add the shadow to the frame of the
 visual.
 
 - `CreateShadow` and `Init` set the visual, the light, a point of the
-  plane and the normal of the plane. The plane is in the coordinates of
-  the frame of the shadow. A normal of length 0 gives
-  `D3DRMERR_BADVALUE`.
-- The visual can be a mesh, a mesh builder or a frame (with its visuals
-  and its child frames). Other visuals give `D3DRMERR_BADOBJECT`.
+  plane and the normal of the plane. The plane is in world coordinates,
+  thus the shadow of a visual that moves stays on the same plane. A
+  normal of length 0 gives `D3DRMERR_BADVALUE`.
+- The visual can be a mesh, a mesh builder, a progressive mesh or a
+  frame (with its visuals and its child frames). Other visuals give `D3DRMERR_BADOBJECT`.
 - The renderer projects the faces of the visual onto the plane, away
   from the light. A point light and a spotlight project from their
   position. A directional light projects along its direction. The
@@ -309,6 +311,34 @@ that the normal of the plane points to.
   clipped visuals. The renderer uses at most 32 planes at a time.
 - Picking does not find clipped visuals. `Clone` of a clipped visual
   gives `E_NOTIMPL`.
+
+## Progressive meshes
+
+A progressive mesh (`IDirect3DRMProgressiveMesh`, from
+`IDirect3DRM2::CreateProgressiveMesh`) is a mesh with a level of
+detail.
+
+- `Load` reads a `Mesh` from a DirectX file, with the same sources and
+  options as `IDirect3DRMMeshBuilder::Load`. The library does not read
+  the progressive mesh data of other libraries. It calculates its own
+  levels of detail.
+- The library cuts the faces into triangles. Then it calculates an
+  order of edge collapses with quadric error metrics. Each collapse
+  moves one vertex onto a neighbor vertex. The triangles that become
+  lines go away. A collapse that turns a triangle over is not used. The
+  least detail keeps at least one triangle.
+- The face counts of `GetFaceDetail`, `SetFaceDetail` and
+  `GetFaceDetailRange` are triangle counts. `SetFaceDetail` sets the
+  most detail with at most the count (and not less than the least
+  detail). `SetVertexDetail` does the same with vertices.
+- `SetDetail` and `GetDetail` use values from 0 (the least detail) to 1
+  (all the vertices).
+- `Load` is complete when it returns. `GetLoadStatus` gives
+  `D3DRMPMESHSTATUS_COMPLETE`. `RegisterEvents`, `Abort` and
+  `SetMinRenderDetail` have no effect.
+- `CreateMesh` gives a mesh of the triangles at the level of detail.
+  `Duplicate` gives a progressive mesh with the same levels of detail.
+- Picking does not find progressive meshes.
 
 ## User visuals
 
@@ -378,4 +408,8 @@ squared.
 buffer. The scene has a turning cube with a checker texture, a pyramid
 with vertex colors and a specular material that goes around the cube,
 and a floor in fog. It has an ambient light, a directional light and a
-point light. `Tick` moves the frames and draws the scene.
+point light. The cube and the pyramid have shadows on the floor. A
+ball is a progressive mesh from a DirectX file in memory. An animation
+with spline position keys moves the ball, and the detail of the ball
+changes in each frame. The ball also has a shadow. `Tick` moves the
+frames and draws the scene.

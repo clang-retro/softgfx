@@ -5,8 +5,11 @@
  * and makes a retained mode device on the back buffer. The scene has a
  * turning cube with a checker texture, a pyramid that goes around the
  * cube with Gouraud shading, a floor in fog, an ambient light and two
- * lights in frames. IDirect3DRM::Tick moves the frames and draws the
- * scene. Each frame flips the surfaces. Push Esc to stop.
+ * lights in frames. The cube and the pyramid have shadows on the floor.
+ * A ball (a progressive mesh from a DirectX file in memory) moves on a
+ * path of an animation, and its detail changes. IDirect3DRM::Tick moves
+ * the frames and draws the scene. Each frame flips the surfaces. Push
+ * Esc to stop.
  *
  *   rmscene [frames]
  *
@@ -16,6 +19,7 @@
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -156,6 +160,44 @@ static HRESULT make_floor(LPDIRECT3DRM rm, LPDIRECT3DRMMESHBUILDER *out) {
   return hr;
 }
 
+/* The text of the DirectX file of the ball. */
+static char ball_x[16384];
+
+/* Writes a DirectX file in the text format with a ball of radius 0.6:
+ * 12 slices and 8 stacks. Gives the length of the text. */
+static size_t make_ball_x(void) {
+  const int sl = 12, st = 8;
+  size_t n = 0;
+  int i, j, nv = sl * (st - 1) + 2;
+  n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "xof 0302txt 0032\nMesh Ball {\n%d;\n",
+                        nv);
+  n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "0.0;0.6;0.0;,\n");
+  for (j = 1; j < st; j++)
+    for (i = 0; i < sl; i++) {
+      double a = 3.14159265 * j / st, b = 2.0 * 3.14159265 * i / sl;
+      n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "%.4f;%.4f;%.4f;,\n",
+                            0.6 * sin(a) * cos(b), 0.6 * cos(a), 0.6 * sin(a) * sin(b));
+    }
+  n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "0.0;-0.6;0.0;;\n%d;\n", sl * st);
+  for (i = 0; i < sl; i++) {
+    int a = 1 + i, b = 1 + (i + 1) % sl;
+    n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "3;0,%d,%d;,\n", b, a);
+  }
+  for (j = 0; j < st - 2; j++)
+    for (i = 0; i < sl; i++) {
+      int a = 1 + j * sl + i, b = 1 + j * sl + (i + 1) % sl;
+      n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "4;%d,%d,%d,%d;,\n", a, b, b + sl,
+                            a + sl);
+    }
+  for (i = 0; i < sl; i++) {
+    int a = 1 + (st - 2) * sl + i, b = 1 + (st - 2) * sl + (i + 1) % sl;
+    n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "3;%d,%d,%d;%s\n", nv - 1, a, b,
+                          i == sl - 1 ? ";" : ",");
+  }
+  n += (size_t)snprintf(ball_x + n, sizeof(ball_x) - n, "}\n");
+  return n;
+}
+
 /* Runs the example. */
 int main(int argc, char **argv) {
   LPDIRECTDRAW dd;
@@ -163,7 +205,12 @@ int main(int argc, char **argv) {
   LPDIRECT3DRM rm;
   LPDIRECT3DRMDEVICE dev;
   LPDIRECT3DRMVIEWPORT vp;
-  LPDIRECT3DRMFRAME scene, camera, cube, orbit, pyr, floor_f, lf, pf;
+  LPDIRECT3DRMFRAME scene, camera, cube, orbit, pyr, floor_f, lf, pf, ball_f;
+  LPDIRECT3DRM2 rm2;
+  LPDIRECT3DRMPROGRESSIVEMESH ball = NULL;
+  LPDIRECT3DRMANIMATION path;
+  LPDIRECT3DRMVISUAL cube_sh, pyr_sh, ball_sh;
+  D3DRMLOADMEMORY mem;
   LPDIRECT3DRMMESHBUILDER cube_mb, pyr_mb, floor_mb;
   LPDIRECT3DRMLIGHT amb, dir, point;
   LPDIRECT3DRMTEXTURE tex;
@@ -227,6 +274,7 @@ int main(int argc, char **argv) {
   IDirect3DRM_CreateFrame(rm, scene, &floor_f);
   IDirect3DRM_CreateFrame(rm, scene, &lf);
   IDirect3DRM_CreateFrame(rm, scene, &pf);
+  IDirect3DRM_CreateFrame(rm, scene, &ball_f);
   IDirect3DRMFrame_SetSceneBackgroundRGB(scene, 0.1f, 0.1f, 0.25f);
   IDirect3DRMFrame_SetSceneFogEnable(scene, TRUE);
   IDirect3DRMFrame_SetSceneFogColor(scene, D3DRMCreateColorRGB(0.1f, 0.1f, 0.25f));
@@ -287,6 +335,54 @@ int main(int argc, char **argv) {
   IDirect3DRMFrame_SetPosition(pf, scene, -3.0f, -1.0f, -2.0f);
   IDirect3DRMFrame_AddLight(pf, point);
 
+  /* The shadows of the cube and of the pyramid on the floor, from the
+   * directional light. */
+  hr = IDirect3DRM_CreateShadow(rm, (LPDIRECT3DRMVISUAL)cube_mb, dir, 0.0f, -1.79f, 0.0f, 0.0f,
+                                1.0f, 0.0f, &cube_sh);
+  if (FAILED(hr))
+    return fail("CreateShadow", hr);
+  IDirect3DRMFrame_AddVisual(cube, cube_sh);
+  hr = IDirect3DRM_CreateShadow(rm, (LPDIRECT3DRMVISUAL)pyr_mb, dir, 0.0f, -1.79f, 0.0f, 0.0f,
+                                1.0f, 0.0f, &pyr_sh);
+  if (FAILED(hr))
+    return fail("CreateShadow", hr);
+  IDirect3DRMFrame_AddVisual(pyr, pyr_sh);
+
+  /* The ball: a progressive mesh with its shadow. A closed animation
+   * moves it on a spline in front of the cube. */
+  mem.lpMemory = ball_x;
+  mem.dSize = (DWORD)make_ball_x();
+  hr = IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM2, (void **)&rm2);
+  if (FAILED(hr))
+    return fail("QueryInterface (IDirect3DRM2)", hr);
+  hr = IDirect3DRM2_CreateProgressiveMesh(rm2, &ball);
+  IDirect3DRM2_Release(rm2);
+  if (FAILED(hr))
+    return fail("CreateProgressiveMesh", hr);
+  hr = IDirect3DRMProgressiveMesh_Load(ball, &mem, NULL, D3DRMLOAD_FROMMEMORY, NULL, NULL);
+  if (FAILED(hr))
+    return fail("ProgressiveMesh::Load", hr);
+  IDirect3DRMProgressiveMesh_SetQuality(ball, D3DRMRENDER_GOURAUD);
+  IDirect3DRMFrame_AddVisual(ball_f, (LPDIRECT3DRMVISUAL)ball);
+  IDirect3DRMFrame_SetColorRGB(ball_f, 0.3f, 0.9f, 0.4f);
+  IDirect3DRMFrame_SetMaterialMode(ball_f, D3DRMMATERIAL_FROMFRAME);
+  hr = IDirect3DRM_CreateShadow(rm, (LPDIRECT3DRMVISUAL)ball, dir, 0.0f, -1.79f, 0.0f, 0.0f,
+                                1.0f, 0.0f, &ball_sh);
+  if (FAILED(hr))
+    return fail("CreateShadow", hr);
+  IDirect3DRMFrame_AddVisual(ball_f, ball_sh);
+  hr = IDirect3DRM_CreateAnimation(rm, &path);
+  if (FAILED(hr))
+    return fail("CreateAnimation", hr);
+  IDirect3DRMAnimation_SetOptions(path, D3DRMANIMATION_CLOSED | D3DRMANIMATION_SPLINEPOSITION |
+                                            D3DRMANIMATION_POSITION);
+  IDirect3DRMAnimation_AddPositionKey(path, 0.0f, -2.5f, -0.6f, -2.5f);
+  IDirect3DRMAnimation_AddPositionKey(path, 50.0f, 0.0f, 0.4f, -3.0f);
+  IDirect3DRMAnimation_AddPositionKey(path, 100.0f, 2.5f, -0.6f, -2.5f);
+  IDirect3DRMAnimation_AddPositionKey(path, 150.0f, 0.0f, 1.2f, -2.0f);
+  IDirect3DRMAnimation_AddPositionKey(path, 200.0f, -2.5f, -0.6f, -2.5f);
+  IDirect3DRMAnimation_SetFrame(path, ball_f);
+
   hr = IDirect3DRM_CreateViewport(rm, dev, camera, 0, 0, (DWORD)w, (DWORD)h, &vp);
   if (FAILED(hr))
     return fail("CreateViewport", hr);
@@ -297,6 +393,10 @@ int main(int argc, char **argv) {
       break;
     if (SgfxReadKey(hwnd) == SGFX_KEY_ESCAPE)
       break;
+    /* The path of the ball, and its detail from all the vertices to
+     * the least detail and back. */
+    IDirect3DRMAnimation_SetTime(path, (D3DVALUE)t);
+    IDirect3DRMProgressiveMesh_SetDetail(ball, (D3DVALUE)fabs(((t % 240) - 120) / 120.0));
     hr = IDirect3DRM_Tick(rm, 1.0f);
     if (FAILED(hr))
       return fail("Tick", hr);
@@ -304,6 +404,12 @@ int main(int argc, char **argv) {
   }
 
   IDirect3DRMViewport_Release(vp);
+  IDirect3DRMAnimation_Release(path);
+  IDirect3DRMShadow_Release((LPDIRECT3DRMSHADOW)ball_sh);
+  IDirect3DRMShadow_Release((LPDIRECT3DRMSHADOW)pyr_sh);
+  IDirect3DRMShadow_Release((LPDIRECT3DRMSHADOW)cube_sh);
+  IDirect3DRMProgressiveMesh_Release(ball);
+  IDirect3DRMFrame_Release(ball_f);
   IDirect3DRMLight_Release(point);
   IDirect3DRMLight_Release(dir);
   IDirect3DRMLight_Release(amb);

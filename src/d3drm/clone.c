@@ -28,14 +28,19 @@ static void *dup_mem(const void *p, size_t n, int *bad) {
   return q;
 }
 
+/* Copies the name and the application data of an object to its new
+ * object. */
+static void copy_name(rm_obj *n, const rm_obj *o, int *bad) {
+  n->appdata = o->appdata;
+  if (o->name)
+    n->name = (char *)dup_mem(o->name, strlen(o->name) + 1, bad);
+}
+
 /* Copies the data after the common part from an object to its new
  * object, and the name and the application data. */
 static void copy_body(rm_obj *n, const rm_obj *o, size_t size, int *bad) {
   memcpy((char *)n + sizeof(rm_obj), (const char *)o + sizeof(rm_obj), size - sizeof(rm_obj));
-  n->appdata = o->appdata;
-  if (o->name) {
-    n->name = (char *)dup_mem(o->name, strlen(o->name) + 1, bad);
-  }
+  copy_name(n, o, bad);
 }
 
 /* Adds a reference to each object of a list to a new list. Sets *bad
@@ -307,6 +312,18 @@ HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   case RM_KIND_ASET:
     n = (rm_obj *)clone_aset((rm_aset *)o, &bad);
     break;
+  case RM_KIND_PMESH: {
+    rm_pmesh *pm = NULL;
+    if (rm_pmesh_Duplicate((rm_pmesh *)o, &pm) != D3DRM_OK)
+      return D3DRMERR_BADALLOC;
+    copy_name(&pm->hdr, o, &bad);
+    n = &pm->hdr;
+    if (bad) {
+      rm_unref(n);
+      n = NULL;
+    }
+    break;
+  }
   case RM_KIND_LIGHT:
   case RM_KIND_MAT:
   case RM_KIND_WRAP:

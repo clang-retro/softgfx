@@ -179,7 +179,7 @@ void rm_cb_free(rm_cb **list) {
 static int is_visual(int kind) {
   return kind == RM_KIND_FRAME || kind == RM_KIND_MESH || kind == RM_KIND_MB ||
          kind == RM_KIND_TEX || kind == RM_KIND_UVIS || kind == RM_KIND_SHADOW ||
-         kind == RM_KIND_CLIP;
+         kind == RM_KIND_CLIP || kind == RM_KIND_PMESH;
 }
 
 /* Finds the interface IID of the object O, adds a reference and puts it in OUT. */

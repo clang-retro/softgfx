@@ -456,6 +456,19 @@ static void draw_mesh(ctx *c, rm_mesh *m, const override *ov, D3DRMMATRIX4D worl
   }
 }
 
+/* Draws a progressive mesh at its level of detail. */
+static void draw_pmesh(ctx *c, rm_pmesh *pm, const override *ov, D3DRMMATRIX4D world) {
+  D3DRMRENDERQUALITY q = quality(c->dev->quality, pm->quality);
+  rm_group *gs = NULL;
+  unsigned n = 0, g;
+  if (rm_pmesh_groups(pm, &gs, &n))
+    return;
+  for (g = 0; g < n; g++)
+    draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, ov ? ov->color : 0, ov != NULL,
+         ov ? ov->mat : gs[g].material, ov ? ov->tex : gs[g].texture, gs[g].mapping, q, world);
+  rm_groups_free(gs, n);
+}
+
 /* Draws the faces of a mesh builder. */
 static void draw_mb(ctx *c, rm_mb *mb, const override *ov, D3DRMMATRIX4D world) {
   D3DRMRENDERQUALITY q = quality(c->dev->quality, mb->quality);
@@ -520,8 +533,9 @@ static void shadow_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, D3DRMMATRIX4D 
     for (g = 0; g < me->ngroups; g++)
       draw(c, me->groups[g].verts, me->groups[g].nverts, me->groups[g].idx, me->groups[g].nidx,
            col, 1, NULL, NULL, 0, D3DRMRENDER_UNLITFLAT, m);
-  } else if (v->kind == RM_KIND_MB) {
-    if (rm_mb_groups((rm_mb *)v, 1, &gs, &n))
+  } else if (v->kind == RM_KIND_MB || v->kind == RM_KIND_PMESH) {
+    if (v->kind == RM_KIND_MB ? rm_mb_groups((rm_mb *)v, 1, &gs, &n)
+                              : rm_pmesh_groups((rm_pmesh *)v, &gs, &n))
       return;
     for (g = 0; g < n; g++)
       draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, col, 1, NULL, NULL, 0,
@@ -553,10 +567,10 @@ static void draw_shadow(ctx *c, rm_shadow *s, D3DRMMATRIX4D world) {
       L = &c->lights[i];
   if (!L)
     return;
-  /* The plane in world space, a little above the plane so that the
-   * shadow is in front of it. */
-  n = rm_norm(rm_xdir(world, &s->n));
-  p = rm_xform(world, &s->p);
+  /* The plane is in world space. The shadow is a little in front of the
+   * plane. */
+  n = s->n;
+  p = s->p;
   pl[0] = n.x;
   pl[1] = n.y;
   pl[2] = n.z;
@@ -643,6 +657,9 @@ static void draw_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, const override *
   switch (v->kind) {
   case RM_KIND_MESH:
     draw_mesh(c, (rm_mesh *)v, use, world);
+    break;
+  case RM_KIND_PMESH:
+    draw_pmesh(c, (rm_pmesh *)v, use, world);
     break;
   case RM_KIND_MB:
     draw_mb(c, (rm_mb *)v, use, world);
