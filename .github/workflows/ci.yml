@@ -183,7 +183,7 @@ jobs:
           SHOT=shots/win16-wingdemo.png sh tools/run-wine.sh build-win16/examples/wingdemo.exe "wingdemo: 600 frames" 600
           SHOT=shots/win95-ddplasma.png sh tools/run-wine.sh build-win95/examples/ddplasma.exe "ddplasma: 600 frames" 600
           SHOT=shots/win95-wingdemo.png sh tools/run-wine.sh build-win95/examples/wingdemo.exe "wingdemo: 600 frames" 600
-          SHOT=shots/win95-d3dcube.png sh tools/run-wine.sh build-win95/examples/d3dcube.exe "d3dcube: 1500 frames" 1500
+          SHOT=shots/win95-d3dcube.png SHOT_DELAY=4 sh tools/run-wine.sh build-win95/examples/d3dcube.exe "d3dcube: 3000 frames" 3000
       - uses: actions/upload-artifact@v4
         if: always()
         with:
