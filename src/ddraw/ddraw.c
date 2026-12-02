@@ -1,5 +1,5 @@
-/* ddraw.c - DirectDrawCreate and the IDirectDraw and IDirectDraw2
- * interfaces of softgfx.
+/* ddraw.c - DirectDrawCreate, DirectDrawCreateEx and the IDirectDraw
+ * interfaces (1, 2, 4 and 7) of softgfx.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -18,6 +18,8 @@ static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 /* Gives the object of an IDirectDraw or IDirectDraw2 pointer. */
 #define DD1(p) ((dd_object *)(void *)(p))
 #define DD2(p) ((dd_object *)(void *)((char *)(p) - offsetof(dd_object, iface2)))
+#define DD4(p) ((dd_object *)(void *)((char *)(p) - offsetof(dd_object, iface4)))
+#define DD7(p) ((dd_object *)(void *)((char *)(p) - offsetof(dd_object, iface7)))
 
 /* Shows the primary surface of dd in its window. */
 void dd_present(dd_object *dd) {
@@ -43,7 +45,7 @@ void dd_present(dd_object *dd) {
 /* The extension of DirectDraw (Direct3D), or NULL. */
 const dd_extension *dd_ext;
 
-/* Gives the object for IUnknown, IDirectDraw and IDirectDraw2. */
+/* Gives the object for IUnknown and IDirectDraw 1, 2, 4 and 7. */
 static HRESULT query(dd_object *dd, REFIID riid, LPVOID FAR *ppv) {
   const GUID *g = (const GUID *)riid;
   if (!ppv)
@@ -56,6 +58,16 @@ static HRESULT query(dd_object *dd, REFIID riid, LPVOID FAR *ppv) {
   if (dd_guid_equal(g, &IID_IDirectDraw2)) {
     dd->ref++;
     *ppv = &dd->iface2;
+    return DD_OK;
+  }
+  if (dd_guid_equal(g, &IID_IDirectDraw4)) {
+    dd->ref++;
+    *ppv = &dd->iface4;
+    return DD_OK;
+  }
+  if (dd_guid_equal(g, &IID_IDirectDraw7)) {
+    dd->ref++;
+    *ppv = &dd->iface7;
     return DD_OK;
   }
   *ppv = NULL;
@@ -78,10 +90,12 @@ static ULONG release(dd_object *dd) {
   return 0;
 }
 
-/* Data for the callback of EnumDisplayModes. */
+/* Data for the callback of EnumDisplayModes. cb2 is the callback of
+ * versions 4 and 7, or NULL. */
 typedef struct enum_ctx {
   const DDSURFACEDESC *filter;
   LPDDENUMMODESCALLBACK cb;
+  LPDDENUMMODESCALLBACK2 cb2;
   LPVOID user;
 } enum_ctx;
 
@@ -109,6 +123,11 @@ static int enum_one(void *ctx, int width, int height, int bpp) {
   d.lPitch = (LONG)(((long)width * sgfx_bytes_pp(&f) + 3) & ~3L);
   d.dwRefreshRate = 60;
   dd_pf_from_format(&d.ddpfPixelFormat, &f);
+  if (e->cb2) {
+    DDSURFACEDESC2 d2;
+    dd_desc2_from_desc1(&d2, &d, 0);
+    return e->cb2(&d2, e->user) != DDENUMRET_CANCEL;
+  }
   return e->cb(&d, e->user) != DDENUMRET_CANCEL;
 }
 
@@ -241,6 +260,7 @@ static HRESULT do_enum_display_modes(dd_object *dd, DWORD flags, LPDDSURFACEDESC
     return DDERR_INVALIDPARAMS;
   e.filter = filter;
   e.cb = cb;
+  e.cb2 = NULL;
   e.user = ctx;
   sgfx_plat_enum_modes(enum_one, &e);
   return DD_OK;
@@ -636,6 +656,304 @@ static const IDirectDraw2Vtbl dd2_vtbl = {
     dd2_SetDisplayMode,      dd2_WaitForVerticalBlank, dd2_GetAvailableVidMem,
 };
 
+/* ---- IDirectDraw4 and IDirectDraw7 (DirectX 6 and 7) ---- */
+
+/* Makes a surface from a DirectX 6 description. */
+static HRESULT do_create_surface2(dd_object *dd, LPDDSURFACEDESC2 desc, dd_surface **out,
+                                  IUnknown FAR *outer) {
+  if (outer)
+    return CLASS_E_NOAGGREGATION;
+  return dd_surface_create2(dd, desc, out);
+}
+
+/* Calls cb for each display mode, with DirectX 6 descriptions. */
+static HRESULT do_enum_display_modes2(DWORD flags, LPDDSURFACEDESC2 filter, LPVOID ctx,
+                                      LPDDENUMMODESCALLBACK2 cb) {
+  enum_ctx e;
+  DDSURFACEDESC f1;
+  (void)flags;
+  if (!cb)
+    return DDERR_INVALIDPARAMS;
+  if (filter)
+    dd_desc1_from_desc2(&f1, filter);
+  e.filter = filter ? &f1 : NULL;
+  e.cb = NULL;
+  e.cb2 = cb;
+  e.user = ctx;
+  sgfx_plat_enum_modes(enum_one, &e);
+  return DD_OK;
+}
+
+/* Gives the display mode as a DirectX 6 description. */
+static HRESULT do_get_display_mode2(dd_object *dd, LPDDSURFACEDESC2 desc) {
+  DDSURFACEDESC d1;
+  HRESULT hr;
+  if (!desc || desc->dwSize < sizeof(DDSURFACEDESC2))
+    return DDERR_INVALIDPARAMS;
+  memset(&d1, 0, sizeof(d1));
+  d1.dwSize = sizeof(d1);
+  hr = do_get_display_mode(dd, &d1);
+  if (SUCCEEDED(hr))
+    dd_desc2_from_desc1(desc, &d1, 0);
+  return hr;
+}
+
+/* Gives the primary surface (as a surface object). */
+static HRESULT do_get_gdi_surface2(dd_object *dd, dd_surface **out) {
+  LPDIRECTDRAWSURFACE s = NULL;
+  HRESULT hr = do_get_gdi_surface(dd, &s);
+  *out = s ? dd_surf(s) : NULL;
+  return hr;
+}
+
+/* Gives the 4 MiB of softgfx. */
+static HRESULT do_get_vidmem(LPDWORD total, LPDWORD free_mem) {
+  if (total)
+    *total = DD_VIDMEM;
+  if (free_mem)
+    *free_mem = DD_VIDMEM;
+  return DD_OK;
+}
+
+/* Fills the fields that DDDEVICEIDENTIFIER and DDDEVICEIDENTIFIER2
+ * share: the driver name, the description and the GUID. */
+static void fill_identifier(char *driver, char *description, LARGE_INTEGER *version,
+                            GUID *guid) {
+  /* The GUID of the softgfx display device. */
+  static const GUID id = {0x73676678, 0x6464, 0x7277, {0x73, 0x6F, 0x66, 0x74, 0x67, 0x66, 0x78, 0x31}};
+  strcpy(driver, "softgfx");
+  strcpy(description, "softgfx display");
+  /* The version is 0: the field names of LARGE_INTEGER are not the same
+   * on all systems. */
+  memset(version, 0, sizeof(*version));
+  *guid = id;
+}
+
+/* The functions of the tables of versions 4 and 7. I is the interface
+ * type, S is the surface pointer type, SM is the field of the surface
+ * interface in dd_surface and CB is the type of the EnumSurfaces
+ * callback. */
+#define DD_NEW_THUNKS(V, I, S, SM, CB)                                                             \
+  /* Gives an interface of the object. */                                                          \
+  static HRESULT STDMETHODCALLTYPE dd##V##_QueryInterface(I FAR *This, REFIID riid,                \
+                                                          LPVOID FAR *ppv) {                       \
+    return query(DD##V(This), riid, ppv);                                                          \
+  }                                                                                                \
+  /* Adds a reference to the object. */                                                            \
+  static ULONG STDMETHODCALLTYPE dd##V##_AddRef(I FAR *This) {                                     \
+    return ++DD##V(This)->ref;                                                                     \
+  }                                                                                                \
+  /* Removes a reference from the object. */                                                       \
+  static ULONG STDMETHODCALLTYPE dd##V##_Release(I FAR *This) {                                    \
+    return release(DD##V(This));                                                                   \
+  }                                                                                                \
+  /* Compacts the video memory. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE dd##V##_Compact(I FAR *This) {                                  \
+    return do_compact(DD##V(This));                                                                \
+  }                                                                                                \
+  /* Makes a clipper. */                                                                           \
+  static HRESULT STDMETHODCALLTYPE dd##V##_CreateClipper(I FAR *This, DWORD f,                     \
+                                                         LPDIRECTDRAWCLIPPER FAR *o,               \
+                                                         IUnknown FAR *u) {                        \
+    return do_create_clipper(DD##V(This), f, o, u);                                                \
+  }                                                                                                \
+  /* Makes a palette. */                                                                           \
+  static HRESULT STDMETHODCALLTYPE dd##V##_CreatePalette(I FAR *This, DWORD f, LPPALETTEENTRY e,   \
+                                                         LPDIRECTDRAWPALETTE FAR *o,               \
+                                                         IUnknown FAR *u) {                        \
+    return do_create_palette(DD##V(This), f, e, o, u);                                             \
+  }                                                                                                \
+  /* Makes a surface. */                                                                           \
+  static HRESULT STDMETHODCALLTYPE dd##V##_CreateSurface(I FAR *This, LPDDSURFACEDESC2 d,          \
+                                                         S FAR *o, IUnknown FAR *u) {              \
+    dd_surface *s = NULL;                                                                          \
+    HRESULT hr;                                                                                    \
+    if (!o)                                                                                        \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    hr = do_create_surface2(DD##V(This), d, &s, u);                                                \
+    *o = s ? &s->SM : NULL;                                                                        \
+    return hr;                                                                                     \
+  }                                                                                                \
+  /* softgfx does not duplicate surfaces. */                                                       \
+  static HRESULT STDMETHODCALLTYPE dd##V##_DuplicateSurface(I FAR *This, S s, S FAR *o) {          \
+    (void)This;                                                                                    \
+    (void)s;                                                                                       \
+    if (o)                                                                                         \
+      *o = NULL;                                                                                   \
+    return DDERR_CANTDUPLICATE;                                                                    \
+  }                                                                                                \
+  /* Calls cb for each display mode. */                                                            \
+  static HRESULT STDMETHODCALLTYPE dd##V##_EnumDisplayModes(I FAR *This, DWORD f,                  \
+                                                            LPDDSURFACEDESC2 d, LPVOID c,          \
+                                                            LPDDENUMMODESCALLBACK2 cb) {           \
+    (void)This;                                                                                    \
+    return do_enum_display_modes2(f, d, c, cb);                                                    \
+  }                                                                                                \
+  /* softgfx does not list its surfaces. */                                                        \
+  static HRESULT STDMETHODCALLTYPE dd##V##_EnumSurfaces(I FAR *This, DWORD f, LPDDSURFACEDESC2 d, \
+                                                        LPVOID c, CB cb) {                         \
+    (void)This;                                                                                    \
+    (void)f;                                                                                       \
+    (void)d;                                                                                       \
+    (void)c;                                                                                       \
+    (void)cb;                                                                                      \
+    return DDERR_UNSUPPORTED;                                                                      \
+  }                                                                                                \
+  /* Makes the GDI surface the primary surface. */                                                 \
+  static HRESULT STDMETHODCALLTYPE dd##V##_FlipToGDISurface(I FAR *This) {                         \
+    return do_flip_to_gdi(DD##V(This));                                                            \
+  }                                                                                                \
+  /* Gives the capabilities. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetCaps(I FAR *This, LPDDCAPS a, LPDDCAPS b) {          \
+    return do_get_caps(DD##V(This), a, b);                                                         \
+  }                                                                                                \
+  /* Gives the display mode. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetDisplayMode(I FAR *This, LPDDSURFACEDESC2 d) {       \
+    return do_get_display_mode2(DD##V(This), d);                                                   \
+  }                                                                                                \
+  /* Gives the FourCC codes. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetFourCCCodes(I FAR *This, LPDWORD n, LPDWORD c) {     \
+    return do_get_fourcc(DD##V(This), n, c);                                                       \
+  }                                                                                                \
+  /* Gives the primary surface. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetGDISurface(I FAR *This, S FAR *o) {                  \
+    dd_surface *s = NULL;                                                                          \
+    HRESULT hr;                                                                                    \
+    if (!o)                                                                                        \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    hr = do_get_gdi_surface2(DD##V(This), &s);                                                     \
+    *o = s ? &s->SM : NULL;                                                                        \
+    return hr;                                                                                     \
+  }                                                                                                \
+  /* Gives the refresh rate. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetMonitorFrequency(I FAR *This, LPDWORD hz) {          \
+    return do_get_monitor_frequency(DD##V(This), hz);                                              \
+  }                                                                                                \
+  /* Gives the scan line. */                                                                       \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetScanLine(I FAR *This, LPDWORD l) {                   \
+    return do_get_scan_line(DD##V(This), l);                                                       \
+  }                                                                                                \
+  /* Gives the vertical blank status. */                                                           \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetVerticalBlankStatus(I FAR *This, LPBOOL b) {         \
+    return do_get_vblank_status(DD##V(This), b);                                                   \
+  }                                                                                                \
+  /* Initializes the object. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_Initialize(I FAR *This, GUID FAR *g) {                  \
+    return do_initialize(DD##V(This), g);                                                          \
+  }                                                                                                \
+  /* Sets the display mode of the start again. */                                                  \
+  static HRESULT STDMETHODCALLTYPE dd##V##_RestoreDisplayMode(I FAR *This) {                       \
+    return do_restore_display_mode(DD##V(This));                                                   \
+  }                                                                                                \
+  /* Sets the window and the cooperative level. */                                                 \
+  static HRESULT STDMETHODCALLTYPE dd##V##_SetCooperativeLevel(I FAR *This, HWND h, DWORD f) {     \
+    return do_set_cooperative_level(DD##V(This), h, f);                                            \
+  }                                                                                                \
+  /* Sets the display mode. softgfx ignores the refresh rate. */                                   \
+  static HRESULT STDMETHODCALLTYPE dd##V##_SetDisplayMode(I FAR *This, DWORD w, DWORD h,           \
+                                                          DWORD bpp, DWORD rate, DWORD f) {        \
+    (void)rate;                                                                                    \
+    (void)f;                                                                                       \
+    return set_mode(DD##V(This), w, h, bpp);                                                       \
+  }                                                                                                \
+  /* Waits for the vertical blank. */                                                              \
+  static HRESULT STDMETHODCALLTYPE dd##V##_WaitForVerticalBlank(I FAR *This, DWORD f, HANDLE e) {  \
+    return do_wait_vblank(DD##V(This), f, e);                                                      \
+  }                                                                                                \
+  /* Gives the video memory. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetAvailableVidMem(I FAR *This, LPDDSCAPS2 c,           \
+                                                              LPDWORD t, LPDWORD f) {              \
+    (void)This;                                                                                    \
+    (void)c;                                                                                       \
+    return do_get_vidmem(t, f);                                                                    \
+  }                                                                                                \
+  /* softgfx surfaces have no device contexts. */                                                  \
+  static HRESULT STDMETHODCALLTYPE dd##V##_GetSurfaceFromDC(I FAR *This, HDC h, S FAR *o) {        \
+    (void)This;                                                                                    \
+    (void)h;                                                                                       \
+    if (!o)                                                                                        \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    *o = NULL;                                                                                     \
+    return DDERR_NOTFOUND;                                                                         \
+  }                                                                                                \
+  /* Gives DD_OK: surfaces in system memory are never lost. */                                     \
+  static HRESULT STDMETHODCALLTYPE dd##V##_RestoreAllSurfaces(I FAR *This) {                       \
+    (void)This;                                                                                    \
+    return DD_OK;                                                                                  \
+  }                                                                                                \
+  /* Gives DD_OK: the program can always use its surfaces. */                                      \
+  static HRESULT STDMETHODCALLTYPE dd##V##_TestCooperativeLevel(I FAR *This) {                     \
+    (void)This;                                                                                    \
+    return DD_OK;                                                                                  \
+  }
+
+/* The table entries that versions 4 and 7 share. */
+#define DD_NEW_ENTRIES(V)                                                                          \
+  dd##V##_QueryInterface, dd##V##_AddRef, dd##V##_Release, dd##V##_Compact,                        \
+      dd##V##_CreateClipper, dd##V##_CreatePalette, dd##V##_CreateSurface,                         \
+      dd##V##_DuplicateSurface, dd##V##_EnumDisplayModes, dd##V##_EnumSurfaces,                    \
+      dd##V##_FlipToGDISurface, dd##V##_GetCaps, dd##V##_GetDisplayMode, dd##V##_GetFourCCCodes,   \
+      dd##V##_GetGDISurface, dd##V##_GetMonitorFrequency, dd##V##_GetScanLine,                     \
+      dd##V##_GetVerticalBlankStatus, dd##V##_Initialize, dd##V##_RestoreDisplayMode,              \
+      dd##V##_SetCooperativeLevel, dd##V##_SetDisplayMode, dd##V##_WaitForVerticalBlank,           \
+      dd##V##_GetAvailableVidMem, dd##V##_GetSurfaceFromDC, dd##V##_RestoreAllSurfaces,            \
+      dd##V##_TestCooperativeLevel
+
+DD_NEW_THUNKS(4, IDirectDraw4, LPDIRECTDRAWSURFACE4, iface4, LPDDENUMSURFACESCALLBACK2)
+DD_NEW_THUNKS(7, IDirectDraw7, LPDIRECTDRAWSURFACE7, iface7, LPDDENUMSURFACESCALLBACK7)
+
+/* IDirectDraw4::GetDeviceIdentifier: identifies the softgfx display. */
+static HRESULT STDMETHODCALLTYPE dd4_GetDeviceIdentifier(IDirectDraw4 FAR *This,
+                                                         LPDDDEVICEIDENTIFIER id, DWORD flags) {
+  (void)This;
+  (void)flags;
+  if (!id)
+    return DDERR_INVALIDPARAMS;
+  memset(id, 0, sizeof(*id));
+  fill_identifier(id->szDriver, id->szDescription, &id->liDriverVersion,
+                  &id->guidDeviceIdentifier);
+  return DD_OK;
+}
+
+/* IDirectDraw7::GetDeviceIdentifier: identifies the softgfx display. */
+static HRESULT STDMETHODCALLTYPE dd7_GetDeviceIdentifier(IDirectDraw7 FAR *This,
+                                                         LPDDDEVICEIDENTIFIER2 id, DWORD flags) {
+  (void)This;
+  (void)flags;
+  if (!id)
+    return DDERR_INVALIDPARAMS;
+  memset(id, 0, sizeof(*id));
+  fill_identifier(id->szDriver, id->szDescription, &id->liDriverVersion,
+                  &id->guidDeviceIdentifier);
+  return DD_OK;
+}
+
+/* IDirectDraw7::StartModeTest: softgfx does not need a mode test. Gives
+ * DDERR_TESTFINISHED. */
+static HRESULT STDMETHODCALLTYPE dd7_StartModeTest(IDirectDraw7 FAR *This, LPSIZE modes,
+                                                   DWORD count, DWORD flags) {
+  (void)This;
+  (void)modes;
+  (void)count;
+  (void)flags;
+  return DDERR_TESTFINISHED;
+}
+
+/* IDirectDraw7::EvaluateMode: gives DDERR_TESTFINISHED. */
+static HRESULT STDMETHODCALLTYPE dd7_EvaluateMode(IDirectDraw7 FAR *This, DWORD flags,
+                                                  DWORD FAR *timeout) {
+  (void)This;
+  (void)flags;
+  if (timeout)
+    *timeout = 0;
+  return DDERR_TESTFINISHED;
+}
+
+static const IDirectDraw4Vtbl dd4_vtbl = {DD_NEW_ENTRIES(4), dd4_GetDeviceIdentifier};
+
+static const IDirectDraw7Vtbl dd7_vtbl = {DD_NEW_ENTRIES(7), dd7_GetDeviceIdentifier,
+                                          dd7_StartModeTest, dd7_EvaluateMode};
+
 /* Makes a DirectDraw object for the display. lpGUID can be NULL or one
  * of the values 1 and 2 (DDCREATE_HARDWAREONLY and
  * DDCREATE_EMULATIONONLY). */
@@ -654,6 +972,8 @@ HRESULT WINAPI DirectDrawCreate(GUID FAR *lpGUID, LPDIRECTDRAW FAR *lplpDD, IUnk
     return DDERR_OUTOFMEMORY;
   dd->iface1.lpVtbl = (void *)&dd1_vtbl; /* const in some headers only */
   dd->iface2.lpVtbl = (void *)&dd2_vtbl; /* const in some headers only */
+  dd->iface4.lpVtbl = (void *)&dd4_vtbl; /* const in some headers only */
+  dd->iface7.lpVtbl = (void *)&dd7_vtbl; /* const in some headers only */
   dd->ref = 1;
   sgfx_halftone_palette(dd->default_pal);
   sgfx_plat_display_mode(&w, &h, &bpp);
@@ -668,6 +988,24 @@ HRESULT WINAPI DirectDrawCreate(GUID FAR *lpGUID, LPDIRECTDRAW FAR *lplpDD, IUnk
 #endif
   *lplpDD = &dd->iface1;
   return DD_OK;
+}
+
+/* Makes a DirectDraw object and gives its IDirectDraw7 interface. */
+HRESULT WINAPI DirectDrawCreateEx(GUID FAR *lpGuid, LPVOID FAR *lplpDD, REFIID iid,
+                                  IUnknown FAR *pUnkOuter) {
+  LPDIRECTDRAW dd = NULL;
+  HRESULT hr;
+  if (!lplpDD)
+    return DDERR_INVALIDPARAMS;
+  *lplpDD = NULL;
+  if (!iid || !dd_guid_equal((const GUID *)iid, &IID_IDirectDraw7))
+    return DDERR_INVALIDPARAMS;
+  hr = DirectDrawCreate(lpGuid, &dd, pUnkOuter);
+  if (FAILED(hr))
+    return hr;
+  hr = query(DD1(dd), iid, lplpDD);
+  release(DD1(dd));
+  return hr;
 }
 
 /* Calls lpCallback for the one display of softgfx. */

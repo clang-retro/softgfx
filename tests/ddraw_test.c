@@ -271,6 +271,166 @@ static void test_versions(HWND hwnd) {
   CHECK(dd->lpVtbl->Release(dd) == 0);
 }
 
+static int mode_count2;
+
+/* Counts the display modes of IDirectDraw7 and checks their
+ * descriptions. */
+static HRESULT WINAPI count_modes2(LPDDSURFACEDESC2 d, LPVOID ctx) {
+  (void)ctx;
+  CHECK(d->dwSize == sizeof(DDSURFACEDESC2));
+  CHECK(d->dwWidth > 0 && d->ddpfPixelFormat.dwRGBBitCount > 0);
+  mode_count2++;
+  return DDENUMRET_OK;
+}
+
+static int attached_count7;
+
+/* Counts the attached surfaces of a version 7 surface. */
+static HRESULT WINAPI count_attached7(LPDIRECTDRAWSURFACE7 s, LPDDSURFACEDESC2 d, LPVOID ctx) {
+  (void)ctx;
+  CHECK(d->dwSize == sizeof(DDSURFACEDESC2) && (d->ddsCaps.dwCaps & DDSCAPS_BACKBUFFER));
+  attached_count7++;
+  s->lpVtbl->Release(s);
+  return DDENUMRET_OK;
+}
+
+/* Tests IDirectDraw4 and 7, IDirectDrawSurface4 and 7, DDSURFACEDESC2,
+ * the private data and DirectDrawCreateEx. */
+static void test_dx7(HWND hwnd) {
+  LPDIRECTDRAW7 dd7 = NULL;
+  LPDIRECTDRAW4 dd4 = NULL;
+  LPDIRECTDRAW dd1 = NULL;
+  LPDIRECTDRAWSURFACE7 primary, back = NULL, off, z, got = NULL;
+  LPDIRECTDRAWSURFACE4 off4 = NULL;
+  LPDIRECTDRAWSURFACE off1 = NULL;
+  LPVOID ddi = NULL;
+  DDSURFACEDESC2 d;
+  DDSCAPS2 caps;
+  DDDEVICEIDENTIFIER2 id;
+  DDBLTFX fx;
+  DWORD v1, v2, size, prio;
+  static const GUID tag = {0x12345678, 0x1234, 0x5678, {1, 2, 3, 4, 5, 6, 7, 8}};
+  char data[8] = "softgfx", back_data[8];
+
+  CHECK(DirectDrawCreateEx(NULL, (LPVOID *)&dd7, &IID_IDirectDraw, NULL) == DDERR_INVALIDPARAMS);
+  CHECK(DirectDrawCreateEx(NULL, (LPVOID *)&dd7, &IID_IDirectDraw7, NULL) == DD_OK);
+  if (!dd7)
+    return;
+  CHECK(dd7->lpVtbl->QueryInterface(dd7, &IID_IDirectDraw4, (void **)&dd4) == DD_OK);
+  CHECK(dd7->lpVtbl->QueryInterface(dd7, &IID_IDirectDraw, (void **)&dd1) == DD_OK);
+  CHECK((void *)dd4 != (void *)dd7 && (void *)dd1 != (void *)dd7);
+  CHECK(dd7->lpVtbl->SetCooperativeLevel(dd7, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
+  CHECK(dd7->lpVtbl->SetDisplayMode(dd7, 320, 200, 16, 0, 0) == DD_OK);
+  CHECK(dd7->lpVtbl->TestCooperativeLevel(dd7) == DD_OK);
+  memset(&id, 0, sizeof(id));
+  CHECK(dd7->lpVtbl->GetDeviceIdentifier(dd7, &id, 0) == DD_OK && id.szDriver[0] != 0);
+  CHECK(dd7->lpVtbl->EnumDisplayModes(dd7, 0, NULL, NULL, count_modes2) == DD_OK);
+  CHECK(mode_count2 > 0);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(dd7->lpVtbl->GetDisplayMode(dd7, &d) == DD_OK);
+  CHECK(d.dwWidth == 320 && d.dwHeight == 200 && d.ddpfPixelFormat.dwRGBBitCount == 16);
+
+  /* A flip chain. */
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT;
+  d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+  d.dwBackBufferCount = 1;
+  CHECK(dd7->lpVtbl->CreateSurface(dd7, &d, &primary, NULL) == DD_OK);
+  memset(&caps, 0, sizeof(caps));
+  caps.dwCaps = DDSCAPS_BACKBUFFER;
+  CHECK(primary->lpVtbl->GetAttachedSurface(primary, &caps, &back) == DD_OK && back != NULL);
+  CHECK(primary->lpVtbl->EnumAttachedSurfaces(primary, NULL, count_attached7) == DD_OK);
+  CHECK(attached_count7 == 1);
+
+  /* A texture-managed off-screen surface with its caps2. */
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+  d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+  d.ddsCaps.dwCaps2 = DDSCAPS2_HINTSTATIC;
+  d.dwWidth = 8;
+  d.dwHeight = 8;
+  CHECK(dd7->lpVtbl->CreateSurface(dd7, &d, &off, NULL) == DD_OK);
+  memset(&caps, 0, sizeof(caps));
+  CHECK(off->lpVtbl->GetCaps(off, &caps) == DD_OK);
+  CHECK((caps.dwCaps & DDSCAPS_OFFSCREENPLAIN) && caps.dwCaps2 == DDSCAPS2_HINTSTATIC);
+  memset(&fx, 0, sizeof(fx));
+  fx.dwSize = sizeof(fx);
+  fx.dwFillColor = 0x1234;
+  CHECK(off->lpVtbl->Blt(off, NULL, NULL, NULL, DDBLT_COLORFILL, &fx) == DD_OK);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(off->lpVtbl->Lock(off, NULL, &d, DDLOCK_WAIT, NULL) == DD_OK);
+  CHECK(d.dwWidth == 8 && d.lpSurface != NULL && d.ddsCaps.dwCaps2 == DDSCAPS2_HINTSTATIC);
+  CHECK(((uint16_t *)d.lpSurface)[9] == 0x1234);
+  CHECK(off->lpVtbl->Unlock(off, NULL) == DD_OK);
+  d.dwSize = sizeof(DDSURFACEDESC);
+  CHECK(off->lpVtbl->Lock(off, NULL, &d, DDLOCK_WAIT, NULL) == DDERR_INVALIDPARAMS);
+
+  /* Blits between the versions. */
+  CHECK(back->lpVtbl->BltFast(back, 4, 4, off, NULL, 0) == DD_OK);
+  CHECK(primary->lpVtbl->Flip(primary, NULL, DDFLIP_WAIT) == DD_OK);
+  CHECK(off->lpVtbl->QueryInterface(off, &IID_IDirectDrawSurface4, (void **)&off4) == DD_OK);
+  CHECK(off->lpVtbl->QueryInterface(off, &IID_IDirectDrawSurface, (void **)&off1) == DD_OK);
+  CHECK(off4 && off1 && (void *)off4 != (void *)off);
+
+  /* A Z-buffer from a pixel format (the DirectX 6 way). */
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+  d.ddsCaps.dwCaps = DDSCAPS_ZBUFFER;
+  d.dwWidth = 320;
+  d.dwHeight = 200;
+  d.ddpfPixelFormat.dwSize = sizeof(DDPIXELFORMAT);
+  d.ddpfPixelFormat.dwFlags = DDPF_ZBUFFER;
+  d.ddpfPixelFormat.dwZBufferBitDepth = 16;
+  CHECK(dd7->lpVtbl->CreateSurface(dd7, &d, &z, NULL) == DD_OK);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(z->lpVtbl->GetSurfaceDesc(z, &d) == DD_OK);
+  CHECK((d.ddpfPixelFormat.dwFlags & DDPF_ZBUFFER) && d.ddpfPixelFormat.dwZBufferBitDepth == 16);
+  CHECK(!(d.dwFlags & DDSD_ZBUFFERBITDEPTH));
+  CHECK(back->lpVtbl->AddAttachedSurface(back, z) == DD_OK);
+  memset(&caps, 0, sizeof(caps));
+  caps.dwCaps = DDSCAPS_ZBUFFER;
+  CHECK(back->lpVtbl->GetAttachedSurface(back, &caps, &got) == DD_OK && got == z);
+  if (got)
+    got->lpVtbl->Release(got);
+
+  /* The private data and the uniqueness value. */
+  size = sizeof(back_data);
+  CHECK(off->lpVtbl->GetPrivateData(off, &tag, back_data, &size) == DDERR_NOTFOUND);
+  CHECK(off->lpVtbl->SetPrivateData(off, &tag, data, sizeof(data), 0) == DD_OK);
+  size = 2;
+  CHECK(off->lpVtbl->GetPrivateData(off, &tag, back_data, &size) == DDERR_MOREDATA && size == 8);
+  CHECK(off->lpVtbl->GetPrivateData(off, &tag, back_data, &size) == DD_OK);
+  CHECK(memcmp(back_data, data, 8) == 0);
+  CHECK(off4->lpVtbl->FreePrivateData(off4, &tag) == DD_OK);
+  CHECK(off4->lpVtbl->FreePrivateData(off4, &tag) == DDERR_NOTFOUND);
+  CHECK(off->lpVtbl->SetPrivateData(off, &tag, (LPVOID)dd1, sizeof(LPVOID),
+                                    DDSPD_IUNKNOWNPOINTER) == DD_OK);
+  CHECK(off->lpVtbl->GetUniquenessValue(off, &v1) == DD_OK);
+  CHECK(off->lpVtbl->ChangeUniquenessValue(off) == DD_OK);
+  CHECK(off->lpVtbl->GetUniquenessValue(off, &v2) == DD_OK && v1 != v2);
+  CHECK(off->lpVtbl->SetPriority(off, 5) == DD_OK);
+  CHECK(off->lpVtbl->GetPriority(off, &prio) == DD_OK && prio == 5);
+  CHECK(off->lpVtbl->GetDDInterface(off, &ddi) == DD_OK && ddi == (LPVOID)dd7);
+  if (ddi)
+    ((LPDIRECTDRAW7)ddi)->lpVtbl->Release((LPDIRECTDRAW7)ddi);
+
+  CHECK(z->lpVtbl->Release(z) == 1); /* the back buffer keeps it */
+  off1->lpVtbl->Release(off1);
+  off4->lpVtbl->Release(off4);
+  CHECK(off->lpVtbl->Release(off) == 0); /* frees the IUnknown private data */
+  back->lpVtbl->Release(back);
+  CHECK(primary->lpVtbl->Release(primary) == 0);
+  dd4->lpVtbl->Release(dd4);
+  dd1->lpVtbl->Release(dd1);
+  CHECK(dd7->lpVtbl->Release(dd7) == 0);
+}
+
 /* Runs the tests. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("ddraw test", 320, 200);
@@ -279,6 +439,7 @@ int main(void) {
     test_8bit(hwnd);
     test_16bit(hwnd);
     test_versions(hwnd);
+    test_dx7(hwnd);
     SgfxDestroyWindow(hwnd);
   }
   return DONE("ddraw");

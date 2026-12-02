@@ -14,11 +14,13 @@ typedef struct dd_surface dd_surface;
 typedef struct dd_palette dd_palette;
 typedef struct dd_clipper dd_clipper;
 
-/* A DirectDraw object. It has two interfaces, because SetDisplayMode
- * of IDirectDraw and of IDirectDraw2 take different arguments. */
+/* A DirectDraw object. It has one interface for each version, because
+ * the versions take different arguments. */
 struct dd_object {
   IDirectDraw iface1;
   IDirectDraw2 iface2;
+  IDirectDraw4 iface4;
+  IDirectDraw7 iface7;
   ULONG ref;
   HWND hwnd;
   DWORD coop;
@@ -28,13 +30,25 @@ struct dd_object {
   sgfx_rgb default_pal[256];
 };
 
+/* The private data of a surface (SetPrivateData). */
+typedef struct dd_private {
+  GUID tag;
+  DWORD flags;           /* DDSPD_IUNKNOWNPOINTER and DDSPD_VOLATILE */
+  DWORD size;
+  void *data;            /* the data, or the IUnknown pointer */
+  unsigned long serial;  /* the serial of the surface at SetPrivateData */
+  struct dd_private *next;
+} dd_private;
+
 /* A surface. Each interface version has its own pointer and its own
  * table, so that each call uses the correct function type. The tables of
- * versions 1 and 2 call the functions of version 3. */
+ * versions 1, 2, 4 and 7 call the functions of version 3. */
 struct dd_surface {
   IDirectDrawSurface iface1;
   IDirectDrawSurface2 iface2;
   IDirectDrawSurface3 iface3;
+  IDirectDrawSurface4 iface4;
+  IDirectDrawSurface7 iface7;
   ULONG ref;
   dd_object *dd;
   DWORD caps;
@@ -55,6 +69,10 @@ struct dd_surface {
   void (*sync)(dd_surface *s);
   void *sync_user;
   void *ext; /* the data of an extension (the texture of Direct3D) */
+  DWORD caps2;        /* DDSCAPS2.dwCaps2 of CreateSurface (version 4 and 7) */
+  dd_private *priv;   /* the private data */
+  DWORD priority;     /* SetPriority (version 7) */
+  DWORD lod;          /* SetLOD (version 7) */
 };
 
 /* A palette of 2 to 256 entries. */
@@ -97,7 +115,7 @@ typedef struct dd_extension {
 
 extern const dd_extension *dd_ext;
 
-/* Gives the surface of an IDirectDrawSurface, 2 or 3 pointer of
+/* Gives the surface of an IDirectDrawSurface pointer of any version of
  * softgfx, or NULL when p is NULL or is not a softgfx surface. */
 dd_surface *dd_surf(const void FAR *p);
 #define DD_SURF(p) dd_surf(p)
@@ -125,6 +143,18 @@ void dd_pf_from_format(DDPIXELFORMAT *pf, const sgfx_format *f);
 
 /* Gives the version 1 interface of a surface, with one more reference. */
 LPDIRECTDRAWSURFACE dd_surface_iface(dd_surface *s);
+
+/* Fills the DirectX 6 description d2 from the description d1 and the
+ * caps2 of the surface. */
+void dd_desc2_from_desc1(DDSURFACEDESC2 *d2, const DDSURFACEDESC *d1, DWORD caps2);
+
+/* Fills the description d1 from the DirectX 6 description d2. A Z-buffer
+ * pixel format becomes DDSD_ZBUFFERBITDEPTH. */
+void dd_desc1_from_desc2(DDSURFACEDESC *d1, const DDSURFACEDESC2 *d2);
+
+/* Makes a surface from a DirectX 6 description. Gives the surface in
+ * *out (with one reference). Gives DD_OK on success. */
+HRESULT dd_surface_create2(dd_object *dd, const DDSURFACEDESC2 *desc, dd_surface **out);
 
 /* Gives 1 when the two GUIDs are equal. */
 int dd_guid_equal(const GUID *a, const GUID *b);

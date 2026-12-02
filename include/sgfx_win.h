@@ -107,6 +107,20 @@ typedef struct tagSIZE {
   LONG cx, cy;
 } SIZE, *LPSIZE, *PSIZE;
 
+/* A 64-bit signed value with its two 32-bit parts. */
+typedef union _LARGE_INTEGER {
+  struct {
+#if defined(__BIG_ENDIAN__) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+    LONG HighPart;
+    DWORD LowPart;
+#else
+    DWORD LowPart;
+    LONG HighPart;
+#endif
+  } u;
+  int64_t QuadPart;
+} LARGE_INTEGER, *PLARGE_INTEGER;
+
 typedef struct tagRGBQUAD {
   BYTE rgbBlue, rgbGreen, rgbRed, rgbReserved;
 } RGBQUAD, *LPRGBQUAD;

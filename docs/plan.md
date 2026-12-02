@@ -95,7 +95,10 @@ Part 2 is done: execute buffers and the DirectX 3 interfaces
 (`IDirect3D`, `IDirect3DDevice`, `IDirect3DExecuteBuffer`, and the
 version 1 viewport, material and texture interfaces).
 
-Part 3: the DirectX 6 and 7 interfaces.
+Part 3: the DirectX 6 and 7 interfaces. Its first step is done:
+DirectDraw of DirectX 6 and 7 (`IDirectDraw4`, `IDirectDraw7`,
+`IDirectDrawSurface4`, `IDirectDrawSurface7` and `DirectDrawCreateEx`).
+Refer to [directdraw.md](directdraw.md).
 
 ## Milestone 3
 
