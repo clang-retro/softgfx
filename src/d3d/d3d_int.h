@@ -16,9 +16,22 @@
 #include "../ddraw/ddraw_int.h"
 #include "../../include/d3d.h"
 
+/* softgl uses the C calling convention on all systems. windows.h sets
+ * APIENTRY to __stdcall, so set it to nothing while the GL headers are
+ * included. */
+#pragma push_macro("APIENTRY")
+#pragma push_macro("APIENTRYP")
+#undef APIENTRY
+#undef APIENTRYP
+#define APIENTRY
+#define APIENTRYP APIENTRY *
 #include <GL/gl.h>
 #include <GL/glext.h>
 #include <softgl.h>
+#undef APIENTRY
+#undef APIENTRYP
+#pragma pop_macro("APIENTRYP")
+#pragma pop_macro("APIENTRY")
 
 typedef struct d3d_object d3d_object;
 typedef struct d3d_device d3d_device;
