@@ -27,7 +27,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (done) |
 | DirectSound (DirectX 3 to 7) | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 (done) |
 | DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
-| DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (part 1 done) |
+| DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (done) |
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
@@ -142,15 +142,15 @@ key and the linear frame buffer. Refer to [glide.md](glide.md).
 
 DirectPlay of DirectX 3 to 7 and the DirectPlay lobby.
 
-Part 1 is done: `IDirectPlay2`, `IDirectPlay3` and `IDirectPlay4` (A
+Milestone 5 is done. Part 1: `IDirectPlay2`, `IDirectPlay3` and `IDirectPlay4` (A
 and Unicode), the lobby interfaces with the DirectPlay addresses, a
 session protocol with the host as the name server, a reliable link
 layer, the TCP/IP provider on BSD sockets and Winsock (Linux, Mac OS X,
-Win32), and the loopback provider. Refer to
+Win32, Windows 3.x), and the loopback provider. Refer to
 [directplay.md](directplay.md).
 
-Part 2: the TCP/IP provider for DOS (a small IP and UDP stack on a
-packet driver) and for Windows 3.x (Winsock 1.1).
+Part 2: the TCP/IP provider for DOS (a small IPv4 and UDP stack with
+ARP and DHCP on a packet driver).
 
 ## Limits of milestone 1
 

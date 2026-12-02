@@ -101,7 +101,8 @@ the mixed sound to the sound device of the back end
 `src/dplay/` implements `dplay.h` and `dplobby.h`. It does not use the
 display. The session layer (`session.c`, `players.c`, `msg.c`) sends
 messages through a reliable link layer (`link.c`). The link layer sends
-datagrams through a service provider: `sp_udp.c` (sockets) or
+datagrams through a service provider: `sp_udp.c` (sockets),
+`ipnet.c` (an IPv4 stack for DOS on the packet driver of `pktdrv.c`) or
 `sp_loop.c` (in memory). Refer to [directplay.md](directplay.md).
 
 `src/core/event.c` implements the event objects of `sgfx_win.h` on the

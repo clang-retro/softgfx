@@ -1,5 +1,5 @@
 /* sp_udp.c - the TCP/IP service provider: UDP datagrams on the sockets
- * of the system (BSD sockets, or Winsock on Win32).
+ * of the system (BSD sockets, or Winsock on Windows).
  *
  * The host receives at the port of the session (DPAID_INetPort, or
  * DP_DEFAULT_PORT). A client uses a port that the system selects. An
@@ -8,6 +8,9 @@
  * environment variable SGFX_DPLAY_HOST, or else to the broadcast
  * address and to 127.0.0.1.
  *
+ * On Windows 3.x, the provider uses WINSOCK.DLL (Windows Sockets 1.1)
+ * of the network software.
+ *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -15,13 +18,111 @@
 
 #ifdef DP_HAVE_UDP
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32)
+/* The size of the socket buffers that the provider asks for. */
+#if INT_MAX > 0x7FFF
+#define UDP_BUF (256 * 1024)
+#else
+#define UDP_BUF 0x7FFF
+#endif
+
+#if defined(SGFX_WINDOWS)
 #include <winsock.h>
 typedef int sock_len;
 #define CLOSESOCK closesocket
+#if !defined(_WIN32)
+/* Windows 3.x: WINSOCK.DLL comes with the network software, and many
+ * computers do not have it. The provider loads the DLL when it opens,
+ * thus a program starts without the DLL. The numbers are the ordinals
+ * of Windows Sockets 1.1. */
+static struct {
+  HINSTANCE dll;
+  int(WINAPI *startup)(WORD, LPWSADATA);
+  SOCKET(WINAPI *socket)(int, int, int);
+  int(WINAPI *setsockopt)(SOCKET, int, int, const char FAR *, int);
+  int(WINAPI *bind)(SOCKET, const struct sockaddr FAR *, int);
+  int(WINAPI *ioctlsocket)(SOCKET, long, u_long FAR *);
+  int(WINAPI *closesocket)(SOCKET);
+  int(WINAPI *sendto)(SOCKET, const char FAR *, int, int, const struct sockaddr FAR *, int);
+  int(WINAPI *recvfrom)(SOCKET, char FAR *, int, int, struct sockaddr FAR *, int FAR *);
+  int(WINAPI *lasterror)(void);
+  unsigned long(WINAPI *inet_addr)(const char FAR *);
+  struct hostent FAR *(WINAPI *gethostbyname)(const char FAR *);
+} ws;
+
+/* A function of any type. A cast from this type to an other function
+ * type gives no warning. */
+typedef void(WINAPI *ws_fn)(void);
+
+/* Gives the function of WINSOCK.DLL with an ordinal. */
+static ws_fn ws_proc(WORD ordinal) {
+  return (ws_fn)GetProcAddress(ws.dll, MAKEINTRESOURCE(ordinal));
+}
+
+/* Loads WINSOCK.DLL one time. Gives 0 when the DLL is not available. */
+static int ws_load(void) {
+  UINT mode;
+  if (ws.startup)
+    return 1;
+  if (ws.dll)
+    return 0;
+  /* Without this, Windows shows a dialog box when the DLL is missing. */
+  mode = SetErrorMode(SEM_NOOPENFILEERRORBOX);
+  ws.dll = LoadLibrary("WINSOCK.DLL");
+  SetErrorMode(mode);
+  if (ws.dll < HINSTANCE_ERROR) {
+    ws.dll = (HINSTANCE)1; /* do not try again */
+    return 0;
+  }
+  ws.socket = (SOCKET(WINAPI *)(int, int, int))ws_proc(23);
+  ws.setsockopt = (int(WINAPI *)(SOCKET, int, int, const char FAR *, int))ws_proc(21);
+  ws.bind = (int(WINAPI *)(SOCKET, const struct sockaddr FAR *, int))ws_proc(2);
+  ws.ioctlsocket = (int(WINAPI *)(SOCKET, long, u_long FAR *))ws_proc(12);
+  ws.closesocket = (int(WINAPI *)(SOCKET))ws_proc(3);
+  ws.sendto = (int(WINAPI *)(SOCKET, const char FAR *, int, int, const struct sockaddr FAR *,
+                             int))ws_proc(20);
+  ws.recvfrom =
+      (int(WINAPI *)(SOCKET, char FAR *, int, int, struct sockaddr FAR *, int FAR *))ws_proc(17);
+  ws.lasterror = (int(WINAPI *)(void))ws_proc(111);
+  ws.inet_addr = (unsigned long(WINAPI *)(const char FAR *))ws_proc(10);
+  ws.gethostbyname = (struct hostent FAR * (WINAPI *)(const char FAR *)) ws_proc(52);
+  if (!ws.socket || !ws.setsockopt || !ws.bind || !ws.ioctlsocket || !ws.closesocket ||
+      !ws.sendto || !ws.recvfrom || !ws.lasterror || !ws.inet_addr || !ws.gethostbyname)
+    return 0;
+  ws.startup = (int(WINAPI *)(WORD, LPWSADATA))ws_proc(115);
+  return ws.startup != NULL;
+}
+
+/* Changes the byte order of a 16-bit value (x86 is little-endian). */
+static u_short ws_swap16(u_short v) {
+  return (u_short)((v >> 8) | (v << 8));
+}
+
+/* Changes the byte order of a 32-bit value. */
+static u_long ws_swap32(u_long v) {
+  return (v >> 24) | ((v >> 8) & 0xFF00UL) | ((v << 8) & 0xFF0000UL) | (v << 24);
+}
+
+#define WSAStartup(v, d) ws.startup(v, d)
+#define socket(a, b, c) ws.socket(a, b, c)
+#define setsockopt(a, b, c, d, e) ws.setsockopt(a, b, c, d, e)
+#define bind(a, b, c) ws.bind(a, b, c)
+#define ioctlsocket(a, b, c) ws.ioctlsocket(a, b, c)
+#undef CLOSESOCK
+#define CLOSESOCK(a) ws.closesocket((SOCKET)(a))
+#define sendto(a, b, c, d, e, f) ws.sendto(a, b, c, d, e, f)
+#define recvfrom(a, b, c, d, e, f) ws.recvfrom(a, b, c, d, e, f)
+#define WSAGetLastError() ws.lasterror()
+#define inet_addr(a) ws.inet_addr(a)
+#define gethostbyname(a) ws.gethostbyname(a)
+#undef htons
+#undef htonl
+#define htons(v) ws_swap16(v)
+#define htonl(v) ws_swap32(v)
+#endif
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -51,10 +152,14 @@ static void from_addr(struct sockaddr_in *sin, const dp_addr *a) {
 
 /* Starts Winsock one time. */
 static int net_start(void) {
-#if defined(_WIN32)
+#if defined(SGFX_WINDOWS)
   static int started;
   if (!started) {
     WSADATA wd;
+#if !defined(_WIN32)
+    if (!ws_load())
+      return 0;
+#endif
     if (WSAStartup(MAKEWORD(1, 1), &wd) != 0)
       return 0;
     started = 1;
@@ -71,8 +176,8 @@ static unsigned short session_port(const dp_sp *sp) {
 /* Opens a UDP socket without wait. */
 static HRESULT udp_open(dp_sp *sp, int host) {
   struct sockaddr_in sin;
-  int on = 1, buf = 256 * 1024;
-#if defined(_WIN32)
+  int on = 1, buf = UDP_BUF;
+#if defined(SGFX_WINDOWS)
   SOCKET s;
   u_long nb = 1;
 #else
@@ -81,7 +186,7 @@ static HRESULT udp_open(dp_sp *sp, int host) {
   if (!net_start())
     return DPERR_NOCONNECTION;
   s = socket(AF_INET, SOCK_DGRAM, 0);
-#if defined(_WIN32)
+#if defined(SGFX_WINDOWS)
   if (s == INVALID_SOCKET)
     return DPERR_NOCONNECTION;
 #else
@@ -101,7 +206,7 @@ static HRESULT udp_open(dp_sp *sp, int host) {
     CLOSESOCK(s);
     return host ? DPERR_CANNOTCREATESERVER : DPERR_NOCONNECTION;
   }
-#if defined(_WIN32)
+#if defined(SGFX_WINDOWS)
   ioctlsocket(s, FIONBIO, &nb);
 #else
   fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
@@ -137,7 +242,7 @@ static int udp_recv(dp_sp *sp, dp_addr *from, void *buf, int cap) {
       to_addr(from, &sin);
       return n;
     }
-#if defined(_WIN32)
+#if defined(SGFX_WINDOWS)
     if (WSAGetLastError() == WSAEWOULDBLOCK)
       return -1;
 #else

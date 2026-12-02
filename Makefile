@@ -87,7 +87,8 @@ D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c 
 GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
   src/glide/gu.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
-  src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/lobby.c src/dplay/guids.c
+  src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
+  src/dplay/lobby.c src/dplay/guids.c
 
 # The system libraries of a DirectPlay program.
 DPLAY_LIBS ?=

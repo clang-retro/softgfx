@@ -13,7 +13,7 @@ No display is necessary.
 | `tests/dinput_test.c` | DirectInput: the interfaces, the enumeration, the keyboard, the mouse and a joystick of the input core, data formats, the buffer and its overflow, properties, cooperative levels, events |
 | `tests/dsound_test.c` | DirectSound: the enumeration, the capabilities, the mixed values, volume, pan, frequency, the cursors, 8-bit stereo, `Lock` with two parts, the end of a buffer, notifications, duplicates, 3D distance, direction, deferred values, Doppler, cones, the primary format, the write-primary level, the clock device |
 | `tests/glide_test.c` | Glide: the board, the window, clears, the clip window, the color mask, triangles, the cull mode, the color formats, the lower left origin, the texture memory, downloads, palettes, the alpha 8 format, mipmaps, a level download, the Z buffer, the W buffer, the depth mask, blends, the alpha test, the chroma key, fog tables, the LFB in 16 and 32 bits, the depth buffer through the LFB, swaps, the front buffer, the state blocks, 3DF files, the gu texture memory manager |
-| `tests/dplay_test.c` | DirectPlay: the providers, the interfaces, connections, the lobby addresses, sessions on the loopback provider (also with 20 % lost datagrams) and on TCP/IP at 127.0.0.1, `EnumSessions` with and without wait, passwords, players, groups, groups in groups, group owners, staging areas, data, names, Unicode names, `Send` and `Receive` with their flags, events, a message of 20000 bytes, the order of guaranteed messages, chat, `SendEx`, the session description, full sessions, a client that leaves, a host that leaves |
+| `tests/dplay_test.c` | DirectPlay: the providers, the interfaces, connections, the lobby addresses, sessions on the loopback provider (also with 20 % lost datagrams) on TCP/IP at 127.0.0.1, and on the IP stack of DOS on a hub in memory (also with 10 % lost frames), the IP stack (addresses, DHCP, ARP, UDP, broadcasts, the gateway), the packet driver interface with a packet driver of the test (DOS only), `EnumSessions` with and without wait, passwords, players, groups, groups in groups, group owners, staging areas, data, names, Unicode names, `Send` and `Receive` with their flags, events, a message of 20000 bytes, the order of guaranteed messages, chat, `SendEx`, the session description, full sessions, a client that leaves, a host that leaves |
 | `tests/d3d_test.c` | Devices, clears, screen vertices, culling, the Z-buffer, flat shading, transforms, lights, textures, color keys, fog, the DirectX 3 interfaces, execute buffers, matrix handles, the status, branches, the DirectX 6 interfaces, flexible vertices, texture stages, stencil, vertex buffers, `ProcessVertices`, the DirectX 7 interfaces, the lights of the device, clip planes, vertex blending, texture transforms, state blocks |
 
 Each test writes `PASS name` or `FAIL name`.
@@ -53,7 +53,9 @@ the loopback provider. The guest sends chat messages and the host sends
 each one back. `dpchat host PORT` and `dpchat join HOST PORT` do the
 same in two processes on TCP/IP. The CI runs `dpchat` in one process on
 Linux, in DOSBox-X and in Wine (Win16 and Win32), and in two processes
-on Linux. It also runs `dplay_test.exe` in Wine, for Winsock.
+on Linux. It also runs `dplay_test.exe` of Windows 3.x and of Windows 95 in
+Wine, for Winsock. On a computer without Winsock, `dplay_test` does not
+do the TCP/IP test.
 
 ## CI
 
