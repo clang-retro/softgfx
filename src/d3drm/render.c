@@ -533,8 +533,9 @@ static void shadow_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, D3DRMMATRIX4D 
     for (g = 0; g < me->ngroups; g++)
       draw(c, me->groups[g].verts, me->groups[g].nverts, me->groups[g].idx, me->groups[g].nidx,
            col, 1, NULL, NULL, 0, D3DRMRENDER_UNLITFLAT, m);
-  } else if (v->kind == RM_KIND_MB) {
-    if (rm_mb_groups((rm_mb *)v, 1, &gs, &n))
+  } else if (v->kind == RM_KIND_MB || v->kind == RM_KIND_PMESH) {
+    if (v->kind == RM_KIND_MB ? rm_mb_groups((rm_mb *)v, 1, &gs, &n)
+                              : rm_pmesh_groups((rm_pmesh *)v, &gs, &n))
       return;
     for (g = 0; g < n; g++)
       draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, col, 1, NULL, NULL, 0,
@@ -566,10 +567,10 @@ static void draw_shadow(ctx *c, rm_shadow *s, D3DRMMATRIX4D world) {
       L = &c->lights[i];
   if (!L)
     return;
-  /* The plane in world space, a little above the plane so that the
-   * shadow is in front of it. */
-  n = rm_norm(rm_xdir(world, &s->n));
-  p = rm_xform(world, &s->p);
+  /* The plane is in world space. The shadow is a little in front of the
+   * plane. */
+  n = s->n;
+  p = s->p;
   pl[0] = n.x;
   pl[1] = n.y;
   pl[2] = n.z;

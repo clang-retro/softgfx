@@ -2,7 +2,7 @@
  *
  * A shadow is a visual. The renderer draws the visual of the shadow
  * flat on a plane, away from the light of the shadow (render.c). The
- * plane is in the coordinates of the frame of the shadow.
+ * plane is in world coordinates.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -25,10 +25,11 @@ rm_shadow *rm_shadow_new(rm_d3drm *rm) {
   return s;
 }
 
-/* Gives 1 when an object can have a shadow: a mesh, a mesh builder or
- * a frame. */
+/* Gives 1 when an object can have a shadow: a mesh, a mesh builder, a
+ * progressive mesh or a frame. */
 static int can_shadow(const rm_obj *v) {
-  return v->kind == RM_KIND_MESH || v->kind == RM_KIND_MB || v->kind == RM_KIND_FRAME;
+  return v->kind == RM_KIND_MESH || v->kind == RM_KIND_MB || v->kind == RM_KIND_PMESH ||
+         v->kind == RM_KIND_FRAME;
 }
 
 /* IDirect3DRMShadow::SetPlane of IDirect3DRMShadow2: sets the plane. A

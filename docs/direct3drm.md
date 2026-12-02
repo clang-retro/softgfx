@@ -278,11 +278,11 @@ has a visual, a light and a plane. Add the shadow to the frame of the
 visual.
 
 - `CreateShadow` and `Init` set the visual, the light, a point of the
-  plane and the normal of the plane. The plane is in the coordinates of
-  the frame of the shadow. A normal of length 0 gives
-  `D3DRMERR_BADVALUE`.
-- The visual can be a mesh, a mesh builder or a frame (with its visuals
-  and its child frames). Other visuals give `D3DRMERR_BADOBJECT`.
+  plane and the normal of the plane. The plane is in world coordinates,
+  thus the shadow of a visual that moves stays on the same plane. A
+  normal of length 0 gives `D3DRMERR_BADVALUE`.
+- The visual can be a mesh, a mesh builder, a progressive mesh or a
+  frame (with its visuals and its child frames). Other visuals give `D3DRMERR_BADOBJECT`.
 - The renderer projects the faces of the visual onto the plane, away
   from the light. A point light and a spotlight project from their
   position. A directional light projects along its direction. The
@@ -408,4 +408,8 @@ squared.
 buffer. The scene has a turning cube with a checker texture, a pyramid
 with vertex colors and a specular material that goes around the cube,
 and a floor in fog. It has an ambient light, a directional light and a
-point light. `Tick` moves the frames and draws the scene.
+point light. The cube and the pyramid have shadows on the floor. A
+ball is a progressive mesh from a DirectX file in memory. An animation
+with spline position keys moves the ball, and the detail of the ball
+changes in each frame. The ball also has a shadow. `Tick` moves the
+frames and draws the scene.
