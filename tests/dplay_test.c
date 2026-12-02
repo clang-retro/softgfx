@@ -31,6 +31,19 @@ static void pump(void) {
   dp_leave(DP_OK);
 }
 
+/* Receives datagrams until cond is true or 10 seconds pass, then checks
+ * cond. A change of an other computer comes to this computer after a
+ * short time on a real network. */
+#define WAIT_FOR(cond)                                                                             \
+  do {                                                                                             \
+    unsigned long wait_start_ = dp_ticks();                                                        \
+    while (!(cond) && dp_ticks() - wait_start_ < 10000) {                                          \
+      pump();                                                                                      \
+      dp_sleep();                                                                                  \
+    }                                                                                              \
+    CHECK(cond);                                                                                   \
+  } while (0)
+
 /* Makes a DirectPlay object and gives its IDirectPlay4A interface. */
 static LPDIRECTPLAY4A make_dp(const GUID *sp) {
   LPDIRECTPLAY dp1 = NULL;
@@ -110,7 +123,7 @@ static DPID make_player(LPDIRECTPLAY4A dp, const char *name, HANDLE event, DWORD
 }
 
 /* Receives the next message to player "to" (or any message when to is
- * 0). Waits at most 3 seconds. Gives the result of Receive. */
+ * 0). Waits at most 10 seconds. Gives the result of Receive. */
 static HRESULT recv_wait(LPDIRECTPLAY4A dp, DPID to, DPID *from, void *buf, DWORD *size) {
   unsigned long start = dp_ticks();
   DWORD cap = *size;
@@ -125,7 +138,7 @@ static HRESULT recv_wait(LPDIRECTPLAY4A dp, DPID to, DPID *from, void *buf, DWOR
       return hr;
     }
     dp_sleep();
-  } while (dp_ticks() - start < 3000);
+  } while (dp_ticks() - start < 10000);
   return hr;
 }
 
@@ -402,7 +415,7 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   CHECK(IDirectPlay4_CreateGroupInGroup(cli, grp, &sub, NULL, NULL, 0, 0) == DP_OK);
   CHECK(IDirectPlay4_GetGroupParent(host, sub, &from) == DP_OK && from == grp);
   CHECK(IDirectPlay4_SetGroupOwner(host, grp, cp) == DP_OK);
-  CHECK(IDirectPlay4_GetGroupOwner(cli, grp, &from) == DP_OK && from == cp);
+  WAIT_FOR(IDirectPlay4_GetGroupOwner(cli, grp, &from) == DP_OK && from == cp);
   drain(cli);
   drain(host);
   /* StartSession: the players of the staging area. */
@@ -412,7 +425,7 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   CHECK(recv_sys(host, hp, buf, sizeof(buf)) == DPSYS_STARTSESSION);
   /* Destroying a group destroys its subgroups. */
   CHECK(IDirectPlay4_DestroyGroup(host, grp) == DP_OK);
-  CHECK(IDirectPlay4_GetGroupParent(cli, sub, &from) == DPERR_INVALIDGROUP);
+  WAIT_FOR(IDirectPlay4_GetGroupParent(cli, sub, &from) == DPERR_INVALIDGROUP);
   drain(cli);
   /* Player data and names. */
   CHECK(IDirectPlay4_SetPlayerData(cli, cp, (LPVOID) "new", 4, 0) == DP_OK);

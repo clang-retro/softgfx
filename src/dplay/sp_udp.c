@@ -71,7 +71,7 @@ static unsigned short session_port(const dp_sp *sp) {
 /* Opens a UDP socket without wait. */
 static HRESULT udp_open(dp_sp *sp, int host) {
   struct sockaddr_in sin;
-  int on = 1;
+  int on = 1, buf = 256 * 1024;
 #if defined(_WIN32)
   SOCKET s;
   u_long nb = 1;
@@ -89,6 +89,10 @@ static HRESULT udp_open(dp_sp *sp, int host) {
     return DPERR_NOCONNECTION;
 #endif
   setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&on, sizeof(on));
+  /* A full window of fragments must fit in the buffers. Some systems
+   * have small default buffers. */
+  setsockopt(s, SOL_SOCKET, SO_RCVBUF, (const char *)&buf, sizeof(buf));
+  setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char *)&buf, sizeof(buf));
   memset(&sin, 0, sizeof(sin));
   sin.sin_family = AF_INET;
   sin.sin_addr.s_addr = htonl(INADDR_ANY);
