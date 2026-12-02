@@ -53,7 +53,11 @@ the loopback provider. The guest sends chat messages and the host sends
 each one back. `dpchat host PORT` and `dpchat join HOST PORT` do the
 same in two processes on TCP/IP. The CI runs `dpchat` in one process on
 Linux, in DOSBox-X and in Wine (Win16 and Win32), and in two processes
-on Linux. It also runs `dplay_test.exe` of Windows 3.x and of Windows 95 in
+on Linux. In DOSBox-X, the CI also runs `dpchat` on an emulated NE2000
+card with the NE2000 packet driver of the Crynwr collection (GNU GPL;
+the CI downloads it and checks its SHA-256). DHCP of the slirp network
+gives the address. A DOS guest joins a Linux host, and a Linux guest
+joins a DOS host. It also runs `dplay_test.exe` of Windows 3.x and of Windows 95 in
 Wine, for Winsock. On a computer without Winsock, `dplay_test` does not
 do the TCP/IP test.
 

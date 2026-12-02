@@ -181,8 +181,43 @@ jobs:
             sh tools/run-dosbox.sh build-dos32/examples/grdemo.exe "grdemo: 100 frames" 100 | tee gr.txt
           grep -q "^grdemo: lfb ok" gr.txt
           grep -q "^grdemo: drawn" gr.txt
-          # DOS has no TCP/IP: dpchat uses the loopback provider.
+          # Without arguments, dpchat uses the loopback provider.
           sh tools/run-dosbox.sh build-dos32/examples/dpchat.exe "dpchat: done"
+      - name: Run DirectPlay on a network in DOSBox-X
+        run: |
+          # NE2000.COM of the Crynwr packet driver collection (GNU GPL,
+          # redistributable). CI downloads it; the repository does not
+          # contain it.
+          curl -fsSL --retry 3 -o pktd11.zip http://crynwr.com/drivers/pktd11.zip
+          echo "5dbf0d465c612c0750ad41368dc1d66876edc66f8471c9981a375779622b240c  pktd11.zip" |
+            sha256sum -c
+          unzip -o -j pktd11.zip NE2000.COM -d pktdrv
+          make -j"$(nproc)" OUT=build-host BACKEND=memory D3D=0 build-host/examples/dpchat
+          # 1. The DOS guest joins a Linux host. DHCP of slirp gives the
+          #    address; 10.0.2.2 is the Linux computer.
+          build-host/examples/dpchat host 47710 > host.txt &
+          sleep 1
+          PKTDRV=pktdrv/NE2000.COM TIMEOUT=180 \
+            sh tools/run-dosbox.sh build-dos32/examples/dpchat.exe "dpchat: done" join 10.0.2.2 47710 |
+            tee join.txt
+          wait
+          cat host.txt
+          grep -q "^dpchat: 5 messages" join.txt
+          grep -q "^dpchat: guest left" host.txt
+          # 2. A Linux guest joins the DOS host through a UDP port
+          #    forward of slirp.
+          PKTDRV=pktdrv/NE2000.COM UDPFWD=47711:47711 TIMEOUT=180 \
+            sh tools/run-dosbox.sh build-dos32/examples/dpchat.exe "dpchat: guest left" host 47711 > dhost.txt &
+          DOS=$!
+          ok=1
+          for i in 1 2 3 4 5 6; do
+            sleep 5
+            if build-host/examples/dpchat join 127.0.0.1 47711 > ljoin.txt; then ok=0; break; fi
+          done
+          wait $DOS || ok=1
+          cat ljoin.txt dhost.txt
+          test $ok = 0
+          grep -q "^dpchat: 5 messages" ljoin.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
