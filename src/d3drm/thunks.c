@@ -969,10 +969,15 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_UnregisterClient(IDirect3DRM3 *T
 
 /* IDirect3DRM3::CreateClippedVisual. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateClippedVisual(IDirect3DRM3 *This, LPDIRECT3DRMVISUAL a0, LPDIRECT3DRMCLIPPEDVISUAL FAR * a1) {
-  (void)This;
-  (void)a0;
-  (void)a1;
-  return E_NOTIMPL;
+  rm_obj *x0 = (rm_obj *)rm_from(a0, RM_KIND_OBJ);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  rm_clip *x1 = NULL;
+  if (!a1)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateClippedVisual(RM_SELF(This, rm_d3drm, if3), x0, &x1);
+  *a1 = x1 ? &x1->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::SetOptions. */
@@ -6647,6 +6652,103 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRMShadow2_SetOptions(IDirect3DRMShad
   return rm_shadow_SetOptions(RM_SELF(This, rm_shadow, if2), a0);
 }
 
+/* IDirect3DRMClippedVisual::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_QueryInterface(IDirect3DRMClippedVisual *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_AddRef(IDirect3DRMClippedVisual *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_clip, if1)->hdr);
+}
+
+/* IDirect3DRMClippedVisual::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_Release(IDirect3DRMClippedVisual *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_clip, if1)->hdr);
+}
+
+/* IDirect3DRMClippedVisual::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_Clone(IDirect3DRMClippedVisual *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMClippedVisual::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_AddDestroyCallback(IDirect3DRMClippedVisual *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_DeleteDestroyCallback(IDirect3DRMClippedVisual *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_SetAppData(IDirect3DRMClippedVisual *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_clip, if1)->hdr, a0);
+}
+
+/* IDirect3DRMClippedVisual::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_GetAppData(IDirect3DRMClippedVisual *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_clip, if1)->hdr);
+}
+
+/* IDirect3DRMClippedVisual::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_SetName(IDirect3DRMClippedVisual *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_clip, if1)->hdr, a0);
+}
+
+/* IDirect3DRMClippedVisual::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_GetName(IDirect3DRMClippedVisual *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_GetClassName(IDirect3DRMClippedVisual *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_clip, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::Init. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_Init(IDirect3DRMClippedVisual *This, LPDIRECT3DRMVISUAL a0) {
+  rm_obj *x0 = (rm_obj *)rm_from(a0, RM_KIND_OBJ);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_clip_Init(RM_SELF(This, rm_clip, if1), x0);
+}
+
+/* IDirect3DRMClippedVisual::AddPlane. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_AddPlane(IDirect3DRMClippedVisual *This, LPDIRECT3DRMFRAME3 a0, LPD3DVECTOR a1, LPD3DVECTOR a2, DWORD a3, LPDWORD a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_clip_AddPlane(RM_SELF(This, rm_clip, if1), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMClippedVisual::DeletePlane. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_DeletePlane(IDirect3DRMClippedVisual *This, DWORD a0, DWORD a1) {
+  return rm_clip_DeletePlane(RM_SELF(This, rm_clip, if1), a0, a1);
+}
+
+/* IDirect3DRMClippedVisual::GetPlaneIDs. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_GetPlaneIDs(IDirect3DRMClippedVisual *This, LPDWORD a0, LPDWORD a1, DWORD a2) {
+  return rm_clip_GetPlaneIDs(RM_SELF(This, rm_clip, if1), a0, a1, a2);
+}
+
+/* IDirect3DRMClippedVisual::GetPlane. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_GetPlane(IDirect3DRMClippedVisual *This, DWORD a0, LPDIRECT3DRMFRAME3 a1, LPD3DVECTOR a2, LPD3DVECTOR a3, DWORD a4) {
+  rm_frame *x1 = (rm_frame *)rm_from(a1, RM_KIND_FRAME);
+  if (a1 && !x1)
+    return D3DRMERR_BADOBJECT;
+  return rm_clip_GetPlane(RM_SELF(This, rm_clip, if1), a0, x1, a2, a3, a4);
+}
+
+/* IDirect3DRMClippedVisual::SetPlane. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_SetPlane(IDirect3DRMClippedVisual *This, DWORD a0, LPDIRECT3DRMFRAME3 a1, LPD3DVECTOR a2, LPD3DVECTOR a3, DWORD a4) {
+  rm_frame *x1 = (rm_frame *)rm_from(a1, RM_KIND_FRAME);
+  if (a1 && !x1)
+    return D3DRMERR_BADOBJECT;
+  return rm_clip_SetPlane(RM_SELF(This, rm_clip, if1), a0, x1, a2, a3, a4);
+}
+
 /* The vtable of IDirect3DRM. */
 static const IDirect3DRMVtbl IDirect3DRM_vtbl = {
     t_IDirect3DRM_QueryInterface,
@@ -7896,6 +7998,27 @@ static const IDirect3DRMShadow2Vtbl IDirect3DRMShadow2_vtbl = {
     t_IDirect3DRMShadow2_SetOptions,
 };
 
+/* The vtable of IDirect3DRMClippedVisual. */
+static const IDirect3DRMClippedVisualVtbl IDirect3DRMClippedVisual_vtbl = {
+    t_IDirect3DRMClippedVisual_QueryInterface,
+    t_IDirect3DRMClippedVisual_AddRef,
+    t_IDirect3DRMClippedVisual_Release,
+    t_IDirect3DRMClippedVisual_Clone,
+    t_IDirect3DRMClippedVisual_AddDestroyCallback,
+    t_IDirect3DRMClippedVisual_DeleteDestroyCallback,
+    t_IDirect3DRMClippedVisual_SetAppData,
+    t_IDirect3DRMClippedVisual_GetAppData,
+    t_IDirect3DRMClippedVisual_SetName,
+    t_IDirect3DRMClippedVisual_GetName,
+    t_IDirect3DRMClippedVisual_GetClassName,
+    t_IDirect3DRMClippedVisual_Init,
+    t_IDirect3DRMClippedVisual_AddPlane,
+    t_IDirect3DRMClippedVisual_DeletePlane,
+    t_IDirect3DRMClippedVisual_GetPlaneIDs,
+    t_IDirect3DRMClippedVisual_GetPlane,
+    t_IDirect3DRMClippedVisual_SetPlane,
+};
+
 /* All the vtables, their kinds, the places of their interfaces and
  * their IIDs. */
 const rm_vtbl_entry rm_vtbls[] = {
@@ -7931,6 +8054,7 @@ const rm_vtbl_entry rm_vtbls[] = {
     {&IDirect3DRMUserVisual_vtbl, RM_KIND_UVIS, offsetof(rm_uvis, if1), &IID_IDirect3DRMUserVisual},
     {&IDirect3DRMShadow_vtbl, RM_KIND_SHADOW, offsetof(rm_shadow, if1), &IID_IDirect3DRMShadow},
     {&IDirect3DRMShadow2_vtbl, RM_KIND_SHADOW, offsetof(rm_shadow, if2), &IID_IDirect3DRMShadow2},
+    {&IDirect3DRMClippedVisual_vtbl, RM_KIND_CLIP, offsetof(rm_clip, if1), &IID_IDirect3DRMClippedVisual},
     {NULL, 0, 0, NULL}};
 
 /* Puts the vtables of the interfaces into an object of a kind. */

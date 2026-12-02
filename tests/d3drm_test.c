@@ -611,6 +611,42 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
           D3DRM_OK);
   }
 
+  /* A clipped visual of the square: the plane x = 0 keeps the right
+   * half. */
+  {
+    LPDIRECT3DRM3 rm3 = NULL;
+    LPDIRECT3DRMCLIPPEDVISUAL cv = NULL;
+    D3DVECTOR cp = {{0.0f}, {0.0f}, {0.0f}}, cn = {{1.0f}, {0.0f}, {0.0f}}, gp, gn;
+    DWORD id = 0, ids[2], count = 0;
+    CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM3, (void **)&rm3) == D3DRM_OK);
+    if (rm3) {
+      CHECK(IDirect3DRM3_CreateClippedVisual(rm3, (LPDIRECT3DRMVISUAL)mb, &cv) == D3DRM_OK);
+      IDirect3DRM3_Release(rm3);
+    }
+    if (cv) {
+      CHECK(IDirect3DRMClippedVisual_AddPlane(cv, NULL, &cp, &cn, 0, &id) == D3DRM_OK && id != 0);
+      CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv, &count, NULL, 0) == D3DRM_OK && count == 1);
+      count = 2;
+      CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv, &count, ids, 0) == D3DRM_OK &&
+            count == 1 && ids[0] == id);
+      CHECK(IDirect3DRMClippedVisual_GetPlane(cv, id, NULL, &gp, &gn, 0) == D3DRM_OK);
+      CHECK(vnear(&gp, 0.0f, 0.0f, 0.0f) && vnear(&gn, 1.0f, 0.0f, 0.0f));
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) == 0xF800);
+      CHECK(pixel(s, W / 2 + 6, H / 2) != 0xF800);
+      /* Without the plane: all of the square. */
+      CHECK(IDirect3DRMClippedVisual_DeletePlane(cv, id, 0) == D3DRM_OK);
+      CHECK(IDirect3DRMClippedVisual_DeletePlane(cv, id, 0) == D3DRMERR_BADVALUE);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) != 0xF800);
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMClippedVisual_Release(cv) == 0);
+    }
+  }
+
   /* Tick moves the frames and draws the viewports of all devices. */
   CHECK(IDirect3DRMFrame_SetVelocity(obj, scene, 0.0f, 10.0f, 0.0f, FALSE) == D3DRM_OK);
   CHECK(IDirect3DRM_Tick(rm, 1.0f) == D3DRM_OK);

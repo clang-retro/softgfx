@@ -100,6 +100,8 @@ use the internal data of `src/d3d/`.
 - `clone.c` makes the copies of `Clone`.
 - `shadow.c` implements the shadows. `render.c` draws them with a
   projection onto the plane.
+- `clip.c` implements the clipped visuals. `render.c` cuts the faces
+  with their planes before it draws them.
 - `uvis.c` implements the user visuals. `render.c` calls their
   callbacks.
 - `pick.c` sends a ray through the frame tree and makes the picked

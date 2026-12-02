@@ -143,7 +143,7 @@ HRESULT rm_frame_AddVisual(rm_frame *f, rm_obj *v) {
     return D3DRMERR_BADOBJECT;
   if (v->kind != RM_KIND_FRAME && v->kind != RM_KIND_MESH && v->kind != RM_KIND_MB &&
       v->kind != RM_KIND_TEX && v->kind != RM_KIND_UVIS &&
-      v->kind != RM_KIND_SHADOW)
+      v->kind != RM_KIND_SHADOW && v->kind != RM_KIND_CLIP)
     return D3DRMERR_BADOBJECT;
   if (rm_list_find(&f->visuals, v) >= 0)
     return D3DRM_OK;

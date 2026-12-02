@@ -13,7 +13,7 @@ meshes.
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateProgressiveMesh` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -30,7 +30,8 @@ meshes.
 | `IDirect3DRMAnimation`, `IDirect3DRMAnimation2`, `IDirect3DRMAnimationSet`, `IDirect3DRMAnimationSet2`, `IDirect3DRMAnimationArray` | Implemented. Refer to [Animations](#animations). |
 | `IDirect3DRMUserVisual` | Implemented. Refer to [User visuals](#user-visuals). |
 | `IDirect3DRMShadow`, `IDirect3DRMShadow2` | Implemented. Refer to [Shadows](#shadows). |
-| `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual` | Part 2 |
+| `IDirect3DRMClippedVisual` | Implemented. Refer to [Clipped visuals](#clipped-visuals). |
+| `IDirect3DRMProgressiveMesh` | Part 2 |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -288,6 +289,26 @@ visual.
   50% alpha.
 - The shadow is a small distance in front of the plane, on the side of
   the normal. The renderer does not clip the shadow to a surface.
+
+## Clipped visuals
+
+A clipped visual (`IDirect3DRMClippedVisual`, from
+`IDirect3DRM3::CreateClippedVisual`) has a visual and planes. The
+renderer draws only the parts of the visual on the side of each plane
+that the normal of the plane points to.
+
+- `AddPlane` gives an ID for the plane. `DeletePlane`, `GetPlane` and
+  `SetPlane` use the ID. `GetPlaneIDs` gives the count of planes when
+  the ID array is NULL.
+- The point and the normal are in the coordinates of the reference
+  frame. A reference frame of NULL is the world. The plane moves with
+  the reference frame.
+- The renderer cuts the faces of meshes, mesh builders, shadows and
+  decals in the visual. It does not cut user visuals.
+- A clipped visual in a clipped visual uses the planes of the two
+  clipped visuals. The renderer uses at most 32 planes at a time.
+- Picking does not find clipped visuals. `Clone` of a clipped visual
+  gives `E_NOTIMPL`.
 
 ## User visuals
 
