@@ -1,6 +1,6 @@
 # softgfx documentation
 
-softgfx gives the APIs of WinG, DirectDraw and Direct3D on systems that
+softgfx gives the APIs of WinG, DirectDraw, Direct3D and DirectInput on systems that
 do not have them. It does not use code from Microsoft, Wine or other
 implementations. All headers and all code are new.
 
@@ -15,6 +15,7 @@ implementations. All headers and all code are new.
 | [wing.md](wing.md) | The WinG library: what it does and its limits |
 | [directdraw.md](directdraw.md) | The DirectDraw library: what it does and its limits |
 | [direct3d.md](direct3d.md) | The Direct3D library: what it does and its limits |
+| [directinput.md](directinput.md) | The DirectInput library: what it does and its limits |
 | [platforms.md](platforms.md) | The display back ends |
 | [tests.md](tests.md) | The tests and the CI |
 | [license.md](license.md) | The license |

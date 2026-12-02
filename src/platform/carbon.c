@@ -3,6 +3,9 @@
  * of its client area (a GWorld on a buffer of 32-bit ARGB pixels) that
  * CopyBits sends to the window.
  *
+ * Input: the raw key events and the mouse events of the window go to
+ * the input core. There are no joysticks.
+ *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -69,7 +72,65 @@ static void mac_show(struct sgfx_window *w, int x, int y, int width, int height)
   SetPort(old);
 }
 
-/* Handles the events of a window: close, draw and keys. */
+/* The key code (a DIK_ value) of each Mac virtual key code (US
+ * layout). 0 is no key. */
+static const unsigned char dik_of_mac[128] = {
+    0x1E, 0x1F, 0x20, 0x21, 0x23, 0x22, 0x2C, 0x2D, 0x2E, 0x2F, 0x56, 0x30, 0x10, 0x11, 0x12, 0x13,
+    0x15, 0x14, 0x02, 0x03, 0x04, 0x05, 0x07, 0x06, 0x0D, 0x0A, 0x08, 0x0C, 0x09, 0x0B, 0x1B, 0x18,
+    0x16, 0x1A, 0x17, 0x19, 0x1C, 0x26, 0x24, 0x28, 0x25, 0x27, 0x2B, 0x33, 0x35, 0x31, 0x32, 0x34,
+    0x0F, 0x39, 0x29, 0x0E, 0x00, 0x01, 0xDC, 0xDB, 0x2A, 0x3A, 0x38, 0x1D, 0x36, 0xB8, 0x9D, 0x00,
+    0x00, 0x53, 0x00, 0x37, 0x00, 0x4E, 0x00, 0x45, 0x00, 0x00, 0x00, 0xB5, 0x9C, 0x00, 0x4A, 0x00,
+    0x00, 0x8D, 0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x00, 0x48, 0x49, 0x00, 0x00, 0x00,
+    0x3F, 0x40, 0x41, 0x3D, 0x42, 0x43, 0x00, 0x57, 0x00, 0x64, 0x00, 0x65, 0x00, 0x44, 0x00, 0x58,
+    0x00, 0x66, 0xD2, 0xC7, 0xC9, 0xD3, 0x3E, 0xCF, 0x3C, 0xD1, 0x3B, 0xCB, 0xCD, 0xD0, 0xC8, 0x00,
+};
+
+/* Sends the modifier keys of a kEventRawKeyModifiersChanged event to
+ * the input core. */
+static void mac_modifiers(UInt32 mods) {
+  static const struct {
+    UInt32 bit;
+    int code;
+  } map[] = {
+      {0x0100, 0xDB}, /* cmdKey: DIK_LWIN */
+      {0x0200, 0x2A}, /* shiftKey: DIK_LSHIFT */
+      {0x0800, 0x38}, /* optionKey: DIK_LMENU */
+      {0x1000, 0x1D}, /* controlKey: DIK_LCONTROL */
+      {0x2000, 0x36}, /* rightShiftKey: DIK_RSHIFT */
+      {0x4000, 0xB8}, /* rightOptionKey: DIK_RMENU */
+      {0x8000, 0x9D}, /* rightControlKey: DIK_RCONTROL */
+  };
+  unsigned i;
+  for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+    sgfx_input_key(map[i].code, (mods & map[i].bit) != 0);
+}
+
+/* Sends a mouse event to the input core. The event stays not handled,
+ * so that the standard handler also receives it. */
+static void mac_mouse(EventRef ev, UInt32 kind) {
+  if (kind == kEventMouseMoved || kind == kEventMouseDragged) {
+    Point d = {0, 0};
+    if (GetEventParameter(ev, kEventParamMouseDelta, typeQDPoint, NULL, sizeof(d), NULL, &d) ==
+        noErr)
+      sgfx_input_mouse_move(d.h, d.v, 0);
+  } else if (kind == kEventMouseDown || kind == kEventMouseUp) {
+    EventMouseButton b = 0;
+    GetEventParameter(ev, kEventParamMouseButton, typeMouseButton, NULL, sizeof(b), NULL, &b);
+    if (b >= 1 && b <= 8)
+      sgfx_input_mouse_button(b == 2 ? 1 : b == 3 ? 2 : b - 1, kind == kEventMouseDown);
+  } else if (kind == kEventMouseWheelMoved) {
+    SInt32 delta = 0;
+    EventMouseWheelAxis axis = kEventMouseWheelAxisY;
+    GetEventParameter(ev, kEventParamMouseWheelAxis, typeMouseWheelAxis, NULL, sizeof(axis), NULL,
+                      &axis);
+    GetEventParameter(ev, kEventParamMouseWheelDelta, typeSInt32, NULL, sizeof(delta), NULL,
+                      &delta);
+    if (axis == kEventMouseWheelAxisY)
+      sgfx_input_mouse_move(0, 0, 120L * delta);
+  }
+}
+
+/* Handles the events of a window: close, draw, keys and the mouse. */
 static pascal OSStatus mac_handler(EventHandlerCallRef next, EventRef ev, void *data) {
   struct sgfx_window *w = (struct sgfx_window *)data;
   UInt32 cls = GetEventClass(ev), kind = GetEventKind(ev);
@@ -82,11 +143,30 @@ static pascal OSStatus mac_handler(EventHandlerCallRef next, EventRef ev, void *
     mac_show(w, 0, 0, w->width, w->height);
     return noErr;
   }
+  if (cls == kEventClassMouse) {
+    mac_mouse(ev, kind);
+    return SGFX_EVENT_NOT_HANDLED;
+  }
+  if (cls == kEventClassKeyboard && kind == kEventRawKeyModifiersChanged) {
+    UInt32 mods = 0;
+    GetEventParameter(ev, kEventParamKeyModifiers, typeUInt32, NULL, sizeof(mods), NULL, &mods);
+    mac_modifiers(mods);
+    return SGFX_EVENT_NOT_HANDLED;
+  }
+  if (cls == kEventClassKeyboard && kind == kEventRawKeyUp) {
+    UInt32 code = 0;
+    GetEventParameter(ev, kEventParamKeyCode, typeUInt32, NULL, sizeof(code), NULL, &code);
+    if (code < 128)
+      sgfx_input_key(dik_of_mac[code], 0);
+    return SGFX_EVENT_NOT_HANDLED;
+  }
   if (cls == kEventClassKeyboard && (kind == kEventRawKeyDown || kind == kEventRawKeyRepeat)) {
     UInt32 code = 0;
     char ch = 0;
     int k;
     GetEventParameter(ev, kEventParamKeyCode, typeUInt32, NULL, sizeof(code), NULL, &code);
+    if (code < 128)
+      sgfx_input_key(dik_of_mac[code], 1);
     GetEventParameter(ev, kEventParamKeyMacCharCodes, typeChar, NULL, sizeof(ch), NULL, &ch);
     switch (code) {
     case 123:
@@ -119,6 +199,13 @@ sgfx_hwnd sgfx_plat_create_window(const char *title, int width, int height) {
       {kEventClassWindow, kEventWindowDrawContent},
       {kEventClassKeyboard, kEventRawKeyDown},
       {kEventClassKeyboard, kEventRawKeyRepeat},
+      {kEventClassKeyboard, kEventRawKeyUp},
+      {kEventClassKeyboard, kEventRawKeyModifiersChanged},
+      {kEventClassMouse, kEventMouseDown},
+      {kEventClassMouse, kEventMouseUp},
+      {kEventClassMouse, kEventMouseMoved},
+      {kEventClassMouse, kEventMouseDragged},
+      {kEventClassMouse, kEventMouseWheelMoved},
   };
   ProcessSerialNumber psn = {0, kCurrentProcess};
   struct sgfx_window *w;
@@ -292,4 +379,18 @@ int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *heigh
   (void)width;
   (void)height;
   return 0;
+}
+
+/* There are no joysticks: the keyboard and the mouse need no start. */
+void sgfx_plat_input_open(void) {
+}
+
+/* Stops the input devices. */
+void sgfx_plat_input_close(void) {
+}
+
+/* Sends the waiting events of the window w to their handlers. */
+void sgfx_plat_input_poll(sgfx_hwnd w) {
+  if (w)
+    sgfx_plat_pump(w);
 }

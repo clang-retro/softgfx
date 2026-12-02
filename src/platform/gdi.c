@@ -7,6 +7,12 @@
  * destination rectangle up to down. Windows 3.x also has no DIBs with
  * 16 or 32 bits: these are changed to 24 bits in bands.
  *
+ * Input: the keys come from the messages of a softgfx window, or from
+ * GetAsyncKeyState when the program has its own windows. The mouse
+ * comes from GetCursorPos and GetAsyncKeyState, the wheel from the
+ * messages. The joysticks come from the joystick functions of the
+ * multimedia system (joyGetPosEx on Win32, joyGetPos on Win16).
+ *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -14,6 +20,8 @@
 #include <string.h>
 
 #include "common.h"
+
+#include <mmsystem.h>
 
 #ifdef _WIN32
 #define SGFX_EXPORT
@@ -57,6 +65,25 @@ static gdi_window *find_window(HWND hwnd) {
   return NULL;
 }
 
+/* Sends the key of a WM_KEYDOWN or WM_KEYUP message to the input core.
+ * Bits 16 to 23 of lp are the scan code; bit 24 is set for an extended
+ * key (the 0xE0 prefix). */
+static void gdi_key_message(LPARAM lp, int down) {
+  int code = (int)((lp >> 16) & 0xFF);
+  if (lp & 0x01000000L)
+    code |= 0x80;
+  sgfx_input_key(code, down);
+}
+
+/* Sets all the keys to up, when the window loses the focus. */
+static void gdi_release_keys(void) {
+  const uint8_t *keys = sgfx_input_keys();
+  int i;
+  for (i = 1; i < 256; i++)
+    if (keys[i])
+      sgfx_input_key(i, 0);
+}
+
 /* The window procedure of softgfx windows: keys, close and paint. */
 LRESULT CALLBACK SGFX_EXPORT sgfx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   gdi_window *w = find_window(hwnd);
@@ -65,8 +92,22 @@ LRESULT CALLBACK SGFX_EXPORT sgfx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     if (w)
       sgfx_keyq_push(&w->keys, (int)(wp & 0xFF));
     return 0;
+  case WM_KEYUP:
+  case WM_SYSKEYUP:
+    gdi_key_message(lp, 0);
+    return msg == WM_SYSKEYUP ? DefWindowProc(hwnd, msg, wp, lp) : 0;
+  case WM_SYSKEYDOWN:
+    gdi_key_message(lp, 1);
+    return DefWindowProc(hwnd, msg, wp, lp);
+  case 0x020A: /* WM_MOUSEWHEEL */
+    sgfx_input_mouse_move(0, 0, (short)HIWORD(wp));
+    return 0;
+  case WM_KILLFOCUS:
+    gdi_release_keys();
+    return 0;
   case WM_KEYDOWN: {
     int k = 0;
+    gdi_key_message(lp, 1);
     switch (wp) {
     case VK_LEFT:
       k = SGFX_KEY_LEFT;
@@ -375,4 +416,230 @@ int sgfx_plat_frame(sgfx_hwnd hwnd, const uint32_t **pixels, int *width, int *he
   (void)width;
   (void)height;
   return 0;
+}
+
+/* The virtual key of each key code, for GetAsyncKeyState. 0 is no key.
+ * The left keys of Shift, Ctrl and Alt are special: see gdi_poll_keys. */
+static const unsigned char vk_of_dik[256] = {
+    /* 0x00 */ 0, 0x1B, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 0xBD, 0xBB, 0x08, 0x09,
+    /* 0x10 */ 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 0xDB, 0xDD, 0x0D, 0xA2, 'A', 'S',
+    /* 0x20 */ 'D', 'F', 'G', 'H', 'J', 'K', 'L', 0xBA, 0xDE, 0xC0, 0xA0, 0xDC, 'Z', 'X', 'C', 'V',
+    /* 0x30 */ 'B', 'N', 'M', 0xBC, 0xBE, 0xBF, 0xA1, 0x6A, 0xA4, 0x20, 0x14, 0x70, 0x71, 0x72,
+    0x73, 0x74,
+    /* 0x40 */ 0x75, 0x76, 0x77, 0x78, 0x79, 0x90, 0x91, 0x67, 0x68, 0x69, 0x6D, 0x64, 0x65, 0x66,
+    0x6B, 0x61,
+    /* 0x50 */ 0x62, 0x63, 0x60, 0x6E, 0, 0, 0xE2, 0x7A, 0x7B, 0, 0, 0, 0, 0, 0, 0,
+    /* 0x60 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 0x70 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 0x80 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 0x90 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xA3, 0, 0,
+    /* 0xA0 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 0xB0 */ 0, 0, 0, 0, 0, 0x6F, 0, 0x2C, 0xA5, 0, 0, 0, 0, 0, 0, 0,
+    /* 0xC0 */ 0, 0, 0, 0, 0, 0x13, 0, 0x24, 0x26, 0x21, 0, 0x25, 0, 0x27, 0, 0x23,
+    /* 0xD0 */ 0x28, 0x22, 0x2D, 0x2E, 0, 0, 0, 0, 0, 0, 0, 0x5B, 0x5C, 0x5D, 0, 0,
+};
+
+/* Gives 1 when a softgfx window exists: its messages give the keys. */
+static int gdi_have_window(void) {
+  int i;
+  for (i = 0; i < SGFX_MAX_WINDOWS; i++)
+    if (windows[i].hwnd)
+      return 1;
+  return 0;
+}
+
+/* Gives 1 when the virtual key vk is down. A key that went down and up
+ * after the last call also gives 1 in *tap. */
+static int gdi_vk_down(int vk, int *tap) {
+  short v = (short)GetAsyncKeyState(vk);
+  *tap = (v & 1) != 0;
+  return (v & 0x8000) != 0;
+}
+
+/* Reads the keys with GetAsyncKeyState. Windows 95 does not tell the
+ * left and the right Shift, Ctrl and Alt keys apart: then the generic
+ * key gives the left key. */
+static void gdi_poll_keys(void) {
+  static const int pairs[3][3] = {
+      {0x2A, 0x36, 0x10}, /* DIK_LSHIFT, DIK_RSHIFT, VK_SHIFT */
+      {0x1D, 0x9D, 0x11}, /* DIK_LCONTROL, DIK_RCONTROL, VK_CONTROL */
+      {0x38, 0xB8, 0x12}, /* DIK_LMENU, DIK_RMENU, VK_MENU */
+  };
+  const uint8_t *keys = sgfx_input_keys();
+  int code, i, tap;
+  for (code = 1; code < 256; code++) {
+    int down;
+    if (!vk_of_dik[code] || code == 0x2A || code == 0x36 || code == 0x1D || code == 0x9D ||
+        code == 0x38 || code == 0xB8)
+      continue;
+    down = gdi_vk_down(vk_of_dik[code], &tap);
+    if (!down && tap && !keys[code]) {
+      sgfx_input_key(code, 1);
+      sgfx_input_key(code, 0);
+    } else {
+      sgfx_input_key(code, down);
+    }
+  }
+  for (i = 0; i < 3; i++) {
+    int l = gdi_vk_down(vk_of_dik[pairs[i][0]], &tap);
+    int r = gdi_vk_down(vk_of_dik[pairs[i][1]], &tap);
+    if (!l && !r && gdi_vk_down(pairs[i][2], &tap))
+      l = 1;
+    sgfx_input_key(pairs[i][0], l);
+    sgfx_input_key(pairs[i][1], r);
+  }
+}
+
+/* The last position of the cursor. */
+static POINT cursor;
+static int have_cursor;
+
+/* Reads the mouse: the movement of the cursor and the buttons. */
+static void gdi_poll_mouse(void) {
+  static const int vk[3] = {0x01, 0x02, 0x04}; /* left, right, middle */
+  POINT p;
+  int b;
+  GetCursorPos(&p);
+  if (have_cursor)
+    sgfx_input_mouse_move(p.x - cursor.x, p.y - cursor.y, 0);
+  cursor = p;
+  have_cursor = 1;
+  for (b = 0; b < 3; b++) {
+    int tap, down = gdi_vk_down(vk[b], &tap);
+    sgfx_input_mouse_button(b, down);
+  }
+}
+
+/* The joysticks of the multimedia system: their ranges. */
+#define GDI_JOY 2
+static int joy_ok[GDI_JOY];
+static long joy_min[GDI_JOY][6], joy_max[GDI_JOY][6];
+
+/* Gives the position -32768 to 32767 of v in the range lo to hi. */
+static long joy_axis_value(unsigned long v, long lo, long hi) {
+  if (hi <= lo)
+    return 0;
+  return (long)(((double)(long)v - (double)lo) * 65535.0 / (double)(hi - lo) - 32768.0);
+}
+
+/* Finds the joysticks. */
+static void gdi_joy_open(void) {
+  UINT j;
+  for (j = 0; j < GDI_JOY; j++) {
+    JOYCAPS caps;
+    int axes;
+    joy_ok[j] = 0;
+    if (joyGetDevCaps(j, &caps, sizeof(caps)) != JOYERR_NOERROR)
+      continue;
+#ifdef _WIN32
+    {
+      JOYINFOEX info;
+      memset(&info, 0, sizeof(info));
+      info.dwSize = sizeof(info);
+      info.dwFlags = JOY_RETURNALL;
+      if (joyGetPosEx(j, &info) != JOYERR_NOERROR)
+        continue;
+    }
+    axes = (int)caps.wNumAxes;
+    if (axes > 6)
+      axes = 6;
+    joy_min[j][3] = (long)caps.wRmin;
+    joy_max[j][3] = (long)caps.wRmax;
+    joy_min[j][4] = (long)caps.wUmin;
+    joy_max[j][4] = (long)caps.wUmax;
+    joy_min[j][5] = (long)caps.wVmin;
+    joy_max[j][5] = (long)caps.wVmax;
+#else
+    {
+      JOYINFO info;
+      if (joyGetPos(j, &info) != JOYERR_NOERROR)
+        continue;
+    }
+    axes = 3;
+#endif
+    joy_min[j][0] = (long)caps.wXmin;
+    joy_max[j][0] = (long)caps.wXmax;
+    joy_min[j][1] = (long)caps.wYmin;
+    joy_max[j][1] = (long)caps.wYmax;
+    joy_min[j][2] = (long)caps.wZmin;
+    joy_max[j][2] = (long)caps.wZmax;
+    if (axes < 2)
+      axes = 2;
+    joy_ok[j] = 1;
+#ifdef _WIN32
+    sgfx_input_joy_attach((int)j, "Joystick", axes, (int)caps.wNumButtons,
+                          (caps.wCaps & JOYCAPS_HASPOV) ? 1 : 0);
+#else
+    sgfx_input_joy_attach((int)j, "Joystick", axes, 4, 0);
+#endif
+  }
+}
+
+/* Reads the joysticks. */
+static void gdi_joy_poll(void) {
+  int j, i;
+  for (j = 0; j < GDI_JOY; j++) {
+    if (!joy_ok[j])
+      continue;
+#ifdef _WIN32
+    {
+      JOYINFOEX info;
+      unsigned long pos[6];
+      memset(&info, 0, sizeof(info));
+      info.dwSize = sizeof(info);
+      info.dwFlags = JOY_RETURNALL;
+      if (joyGetPosEx((UINT)j, &info) != JOYERR_NOERROR)
+        continue;
+      pos[0] = info.dwXpos;
+      pos[1] = info.dwYpos;
+      pos[2] = info.dwZpos;
+      pos[3] = info.dwRpos;
+      pos[4] = info.dwUpos;
+      pos[5] = info.dwVpos;
+      for (i = 0; i < 6; i++)
+        sgfx_input_joy_axis(j, i, joy_axis_value(pos[i], joy_min[j][i], joy_max[j][i]));
+      for (i = 0; i < 32; i++)
+        sgfx_input_joy_button(j, i, (info.dwButtons >> i) & 1);
+      sgfx_input_joy_pov(j, 0, info.dwPOV == 0xFFFF ? -1 : (long)info.dwPOV);
+    }
+#else
+    {
+      JOYINFO info;
+      if (joyGetPos((UINT)j, &info) != JOYERR_NOERROR)
+        continue;
+      sgfx_input_joy_axis(j, 0, joy_axis_value(info.wXpos, joy_min[j][0], joy_max[j][0]));
+      sgfx_input_joy_axis(j, 1, joy_axis_value(info.wYpos, joy_min[j][1], joy_max[j][1]));
+      sgfx_input_joy_axis(j, 2, joy_axis_value(info.wZpos, joy_min[j][2], joy_max[j][2]));
+      for (i = 0; i < 4; i++)
+        sgfx_input_joy_button(j, i, (info.wButtons >> i) & 1);
+    }
+#endif
+  }
+}
+
+/* Starts the input devices: finds the joysticks. */
+void sgfx_plat_input_open(void) {
+  have_cursor = 0;
+  gdi_joy_open();
+}
+
+/* Stops the input devices. */
+void sgfx_plat_input_close(void) {
+}
+
+/* Reads the keyboard, the mouse and the joysticks. */
+void sgfx_plat_input_poll(sgfx_hwnd hwnd) {
+  MSG msg;
+  (void)hwnd;
+  if (gdi_have_window()) {
+    /* The messages of the softgfx windows give the keys. */
+    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessage(&msg);
+    }
+  } else {
+    gdi_poll_keys();
+  }
+  gdi_poll_mouse();
+  gdi_joy_poll();
 }

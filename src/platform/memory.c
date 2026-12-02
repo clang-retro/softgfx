@@ -137,3 +137,17 @@ int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *heigh
   *height = w->height;
   return 1;
 }
+
+/* The memory back end has no input devices. The tests send input
+ * through the input core. */
+void sgfx_plat_input_open(void) {
+}
+
+/* Stops the input devices. */
+void sgfx_plat_input_close(void) {
+}
+
+/* Reads the input devices: there are none. */
+void sgfx_plat_input_poll(sgfx_hwnd w) {
+  (void)w;
+}
