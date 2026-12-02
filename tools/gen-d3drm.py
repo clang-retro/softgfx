@@ -656,6 +656,16 @@ CLIPPEDVISUAL = [
     "LPD3DVECTOR normal, DWORD flags)",
 ]
 
+INTERPOLATOR = [
+    "HRESULT AttachObject(LPDIRECT3DRMOBJECT object)",
+    "HRESULT GetAttachedObjects(LPDIRECT3DRMOBJECTARRAY FAR *array)",
+    "HRESULT DetachObject(LPDIRECT3DRMOBJECT object)",
+    "HRESULT SetIndex(D3DVALUE index)",
+    "D3DVALUE GetIndex()",
+    "HRESULT Interpolate(D3DVALUE index, LPDIRECT3DRMOBJECT object, "
+    "D3DRMINTERPOLATIONOPTIONS options)",
+]
+
 WINDEVICE = [
     "HRESULT HandlePaint(HDC dc)",
     "HRESULT HandleActivate(WORD wparam)",
@@ -729,6 +739,8 @@ OBJ_IFACES = [
      "4516ec79-8f20-11d0-9b6d-0000c0781bc3"),
     ("IDirect3DRMClippedVisual", "IDirect3DRMVisual", CLIPPEDVISUAL,
      "5434e733-6d66-11d1-bb0b-0000f875865a"),
+    ("IDirect3DRMInterpolator", "IDirect3DRMObject", INTERPOLATOR,
+     "242f6bc1-3849-11d0-9b6d-0000c0781bc3"),
     ("IDirect3DRMArray", "IUnknown", ["DWORD GetSize()"], "242f6bc2-3849-11d0-9b6d-0000c0781bc3"),
     ("IDirect3DRMObjectArray", "IUnknown",
      array("HRESULT GetElement(DWORD index, LPDIRECT3DRMOBJECT FAR *element)"),
@@ -902,7 +914,6 @@ def write_obj():
     o.append("/* The interface types. */")
     for n, _, _, _ in OBJ_IFACES + RM_IFACES:
         o.append("typedef struct %s FAR *%s;" % (n, pointer_names(n)))
-    o.append("typedef struct IDirect3DRMInterpolator FAR *LPDIRECT3DRMINTERPOLATOR;")
     o.append("typedef LPDIRECT3DRMOBJECT FAR *LPLPDIRECT3DRMOBJECT;")
     o.append("")
     o.append("/* The callbacks. */")
@@ -1016,6 +1027,32 @@ IMPL = {
     "IDirect3DRMShadow": ("shadow", "if1"), "IDirect3DRMShadow2": ("shadow", "if2"),
     "IDirect3DRMClippedVisual": ("clip", "if1"),
     "IDirect3DRMProgressiveMesh": ("pmesh", "if1"),
+    "IDirect3DRMInterpolator": ("ik", "ifi"),
+}
+
+# The kinds of the interpolators, and the object interfaces of each
+# kind: a call of a method of these interfaces records a key.
+IK_KINDS = [
+    ("IK_VP", [("IDirect3DRMViewport", "ik1"), ("IDirect3DRMViewport2", "ik2")]),
+    ("IK_FRAME", [("IDirect3DRMFrame", "ik1"), ("IDirect3DRMFrame2", "ik2"),
+                  ("IDirect3DRMFrame3", "ik3")]),
+    ("IK_MESH", [("IDirect3DRMMesh", "ik1")]),
+    ("IK_LIGHT", [("IDirect3DRMLight", "ik1")]),
+    ("IK_MAT", [("IDirect3DRMMaterial", "ik1"), ("IDirect3DRMMaterial2", "ik2")]),
+    ("IK_TEX", [("IDirect3DRMTexture", "ik1"), ("IDirect3DRMTexture2", "ik2"),
+                ("IDirect3DRMTexture3", "ik3")]),
+]
+# The methods that an interpolator records as keys.
+KEYABLE = {
+    "SetFront", "SetBack", "SetField", "SetPlane",
+    "SetPosition", "SetRotation", "SetVelocity", "SetOrientation", "SetColor", "SetColorRGB",
+    "SetSceneBackground", "SetSceneBackgroundRGB", "SetSceneFogColor", "SetSceneFogParams",
+    "SetQuaternion",
+    "Translate", "SetVertices", "SetGroupColor", "SetGroupColorRGB",
+    "SetRange", "SetUmbra", "SetPenumbra", "SetConstantAttenuation", "SetLinearAttenuation",
+    "SetQuadraticAttenuation",
+    "SetDecalSize", "SetDecalOrigin", "SetDecalTransparentColor",
+    "SetPower", "SetSpecular", "SetEmissive",
 }
 
 # The pointer types of the interfaces -> (kind, field).
@@ -1024,12 +1061,12 @@ PTR["LPDIRECT3DRMOBJECT"] = ("obj", None)
 PTR["LPDIRECT3DRMVISUAL"] = ("obj", None)
 ARRAYS = ["LPDIRECT3DRMDEVICEARRAY", "LPDIRECT3DRMVIEWPORTARRAY", "LPDIRECT3DRMFRAMEARRAY",
           "LPDIRECT3DRMVISUALARRAY", "LPDIRECT3DRMLIGHTARRAY", "LPDIRECT3DRMFACEARRAY",
-          "LPDIRECT3DRMPICKEDARRAY", "LPDIRECT3DRMPICKED2ARRAY", "LPDIRECT3DRMANIMATIONARRAY"]
+          "LPDIRECT3DRMPICKEDARRAY", "LPDIRECT3DRMPICKED2ARRAY", "LPDIRECT3DRMANIMATIONARRAY",
+          "LPDIRECT3DRMOBJECTARRAY"]
 # The methods whose output array is optional.
 OPTIONAL_ARRAY = {"AddFaces"}
 # All the interface pointer types (an unknown one makes a stub).
 ALL_PTR = set(pointer_names(n) for n, _, _, _ in OBJ_IFACES + RM_IFACES + WIN_IFACES)
-ALL_PTR.add("LPDIRECT3DRMINTERPOLATOR")
 
 
 def split_arg(a):
@@ -1043,11 +1080,25 @@ def is_generic(method):
     return any(parse(x)[1] == method for x in UNKNOWN + OBJECT)
 
 
-def thunk(iface, method, sigs, protos):
+def thunk(iface, method, sigs, protos, impl=None, prefix="t_"):
     """Gives the C text of one thunk, and records the prototype of the
-    library function that it calls."""
-    kind, field = IMPL[iface]
+    library function that it calls. impl replaces the kind and the field
+    of the interface (the key interfaces of the interpolators)."""
+    kind, field = impl or IMPL[iface]
     ret, name, args = parse(method)
+    if impl and not is_generic(name) and name not in KEYABLE:
+        # A method of an interpolator that does not record keys.
+        lines = ["/* %s::%s of an interpolator: not a key. */" % (iface, name)]
+        params = ["%s *This" % iface] + ["%s a%d" % (split_arg(a)[0], i)
+                                         for i, a in enumerate(args)]
+        lines.append("static %s STDMETHODCALLTYPE %s%s_%s(%s) {" % (ret, prefix, iface, name,
+                                                                    ", ".join(params)))
+        lines.append("  (void)This;")
+        for i in range(len(args)):
+            lines.append("  (void)a%d;" % i)
+        lines.append("  return %s;" % ("D3DRMERR_BADOBJECT" if ret == "HRESULT" else "0"))
+        lines.append("}")
+        return "\n".join(lines)
     params = ["%s *This" % iface]
     pre, call, post = [], [], []
     stub = False
@@ -1099,9 +1150,9 @@ def thunk(iface, method, sigs, protos):
             call.append("a%d" % i)
             ptype = t
         sigs.append(ptype)
-    lines = ["/* %s::%s. */" % (iface, name)]
-    lines.append("static %s STDMETHODCALLTYPE t_%s_%s(%s) {" % (ret, iface, name,
-                                                                ", ".join(params)))
+    lines = ["/* %s::%s%s. */" % (iface, name, " of an interpolator (a key)" if impl else "")]
+    lines.append("static %s STDMETHODCALLTYPE %s%s_%s(%s) {" % (ret, prefix, iface, name,
+                                                               ", ".join(params)))
     me = "RM_SELF(This, rm_%s, %s)" % (kind, field)
     if is_generic(name):
         target = "rm_obj_" + name
@@ -1162,8 +1213,26 @@ def write_thunks():
         vt += ["    %s," % n for n in names]
         vt.append("};")
         vt.append("")
-        reg.append("    {&%s_vtbl, RM_KIND_%s, offsetof(rm_%s, %s), &IID_%s}," % (
-            iface, kind.upper(), kind, field, iface))
+        for k in ([ik for ik, _ in IK_KINDS] if kind == "ik" else [kind.upper()]):
+            reg.append("    {&%s_vtbl, RM_KIND_%s, offsetof(rm_%s, %s), &IID_%s}," % (
+                iface, k, kind, field, iface))
+    done = set()
+    for ik, ifaces in IK_KINDS:
+        for iface, field in ifaces:
+            if iface not in done:
+                done.add(iface)
+                names = []
+                for m in methods_of(iface, OBJ_IFACES):
+                    body.append(thunk(iface, m, [], protos, ("ik", field), "k_"))
+                    body.append("")
+                    names.append("k_%s_%s" % (iface, parse(m)[1]))
+                vt.append("/* The vtable of %s of an interpolator. */" % iface)
+                vt.append("static const %sVtbl k_%s_vtbl = {" % (iface, iface))
+                vt += ["    %s," % n for n in names]
+                vt.append("};")
+                vt.append("")
+            reg.append("    {&k_%s_vtbl, RM_KIND_%s, offsetof(rm_ik, %s), &IID_%s}," % (
+                iface, ik, field, iface))
     c = [(HEAD % ("thunks.c", "the vtables of Direct3D retained mode")).replace(
         "Written for softgfx from the published Direct3D retained mode API\n * reference. ", ""),
          '#include "d3drm_int.h"', ""]

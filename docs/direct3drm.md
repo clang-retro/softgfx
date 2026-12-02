@@ -6,14 +6,14 @@ draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
 Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`),
-animations, picking, user visuals, shadows, clipped visuals and
-progressive meshes. These parts are done.
+animations, interpolators, picking, user visuals, shadows, clipped
+visuals and progressive meshes. These parts are done.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented. `CreateDevice` gives `E_NOTIMPL`, as in the original library on Windows. |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -23,7 +23,7 @@ progressive meshes. These parts are done.
 | `IDirect3DRMMaterial`, `IDirect3DRMMaterial2` | Implemented |
 | `IDirect3DRMTexture`, `IDirect3DRMTexture2`, `IDirect3DRMTexture3` | Implemented. Refer to [Textures](#textures). |
 | `IDirect3DRMWrap` | Implemented |
-| `IDirect3DRMDevice`, `IDirect3DRMDevice2`, `IDirect3DRMDevice3`, `IDirect3DRMWinDevice` | Implemented |
+| `IDirect3DRMDevice`, `IDirect3DRMDevice2`, `IDirect3DRMDevice3`, `IDirect3DRMWinDevice` | Implemented. `Init` gives `E_NOTIMPL`, as in the original library on Windows. |
 | `IDirect3DRMViewport`, `IDirect3DRMViewport2` | Implemented |
 | The arrays (`IDirect3DRMDeviceArray`, `ViewportArray`, `FrameArray`, `VisualArray`, `LightArray`, `FaceArray`, `ObjectArray`) | Implemented |
 | `IDirect3DRMPickedArray`, `IDirect3DRMPicked2Array` | Implemented. Refer to [Picking](#picking). |
@@ -32,6 +32,7 @@ progressive meshes. These parts are done.
 | `IDirect3DRMShadow`, `IDirect3DRMShadow2` | Implemented. Refer to [Shadows](#shadows). |
 | `IDirect3DRMClippedVisual` | Implemented. Refer to [Clipped visuals](#clipped-visuals). |
 | `IDirect3DRMProgressiveMesh` | Implemented. Refer to [Progressive meshes](#progressive-meshes). |
+| `IDirect3DRMInterpolator` | Implemented. Refer to [Interpolators](#interpolators). |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -267,9 +268,69 @@ have the destroy callbacks or the move callbacks.
   same values.
 - A progressive mesh: the copy shares the levels of detail and has its
   own detail.
+- A clipped visual: the copy has its own planes, and shares the visual
+  and the reference frames.
+- An interpolator: the copy has the keys and the index. It has no
+  attached objects.
 - Other objects (textures, devices, viewports, arrays) give
   `E_NOTIMPL`.
 - `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
+
+## Interpolators
+
+An interpolator (`IDirect3DRMInterpolator`) records keys and sets the
+values of the keys on objects. Make it with
+`IDirect3DRM3::CreateObject` and one of these classes:
+
+| Class | Object interface | Methods that make keys |
+| --- | --- | --- |
+| `CLSID_CDirect3DRMFrameInterpolator` | `IDirect3DRMFrame` (all versions) | `SetPosition`, `SetRotation`, `SetVelocity`, `SetOrientation`, `SetQuaternion`, `SetColor`, `SetColorRGB`, `SetSceneBackground`, `SetSceneBackgroundRGB`, `SetSceneFogColor`, `SetSceneFogParams` |
+| `CLSID_CDirect3DRMMeshInterpolator` | `IDirect3DRMMesh` | `Translate`, `SetVertices`, `SetGroupColor`, `SetGroupColorRGB` |
+| `CLSID_CDirect3DRMLightInterpolator` | `IDirect3DRMLight` | `SetColor`, `SetColorRGB`, `SetRange`, `SetUmbra`, `SetPenumbra`, `SetConstantAttenuation`, `SetLinearAttenuation`, `SetQuadraticAttenuation` |
+| `CLSID_CDirect3DRMMaterialInterpolator` | `IDirect3DRMMaterial` (all versions) | `SetPower`, `SetSpecular`, `SetEmissive` |
+| `CLSID_CDirect3DRMTextureInterpolator` | `IDirect3DRMTexture` (all versions) | `SetDecalSize`, `SetDecalOrigin`, `SetDecalTransparentColor` |
+| `CLSID_CDirect3DRMViewportInterpolator` | `IDirect3DRMViewport` (all versions) | `SetFront`, `SetBack`, `SetField`, `SetPlane` |
+
+To record a key:
+
+1. Call `SetIndex` with the index of the key.
+2. Get the object interface with `QueryInterface`.
+3. Call a method of the table. The interpolator keeps the values with
+   the current index. It does not change an object.
+
+The other methods of the object interface give `D3DRMERR_BADOBJECT`.
+
+- The keys of one method make a key chain. The keys of one method with
+  a different reference frame (frames), group (meshes) or vertex range
+  (`SetVertices`) make different key chains. A key with the same chain
+  and the same index replaces the old key.
+- `AttachObject` attaches an object of the kind of the interpolator, or
+  an interpolator. An interpolator cannot contain itself.
+  `DetachObject` and `GetAttachedObjects` operate on the same list.
+- `SetIndex` also sets the index of the attached interpolators.
+  `Interpolate` does not change the index.
+- `Interpolate` calculates the value of each key chain at an index and
+  calls the method on the object. If the object is NULL, it calls the
+  method on all the attached objects. The attached interpolators
+  interpolate their own keys at the same index.
+- The span is the range from the lowest index to the highest index of
+  the keys.
+  - `D3DRMINTERPOLATION_OPEN` (the default): an index out of the span
+    gives the value of the first key or the last key.
+  - `D3DRMINTERPOLATION_CLOSED`: the index wraps around the span. The
+    keys at the end of the span are not used.
+- `D3DRMINTERPOLATION_LINEAR` (the default) interpolates in a line.
+  `D3DRMINTERPOLATION_NEAREST` uses the nearest key.
+  `D3DRMINTERPOLATION_SPLINE` uses a uniform cubic B-spline of the four
+  nearest keys. A B-spline does not always go through the keys.
+- Colors interpolate each part (red, green, blue and alpha).
+  Quaternions interpolate each part and then the library normalizes
+  them.
+- `SetVertices` interpolates the positions, the normals and the
+  texture coordinates. The colors come from the key before the index.
+  `D3DRMINTERPOLATION_VERTEXCOLOR` also interpolates the colors.
+  `D3DRMINTERPOLATION_SLERPNORMALS` has no effect, as in the original
+  library.
 
 ## Shadows
 
@@ -309,8 +370,8 @@ that the normal of the plane points to.
   decals in the visual. It does not cut user visuals.
 - A clipped visual in a clipped visual uses the planes of the two
   clipped visuals. The renderer uses at most 32 planes at a time.
-- Picking does not find clipped visuals. `Clone` of a clipped visual
-  gives `E_NOTIMPL`.
+- Picking finds the visual of a clipped visual. A hit on the removed
+  side of a plane is not a pick.
 
 ## Progressive meshes
 
@@ -338,7 +399,7 @@ detail.
   `SetMinRenderDetail` have no effect.
 - `CreateMesh` gives a mesh of the triangles at the level of detail.
   `Duplicate` gives a progressive mesh with the same levels of detail.
-- Picking does not find progressive meshes.
+- Picking finds progressive meshes at their current level of detail.
 
 ## User visuals
 
@@ -372,9 +433,14 @@ for each visual that the ray hits.
   distance, nearest first.
 - `GetPick` gives the visual, the frames from the root frame to the
   frame of the visual, and the pick description.
-- The library tests the faces of mesh builders and the groups of
-  meshes, on the two sides of each face. Other visuals are not picked.
-  A frame that is a visual of a frame adds its visuals.
+- The library tests the faces of mesh builders, the groups of meshes
+  and the triangles of progressive meshes (at their current level of
+  detail), on the two sides of each face. A clipped visual adds its
+  visual, and removes the hits on the removed side of its planes. A
+  frame that is a visual of a frame adds its visuals. Other visuals are
+  not picked.
+- `lGroupIdx` of a progressive mesh is the index of the group of the
+  mesh that `CreateMesh` gives.
 - The position in the pick description is in world coordinates.
 - `ulFaceIdx` is the index of the face in the mesh builder, or in the
   group of the mesh. `lGroupIdx` is the index of the group of a mesh,

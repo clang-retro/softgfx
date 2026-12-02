@@ -53,6 +53,7 @@ DEFINE_GUID(IID_IDirect3DRMShadow, 0xAF359780, 0x6BA3, 0x11CF, 0xAC, 0x4A, 0x00,
 DEFINE_GUID(IID_IDirect3DRMShadow2, 0x86B44E25, 0x9C82, 0x11D1, 0xBB, 0x0B, 0x00, 0xA0, 0xC9, 0x81, 0xA0, 0xA6);
 DEFINE_GUID(IID_IDirect3DRMProgressiveMesh, 0x4516EC79, 0x8F20, 0x11D0, 0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3);
 DEFINE_GUID(IID_IDirect3DRMClippedVisual, 0x5434E733, 0x6D66, 0x11D1, 0xBB, 0x0B, 0x00, 0x00, 0xF8, 0x75, 0x86, 0x5A);
+DEFINE_GUID(IID_IDirect3DRMInterpolator, 0x242F6BC1, 0x3849, 0x11D0, 0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3);
 DEFINE_GUID(IID_IDirect3DRMArray, 0x242F6BC2, 0x3849, 0x11D0, 0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3);
 DEFINE_GUID(IID_IDirect3DRMObjectArray, 0x242F6BC3, 0x3849, 0x11D0, 0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3);
 DEFINE_GUID(IID_IDirect3DRMDeviceArray, 0xEB16CB0E, 0xD271, 0x11CE, 0xAC, 0x48, 0x00, 0x00, 0xC0, 0x38, 0x25, 0xA2);
@@ -123,6 +124,7 @@ typedef struct IDirect3DRMShadow FAR *LPDIRECT3DRMSHADOW;
 typedef struct IDirect3DRMShadow2 FAR *LPDIRECT3DRMSHADOW2;
 typedef struct IDirect3DRMProgressiveMesh FAR *LPDIRECT3DRMPROGRESSIVEMESH;
 typedef struct IDirect3DRMClippedVisual FAR *LPDIRECT3DRMCLIPPEDVISUAL;
+typedef struct IDirect3DRMInterpolator FAR *LPDIRECT3DRMINTERPOLATOR;
 typedef struct IDirect3DRMArray FAR *LPDIRECT3DRMARRAY;
 typedef struct IDirect3DRMObjectArray FAR *LPDIRECT3DRMOBJECTARRAY;
 typedef struct IDirect3DRMDeviceArray FAR *LPDIRECT3DRMDEVICEARRAY;
@@ -137,7 +139,6 @@ typedef struct IDirect3DRMPicked2Array FAR *LPDIRECT3DRMPICKED2ARRAY;
 typedef struct IDirect3DRM FAR *LPDIRECT3DRM;
 typedef struct IDirect3DRM2 FAR *LPDIRECT3DRM2;
 typedef struct IDirect3DRM3 FAR *LPDIRECT3DRM3;
-typedef struct IDirect3DRMInterpolator FAR *LPDIRECT3DRMINTERPOLATOR;
 typedef LPDIRECT3DRMOBJECT FAR *LPLPDIRECT3DRMOBJECT;
 
 /* The callbacks. */
@@ -2567,6 +2568,49 @@ DECLARE_INTERFACE_(IDirect3DRMClippedVisual, IDirect3DRMVisual) {
 #define IDirect3DRMClippedVisual_GetPlaneIDs(p, a0, a1, a2) (p)->lpVtbl->GetPlaneIDs(p, a0, a1, a2)
 #define IDirect3DRMClippedVisual_GetPlane(p, a0, a1, a2, a3, a4) (p)->lpVtbl->GetPlane(p, a0, a1, a2, a3, a4)
 #define IDirect3DRMClippedVisual_SetPlane(p, a0, a1, a2, a3, a4) (p)->lpVtbl->SetPlane(p, a0, a1, a2, a3, a4)
+#endif
+
+#undef INTERFACE
+#define INTERFACE IDirect3DRMInterpolator
+DECLARE_INTERFACE_(IDirect3DRMInterpolator, IDirect3DRMObject) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR *ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Clone)(THIS_ LPUNKNOWN pUnkOuter, REFIID riid, LPVOID FAR *ppvObj) PURE;
+  STDMETHOD(AddDestroyCallback)(THIS_ D3DRMOBJECTCALLBACK cb, LPVOID arg) PURE;
+  STDMETHOD(DeleteDestroyCallback)(THIS_ D3DRMOBJECTCALLBACK cb, LPVOID arg) PURE;
+  STDMETHOD(SetAppData)(THIS_ DWORD data) PURE;
+  STDMETHOD_(DWORD, GetAppData)(THIS) PURE;
+  STDMETHOD(SetName)(THIS_ LPCSTR name) PURE;
+  STDMETHOD(GetName)(THIS_ LPDWORD size, LPSTR name) PURE;
+  STDMETHOD(GetClassName)(THIS_ LPDWORD size, LPSTR name) PURE;
+  STDMETHOD(AttachObject)(THIS_ LPDIRECT3DRMOBJECT object) PURE;
+  STDMETHOD(GetAttachedObjects)(THIS_ LPDIRECT3DRMOBJECTARRAY FAR *array) PURE;
+  STDMETHOD(DetachObject)(THIS_ LPDIRECT3DRMOBJECT object) PURE;
+  STDMETHOD(SetIndex)(THIS_ D3DVALUE index) PURE;
+  STDMETHOD_(D3DVALUE, GetIndex)(THIS) PURE;
+  STDMETHOD(Interpolate)(THIS_ D3DVALUE index, LPDIRECT3DRMOBJECT object, D3DRMINTERPOLATIONOPTIONS options) PURE;
+};
+#undef INTERFACE
+
+#if !defined(__cplusplus) || defined(CINTERFACE)
+#define IDirect3DRMInterpolator_QueryInterface(p, a0, a1) (p)->lpVtbl->QueryInterface(p, a0, a1)
+#define IDirect3DRMInterpolator_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3DRMInterpolator_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3DRMInterpolator_Clone(p, a0, a1, a2) (p)->lpVtbl->Clone(p, a0, a1, a2)
+#define IDirect3DRMInterpolator_AddDestroyCallback(p, a0, a1) (p)->lpVtbl->AddDestroyCallback(p, a0, a1)
+#define IDirect3DRMInterpolator_DeleteDestroyCallback(p, a0, a1) (p)->lpVtbl->DeleteDestroyCallback(p, a0, a1)
+#define IDirect3DRMInterpolator_SetAppData(p, a0) (p)->lpVtbl->SetAppData(p, a0)
+#define IDirect3DRMInterpolator_GetAppData(p) (p)->lpVtbl->GetAppData(p)
+#define IDirect3DRMInterpolator_SetName(p, a0) (p)->lpVtbl->SetName(p, a0)
+#define IDirect3DRMInterpolator_GetName(p, a0, a1) (p)->lpVtbl->GetName(p, a0, a1)
+#define IDirect3DRMInterpolator_GetClassName(p, a0, a1) (p)->lpVtbl->GetClassName(p, a0, a1)
+#define IDirect3DRMInterpolator_AttachObject(p, a0) (p)->lpVtbl->AttachObject(p, a0)
+#define IDirect3DRMInterpolator_GetAttachedObjects(p, a0) (p)->lpVtbl->GetAttachedObjects(p, a0)
+#define IDirect3DRMInterpolator_DetachObject(p, a0) (p)->lpVtbl->DetachObject(p, a0)
+#define IDirect3DRMInterpolator_SetIndex(p, a0) (p)->lpVtbl->SetIndex(p, a0)
+#define IDirect3DRMInterpolator_GetIndex(p) (p)->lpVtbl->GetIndex(p)
+#define IDirect3DRMInterpolator_Interpolate(p, a0, a1, a2) (p)->lpVtbl->Interpolate(p, a0, a1, a2)
 #endif
 
 #undef INTERFACE

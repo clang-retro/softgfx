@@ -6910,6 +6910,3506 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetQuality(IDirect
   return rm_pmesh_GetQuality(RM_SELF(This, rm_pmesh, if1), a0);
 }
 
+/* IDirect3DRMInterpolator::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_QueryInterface(IDirect3DRMInterpolator *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1);
+}
+
+/* IDirect3DRMInterpolator::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMInterpolator_AddRef(IDirect3DRMInterpolator *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ifi)->hdr);
+}
+
+/* IDirect3DRMInterpolator::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMInterpolator_Release(IDirect3DRMInterpolator *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ifi)->hdr);
+}
+
+/* IDirect3DRMInterpolator::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_Clone(IDirect3DRMInterpolator *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMInterpolator::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_AddDestroyCallback(IDirect3DRMInterpolator *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1);
+}
+
+/* IDirect3DRMInterpolator::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_DeleteDestroyCallback(IDirect3DRMInterpolator *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1);
+}
+
+/* IDirect3DRMInterpolator::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_SetAppData(IDirect3DRMInterpolator *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ifi)->hdr, a0);
+}
+
+/* IDirect3DRMInterpolator::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMInterpolator_GetAppData(IDirect3DRMInterpolator *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ifi)->hdr);
+}
+
+/* IDirect3DRMInterpolator::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_SetName(IDirect3DRMInterpolator *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ifi)->hdr, a0);
+}
+
+/* IDirect3DRMInterpolator::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_GetName(IDirect3DRMInterpolator *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1);
+}
+
+/* IDirect3DRMInterpolator::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_GetClassName(IDirect3DRMInterpolator *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ifi)->hdr, a0, a1);
+}
+
+/* IDirect3DRMInterpolator::AttachObject. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_AttachObject(IDirect3DRMInterpolator *This, LPDIRECT3DRMOBJECT a0) {
+  rm_obj *x0 = (rm_obj *)rm_from(a0, RM_KIND_OBJ);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_AttachObject(RM_SELF(This, rm_ik, ifi), x0);
+}
+
+/* IDirect3DRMInterpolator::GetAttachedObjects. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_GetAttachedObjects(IDirect3DRMInterpolator *This, LPDIRECT3DRMOBJECTARRAY FAR * a0) {
+  rm_array *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_ik_GetAttachedObjects(RM_SELF(This, rm_ik, ifi), &x0);
+  *a0 = (LPDIRECT3DRMOBJECTARRAY)(x0 ? (void *)&x0->iface : NULL);
+  return r;
+}
+
+/* IDirect3DRMInterpolator::DetachObject. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_DetachObject(IDirect3DRMInterpolator *This, LPDIRECT3DRMOBJECT a0) {
+  rm_obj *x0 = (rm_obj *)rm_from(a0, RM_KIND_OBJ);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_DetachObject(RM_SELF(This, rm_ik, ifi), x0);
+}
+
+/* IDirect3DRMInterpolator::SetIndex. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_SetIndex(IDirect3DRMInterpolator *This, D3DVALUE a0) {
+  return rm_ik_SetIndex(RM_SELF(This, rm_ik, ifi), a0);
+}
+
+/* IDirect3DRMInterpolator::GetIndex. */
+static D3DVALUE STDMETHODCALLTYPE t_IDirect3DRMInterpolator_GetIndex(IDirect3DRMInterpolator *This) {
+  return rm_ik_GetIndex(RM_SELF(This, rm_ik, ifi));
+}
+
+/* IDirect3DRMInterpolator::Interpolate. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMInterpolator_Interpolate(IDirect3DRMInterpolator *This, D3DVALUE a0, LPDIRECT3DRMOBJECT a1, D3DRMINTERPOLATIONOPTIONS a2) {
+  rm_obj *x1 = (rm_obj *)rm_from(a1, RM_KIND_OBJ);
+  if (a1 && !x1)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_Interpolate(RM_SELF(This, rm_ik, ifi), a0, x1, a2);
+}
+
+/* IDirect3DRMViewport::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_QueryInterface(IDirect3DRMViewport *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMViewport_AddRef(IDirect3DRMViewport *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMViewport::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMViewport_Release(IDirect3DRMViewport *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMViewport::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Clone(IDirect3DRMViewport *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMViewport::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_AddDestroyCallback(IDirect3DRMViewport *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_DeleteDestroyCallback(IDirect3DRMViewport *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetAppData(IDirect3DRMViewport *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMViewport::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport_GetAppData(IDirect3DRMViewport *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMViewport::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetName(IDirect3DRMViewport *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMViewport::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetName(IDirect3DRMViewport *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetClassName(IDirect3DRMViewport *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport::Init of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Init(IDirect3DRMViewport *This, LPDIRECT3DRMDEVICE a0, LPDIRECT3DRMFRAME a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  (void)a5;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::Clear of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Clear(IDirect3DRMViewport *This) {
+  (void)This;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::Render of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Render(IDirect3DRMViewport *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::SetFront of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetFront(IDirect3DRMViewport *This, D3DVALUE a0) {
+  return rm_ik_SetFront(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMViewport::SetBack of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetBack(IDirect3DRMViewport *This, D3DVALUE a0) {
+  return rm_ik_SetBack(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMViewport::SetField of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetField(IDirect3DRMViewport *This, D3DVALUE a0) {
+  return rm_ik_SetField(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMViewport::SetUniformScaling of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetUniformScaling(IDirect3DRMViewport *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::SetCamera of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetCamera(IDirect3DRMViewport *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::SetProjection of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetProjection(IDirect3DRMViewport *This, D3DRMPROJECTIONTYPE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::Transform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Transform(IDirect3DRMViewport *This, D3DRMVECTOR4D FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::InverseTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_InverseTransform(IDirect3DRMViewport *This, D3DVECTOR FAR * a0, D3DRMVECTOR4D FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::Configure of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Configure(IDirect3DRMViewport *This, LONG a0, LONG a1, DWORD a2, DWORD a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::ForceUpdate of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_ForceUpdate(IDirect3DRMViewport *This, DWORD a0, DWORD a1, DWORD a2, DWORD a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::SetPlane of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_SetPlane(IDirect3DRMViewport *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_ik_SetPlane(RM_SELF(This, rm_ik, ik1), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMViewport::GetCamera of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetCamera(IDirect3DRMViewport *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::GetDevice of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetDevice(IDirect3DRMViewport *This, LPDIRECT3DRMDEVICE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::GetPlane of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetPlane(IDirect3DRMViewport *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2, D3DVALUE FAR * a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::Pick of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_Pick(IDirect3DRMViewport *This, LONG a0, LONG a1, LPDIRECT3DRMPICKEDARRAY FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport::GetUniformScaling of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMViewport_GetUniformScaling(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetX of an interpolator: not a key. */
+static LONG STDMETHODCALLTYPE k_IDirect3DRMViewport_GetX(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetY of an interpolator: not a key. */
+static LONG STDMETHODCALLTYPE k_IDirect3DRMViewport_GetY(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetWidth of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport_GetWidth(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetHeight of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport_GetHeight(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetField of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport_GetField(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetBack of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport_GetBack(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetFront of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport_GetFront(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetProjection of an interpolator: not a key. */
+static D3DRMPROJECTIONTYPE STDMETHODCALLTYPE k_IDirect3DRMViewport_GetProjection(IDirect3DRMViewport *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport::GetDirect3DViewport of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport_GetDirect3DViewport(IDirect3DRMViewport *This, LPDIRECT3DVIEWPORT FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_QueryInterface(IDirect3DRMViewport2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport2::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMViewport2_AddRef(IDirect3DRMViewport2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMViewport2::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMViewport2_Release(IDirect3DRMViewport2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMViewport2::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Clone(IDirect3DRMViewport2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMViewport2::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_AddDestroyCallback(IDirect3DRMViewport2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport2::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_DeleteDestroyCallback(IDirect3DRMViewport2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport2::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetAppData(IDirect3DRMViewport2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMViewport2::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetAppData(IDirect3DRMViewport2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMViewport2::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetName(IDirect3DRMViewport2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMViewport2::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetName(IDirect3DRMViewport2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport2::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetClassName(IDirect3DRMViewport2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMViewport2::Init of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Init(IDirect3DRMViewport2 *This, LPDIRECT3DRMDEVICE3 a0, LPDIRECT3DRMFRAME3 a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  (void)a5;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::Clear of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Clear(IDirect3DRMViewport2 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::Render of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Render(IDirect3DRMViewport2 *This, LPDIRECT3DRMFRAME3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::SetFront of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetFront(IDirect3DRMViewport2 *This, D3DVALUE a0) {
+  return rm_ik_SetFront(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMViewport2::SetBack of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetBack(IDirect3DRMViewport2 *This, D3DVALUE a0) {
+  return rm_ik_SetBack(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMViewport2::SetField of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetField(IDirect3DRMViewport2 *This, D3DVALUE a0) {
+  return rm_ik_SetField(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMViewport2::SetUniformScaling of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetUniformScaling(IDirect3DRMViewport2 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::SetCamera of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetCamera(IDirect3DRMViewport2 *This, LPDIRECT3DRMFRAME3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::SetProjection of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetProjection(IDirect3DRMViewport2 *This, D3DRMPROJECTIONTYPE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::Transform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Transform(IDirect3DRMViewport2 *This, D3DRMVECTOR4D FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::InverseTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_InverseTransform(IDirect3DRMViewport2 *This, D3DVECTOR FAR * a0, D3DRMVECTOR4D FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::Configure of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Configure(IDirect3DRMViewport2 *This, LONG a0, LONG a1, DWORD a2, DWORD a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::ForceUpdate of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_ForceUpdate(IDirect3DRMViewport2 *This, DWORD a0, DWORD a1, DWORD a2, DWORD a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::SetPlane of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_SetPlane(IDirect3DRMViewport2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_ik_SetPlane(RM_SELF(This, rm_ik, ik2), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMViewport2::GetCamera of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetCamera(IDirect3DRMViewport2 *This, LPDIRECT3DRMFRAME3 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::GetDevice of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetDevice(IDirect3DRMViewport2 *This, LPDIRECT3DRMDEVICE3 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::GetPlane of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetPlane(IDirect3DRMViewport2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2, D3DVALUE FAR * a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::Pick of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_Pick(IDirect3DRMViewport2 *This, LONG a0, LONG a1, LPDIRECT3DRMPICKEDARRAY FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMViewport2::GetUniformScaling of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetUniformScaling(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetX of an interpolator: not a key. */
+static LONG STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetX(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetY of an interpolator: not a key. */
+static LONG STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetY(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetWidth of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetWidth(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetHeight of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetHeight(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetField of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetField(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetBack of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetBack(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetFront of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetFront(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetProjection of an interpolator: not a key. */
+static D3DRMPROJECTIONTYPE STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetProjection(IDirect3DRMViewport2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMViewport2::GetDirect3DViewport of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMViewport2_GetDirect3DViewport(IDirect3DRMViewport2 *This, LPDIRECT3DVIEWPORT FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_QueryInterface(IDirect3DRMFrame *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame_AddRef(IDirect3DRMFrame *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMFrame::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame_Release(IDirect3DRMFrame *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMFrame::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_Clone(IDirect3DRMFrame *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMFrame::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddDestroyCallback(IDirect3DRMFrame *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_DeleteDestroyCallback(IDirect3DRMFrame *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetAppData(IDirect3DRMFrame *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMFrame::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMFrame_GetAppData(IDirect3DRMFrame *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMFrame::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetName(IDirect3DRMFrame *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMFrame::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetName(IDirect3DRMFrame *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetClassName(IDirect3DRMFrame *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame::AddChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddChild(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddLight(IDirect3DRMFrame *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddMoveCallback(IDirect3DRMFrame *This, D3DRMFRAMEMOVECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddTransform(IDirect3DRMFrame *This, D3DRMCOMBINETYPE a0, D3DRMMATRIX4D a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddTranslation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddTranslation(IDirect3DRMFrame *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddScale(IDirect3DRMFrame *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddRotation(IDirect3DRMFrame *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::AddVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_AddVisual(IDirect3DRMFrame *This, LPDIRECT3DRMVISUAL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetChildren of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetChildren(IDirect3DRMFrame *This, LPDIRECT3DRMFRAMEARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame_GetColor(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetLights of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetLights(IDirect3DRMFrame *This, LPDIRECT3DRMLIGHTARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetMaterialMode of an interpolator: not a key. */
+static D3DRMMATERIALMODE STDMETHODCALLTYPE k_IDirect3DRMFrame_GetMaterialMode(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetParent of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetParent(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetPosition of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetPosition(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetRotation(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, LPD3DVALUE a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetScene of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetScene(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetSortMode of an interpolator: not a key. */
+static D3DRMSORTMODE STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSortMode(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetTexture(IDirect3DRMFrame *This, LPDIRECT3DRMTEXTURE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetTransform(IDirect3DRMFrame *This, D3DRMMATRIX4D a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetVelocity of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetVelocity(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, BOOL a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetOrientation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetOrientation(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, LPD3DVECTOR a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetVisuals of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetVisuals(IDirect3DRMFrame *This, LPDIRECT3DRMVISUALARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetTextureTopology of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetTextureTopology(IDirect3DRMFrame *This, BOOL FAR * a0, BOOL FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::InverseTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_InverseTransform(IDirect3DRMFrame *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::Load of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_Load(IDirect3DRMFrame *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURECALLBACK a3, LPVOID a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::LookAt of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_LookAt(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, LPDIRECT3DRMFRAME a1, D3DRMFRAMECONSTRAINT a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::Move of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_Move(IDirect3DRMFrame *This, D3DVALUE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::DeleteChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_DeleteChild(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::DeleteLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_DeleteLight(IDirect3DRMFrame *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::DeleteMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_DeleteMoveCallback(IDirect3DRMFrame *This, D3DRMFRAMEMOVECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::DeleteVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_DeleteVisual(IDirect3DRMFrame *This, LPDIRECT3DRMVISUAL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetSceneBackground of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneBackground(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneBackgroundDepth(IDirect3DRMFrame *This, LPDIRECTDRAWSURFACE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::GetSceneFogColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneFogColor(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetSceneFogEnable of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneFogEnable(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetSceneFogMode of an interpolator: not a key. */
+static D3DRMFOGMODE STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneFogMode(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::GetSceneFogParams of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_GetSceneFogParams(IDirect3DRMFrame *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetSceneBackground of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneBackground(IDirect3DRMFrame *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneBackground(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMFrame::SetSceneBackgroundRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneBackgroundRGB(IDirect3DRMFrame *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneBackgroundRGB(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame::SetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneBackgroundDepth(IDirect3DRMFrame *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetSceneBackgroundImage of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneBackgroundImage(IDirect3DRMFrame *This, LPDIRECT3DRMTEXTURE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetSceneFogEnable of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneFogEnable(IDirect3DRMFrame *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetSceneFogColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneFogColor(IDirect3DRMFrame *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneFogColor(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMFrame::SetSceneFogMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneFogMode(IDirect3DRMFrame *This, D3DRMFOGMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetSceneFogParams of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSceneFogParams(IDirect3DRMFrame *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneFogParams(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame::SetColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetColor(IDirect3DRMFrame *This, D3DCOLOR a0) {
+  return rm_ik_SetColor(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMFrame::SetColorRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetColorRGB(IDirect3DRMFrame *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetColorRGB(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame::GetZbufferMode of an interpolator: not a key. */
+static D3DRMZBUFFERMODE STDMETHODCALLTYPE k_IDirect3DRMFrame_GetZbufferMode(IDirect3DRMFrame *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame::SetMaterialMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetMaterialMode(IDirect3DRMFrame *This, D3DRMMATERIALMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetOrientation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetOrientation(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4, D3DVALUE a5, D3DVALUE a6) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetOrientation(RM_SELF(This, rm_ik, ik1), x0, a1, a2, a3, a4, a5, a6);
+}
+
+/* IDirect3DRMFrame::SetPosition of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetPosition(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetPosition(RM_SELF(This, rm_ik, ik1), x0, a1, a2, a3);
+}
+
+/* IDirect3DRMFrame::SetRotation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetRotation(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetRotation(RM_SELF(This, rm_ik, ik1), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame::SetSortMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetSortMode(IDirect3DRMFrame *This, D3DRMSORTMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetTexture(IDirect3DRMFrame *This, LPDIRECT3DRMTEXTURE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetTextureTopology of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetTextureTopology(IDirect3DRMFrame *This, BOOL a0, BOOL a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::SetVelocity of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetVelocity(IDirect3DRMFrame *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, BOOL a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetVelocity(RM_SELF(This, rm_ik, ik1), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame::SetZbufferMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_SetZbufferMode(IDirect3DRMFrame *This, D3DRMZBUFFERMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame::Transform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame_Transform(IDirect3DRMFrame *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_QueryInterface(IDirect3DRMFrame2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame2::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddRef(IDirect3DRMFrame2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMFrame2::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame2_Release(IDirect3DRMFrame2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMFrame2::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_Clone(IDirect3DRMFrame2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMFrame2::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddDestroyCallback(IDirect3DRMFrame2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame2::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_DeleteDestroyCallback(IDirect3DRMFrame2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame2::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetAppData(IDirect3DRMFrame2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMFrame2::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetAppData(IDirect3DRMFrame2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMFrame2::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetName(IDirect3DRMFrame2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMFrame2::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetName(IDirect3DRMFrame2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame2::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetClassName(IDirect3DRMFrame2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame2::AddChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddChild(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddLight(IDirect3DRMFrame2 *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddMoveCallback(IDirect3DRMFrame2 *This, D3DRMFRAMEMOVECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddTransform(IDirect3DRMFrame2 *This, D3DRMCOMBINETYPE a0, D3DRMMATRIX4D a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddTranslation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddTranslation(IDirect3DRMFrame2 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddScale(IDirect3DRMFrame2 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddRotation(IDirect3DRMFrame2 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddVisual(IDirect3DRMFrame2 *This, LPDIRECT3DRMVISUAL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetChildren of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetChildren(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAMEARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetColor(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetLights of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetLights(IDirect3DRMFrame2 *This, LPDIRECT3DRMLIGHTARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetMaterialMode of an interpolator: not a key. */
+static D3DRMMATERIALMODE STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetMaterialMode(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetParent of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetParent(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetPosition of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetPosition(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetRotation(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, LPD3DVALUE a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetScene of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetScene(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetSortMode of an interpolator: not a key. */
+static D3DRMSORTMODE STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSortMode(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetTexture(IDirect3DRMFrame2 *This, LPDIRECT3DRMTEXTURE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetTransform(IDirect3DRMFrame2 *This, D3DRMMATRIX4D a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetVelocity of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetVelocity(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, BOOL a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetOrientation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetOrientation(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPD3DVECTOR a1, LPD3DVECTOR a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetVisuals of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetVisuals(IDirect3DRMFrame2 *This, LPDIRECT3DRMVISUALARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetTextureTopology of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetTextureTopology(IDirect3DRMFrame2 *This, BOOL FAR * a0, BOOL FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::InverseTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_InverseTransform(IDirect3DRMFrame2 *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::Load of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_Load(IDirect3DRMFrame2 *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURECALLBACK a3, LPVOID a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::LookAt of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_LookAt(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPDIRECT3DRMFRAME a1, D3DRMFRAMECONSTRAINT a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::Move of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_Move(IDirect3DRMFrame2 *This, D3DVALUE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::DeleteChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_DeleteChild(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::DeleteLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_DeleteLight(IDirect3DRMFrame2 *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::DeleteMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_DeleteMoveCallback(IDirect3DRMFrame2 *This, D3DRMFRAMEMOVECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::DeleteVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_DeleteVisual(IDirect3DRMFrame2 *This, LPDIRECT3DRMVISUAL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetSceneBackground of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneBackground(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneBackgroundDepth(IDirect3DRMFrame2 *This, LPDIRECTDRAWSURFACE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetSceneFogColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneFogColor(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetSceneFogEnable of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneFogEnable(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetSceneFogMode of an interpolator: not a key. */
+static D3DRMFOGMODE STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneFogMode(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetSceneFogParams of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetSceneFogParams(IDirect3DRMFrame2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetSceneBackground of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneBackground(IDirect3DRMFrame2 *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneBackground(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMFrame2::SetSceneBackgroundRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneBackgroundRGB(IDirect3DRMFrame2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneBackgroundRGB(RM_SELF(This, rm_ik, ik2), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame2::SetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneBackgroundDepth(IDirect3DRMFrame2 *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetSceneBackgroundImage of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneBackgroundImage(IDirect3DRMFrame2 *This, LPDIRECT3DRMTEXTURE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetSceneFogEnable of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneFogEnable(IDirect3DRMFrame2 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetSceneFogColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneFogColor(IDirect3DRMFrame2 *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneFogColor(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMFrame2::SetSceneFogMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneFogMode(IDirect3DRMFrame2 *This, D3DRMFOGMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetSceneFogParams of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSceneFogParams(IDirect3DRMFrame2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneFogParams(RM_SELF(This, rm_ik, ik2), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame2::SetColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetColor(IDirect3DRMFrame2 *This, D3DCOLOR a0) {
+  return rm_ik_SetColor(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMFrame2::SetColorRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetColorRGB(IDirect3DRMFrame2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetColorRGB(RM_SELF(This, rm_ik, ik2), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame2::GetZbufferMode of an interpolator: not a key. */
+static D3DRMZBUFFERMODE STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetZbufferMode(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::SetMaterialMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetMaterialMode(IDirect3DRMFrame2 *This, D3DRMMATERIALMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetOrientation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetOrientation(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4, D3DVALUE a5, D3DVALUE a6) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetOrientation(RM_SELF(This, rm_ik, ik2), x0, a1, a2, a3, a4, a5, a6);
+}
+
+/* IDirect3DRMFrame2::SetPosition of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetPosition(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetPosition(RM_SELF(This, rm_ik, ik2), x0, a1, a2, a3);
+}
+
+/* IDirect3DRMFrame2::SetRotation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetRotation(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetRotation(RM_SELF(This, rm_ik, ik2), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame2::SetSortMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetSortMode(IDirect3DRMFrame2 *This, D3DRMSORTMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetTexture(IDirect3DRMFrame2 *This, LPDIRECT3DRMTEXTURE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetTextureTopology of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetTextureTopology(IDirect3DRMFrame2 *This, BOOL a0, BOOL a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetVelocity of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetVelocity(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, BOOL a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetVelocity(RM_SELF(This, rm_ik, ik2), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame2::SetZbufferMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetZbufferMode(IDirect3DRMFrame2 *This, D3DRMZBUFFERMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::Transform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_Transform(IDirect3DRMFrame2 *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::AddMoveCallback2 of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_AddMoveCallback2(IDirect3DRMFrame2 *This, D3DRMFRAMEMOVECALLBACK a0, LPVOID a1, DWORD a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetBox(IDirect3DRMFrame2 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetBoxEnable of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetBoxEnable(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetAxes(IDirect3DRMFrame2 *This, LPD3DVECTOR a0, LPD3DVECTOR a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetMaterial(IDirect3DRMFrame2 *This, LPDIRECT3DRMMATERIAL FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::GetInheritAxes of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetInheritAxes(IDirect3DRMFrame2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame2::GetHierarchyBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_GetHierarchyBox(IDirect3DRMFrame2 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetBox(IDirect3DRMFrame2 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetBoxEnable of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetBoxEnable(IDirect3DRMFrame2 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetAxes(IDirect3DRMFrame2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4, D3DVALUE a5) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  (void)a5;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetInheritAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetInheritAxes(IDirect3DRMFrame2 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetMaterial(IDirect3DRMFrame2 *This, LPDIRECT3DRMMATERIAL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::SetQuaternion of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_SetQuaternion(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, D3DRMQUATERNION FAR * a1) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetQuaternion(RM_SELF(This, rm_ik, ik2), x0, a1);
+}
+
+/* IDirect3DRMFrame2::RayPick of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_RayPick(IDirect3DRMFrame2 *This, LPDIRECT3DRMFRAME a0, LPD3DRMRAY a1, DWORD a2, LPDIRECT3DRMPICKED2ARRAY FAR * a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame2::Save of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame2_Save(IDirect3DRMFrame2 *This, LPCSTR a0, D3DRMXOFFORMAT a1, D3DRMSAVEOPTIONS a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_QueryInterface(IDirect3DRMFrame3 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame3::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddRef(IDirect3DRMFrame3 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMFrame3::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMFrame3_Release(IDirect3DRMFrame3 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMFrame3::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_Clone(IDirect3DRMFrame3 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMFrame3::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddDestroyCallback(IDirect3DRMFrame3 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame3::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_DeleteDestroyCallback(IDirect3DRMFrame3 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame3::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetAppData(IDirect3DRMFrame3 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik3)->hdr, a0);
+}
+
+/* IDirect3DRMFrame3::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetAppData(IDirect3DRMFrame3 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMFrame3::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetName(IDirect3DRMFrame3 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik3)->hdr, a0);
+}
+
+/* IDirect3DRMFrame3::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetName(IDirect3DRMFrame3 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame3::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetClassName(IDirect3DRMFrame3 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMFrame3::AddChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddChild(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddLight(IDirect3DRMFrame3 *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddMoveCallback(IDirect3DRMFrame3 *This, D3DRMFRAME3MOVECALLBACK a0, LPVOID a1, DWORD a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddTransform(IDirect3DRMFrame3 *This, D3DRMCOMBINETYPE a0, D3DRMMATRIX4D a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddTranslation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddTranslation(IDirect3DRMFrame3 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddScale(IDirect3DRMFrame3 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddRotation(IDirect3DRMFrame3 *This, D3DRMCOMBINETYPE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::AddVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_AddVisual(IDirect3DRMFrame3 *This, LPUNKNOWN a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetChildren of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetChildren(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAMEARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetColor(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetLights of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetLights(IDirect3DRMFrame3 *This, LPDIRECT3DRMLIGHTARRAY FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetMaterialMode of an interpolator: not a key. */
+static D3DRMMATERIALMODE STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetMaterialMode(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetParent of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetParent(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetPosition of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetPosition(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPD3DVECTOR a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetRotation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetRotation(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPD3DVECTOR a1, LPD3DVALUE a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetScene of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetScene(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetSortMode of an interpolator: not a key. */
+static D3DRMSORTMODE STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSortMode(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetTexture(IDirect3DRMFrame3 *This, LPDIRECT3DRMTEXTURE3 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetTransform(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DRMMATRIX4D a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetVelocity of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetVelocity(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPD3DVECTOR a1, BOOL a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetOrientation of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetOrientation(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPD3DVECTOR a1, LPD3DVECTOR a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetVisuals of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetVisuals(IDirect3DRMFrame3 *This, LPDWORD a0, LPUNKNOWN FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::InverseTransform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_InverseTransform(IDirect3DRMFrame3 *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::Load of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_Load(IDirect3DRMFrame3 *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURE3CALLBACK a3, LPVOID a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::LookAt of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_LookAt(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPDIRECT3DRMFRAME3 a1, D3DRMFRAMECONSTRAINT a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::Move of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_Move(IDirect3DRMFrame3 *This, D3DVALUE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::DeleteChild of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_DeleteChild(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::DeleteLight of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_DeleteLight(IDirect3DRMFrame3 *This, LPDIRECT3DRMLIGHT a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::DeleteMoveCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_DeleteMoveCallback(IDirect3DRMFrame3 *This, D3DRMFRAME3MOVECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::DeleteVisual of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_DeleteVisual(IDirect3DRMFrame3 *This, LPUNKNOWN a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetSceneBackground of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneBackground(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneBackgroundDepth(IDirect3DRMFrame3 *This, LPDIRECTDRAWSURFACE FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetSceneFogColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneFogColor(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetSceneFogEnable of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneFogEnable(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetSceneFogMode of an interpolator: not a key. */
+static D3DRMFOGMODE STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneFogMode(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetSceneFogParams of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneFogParams(IDirect3DRMFrame3 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneBackground of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneBackground(IDirect3DRMFrame3 *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneBackground(RM_SELF(This, rm_ik, ik3), a0);
+}
+
+/* IDirect3DRMFrame3::SetSceneBackgroundRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneBackgroundRGB(IDirect3DRMFrame3 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneBackgroundRGB(RM_SELF(This, rm_ik, ik3), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame3::SetSceneBackgroundDepth of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneBackgroundDepth(IDirect3DRMFrame3 *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneBackgroundImage of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneBackgroundImage(IDirect3DRMFrame3 *This, LPDIRECT3DRMTEXTURE3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneFogEnable of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneFogEnable(IDirect3DRMFrame3 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneFogColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneFogColor(IDirect3DRMFrame3 *This, D3DCOLOR a0) {
+  return rm_ik_SetSceneFogColor(RM_SELF(This, rm_ik, ik3), a0);
+}
+
+/* IDirect3DRMFrame3::SetSceneFogMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneFogMode(IDirect3DRMFrame3 *This, D3DRMFOGMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneFogParams of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneFogParams(IDirect3DRMFrame3 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSceneFogParams(RM_SELF(This, rm_ik, ik3), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame3::SetColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetColor(IDirect3DRMFrame3 *This, D3DCOLOR a0) {
+  return rm_ik_SetColor(RM_SELF(This, rm_ik, ik3), a0);
+}
+
+/* IDirect3DRMFrame3::SetColorRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetColorRGB(IDirect3DRMFrame3 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetColorRGB(RM_SELF(This, rm_ik, ik3), a0, a1, a2);
+}
+
+/* IDirect3DRMFrame3::GetZbufferMode of an interpolator: not a key. */
+static D3DRMZBUFFERMODE STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetZbufferMode(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::SetMaterialMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetMaterialMode(IDirect3DRMFrame3 *This, D3DRMMATERIALMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetOrientation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetOrientation(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4, D3DVALUE a5, D3DVALUE a6) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetOrientation(RM_SELF(This, rm_ik, ik3), x0, a1, a2, a3, a4, a5, a6);
+}
+
+/* IDirect3DRMFrame3::SetPosition of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetPosition(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetPosition(RM_SELF(This, rm_ik, ik3), x0, a1, a2, a3);
+}
+
+/* IDirect3DRMFrame3::SetRotation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetRotation(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetRotation(RM_SELF(This, rm_ik, ik3), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame3::SetSortMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSortMode(IDirect3DRMFrame3 *This, D3DRMSORTMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetTexture(IDirect3DRMFrame3 *This, LPDIRECT3DRMTEXTURE3 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetVelocity of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetVelocity(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, BOOL a4) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetVelocity(RM_SELF(This, rm_ik, ik3), x0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMFrame3::SetZbufferMode of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetZbufferMode(IDirect3DRMFrame3 *This, D3DRMZBUFFERMODE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::Transform of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_Transform(IDirect3DRMFrame3 *This, D3DVECTOR FAR * a0, D3DVECTOR FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetBox(IDirect3DRMFrame3 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetBoxEnable of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetBoxEnable(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetAxes(IDirect3DRMFrame3 *This, LPD3DVECTOR a0, LPD3DVECTOR a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetMaterial(IDirect3DRMFrame3 *This, LPDIRECT3DRMMATERIAL2 FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetInheritAxes of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetInheritAxes(IDirect3DRMFrame3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMFrame3::GetHierarchyBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetHierarchyBox(IDirect3DRMFrame3 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetBox(IDirect3DRMFrame3 *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetBoxEnable of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetBoxEnable(IDirect3DRMFrame3 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetAxes(IDirect3DRMFrame3 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3, D3DVALUE a4, D3DVALUE a5) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  (void)a5;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetInheritAxes of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetInheritAxes(IDirect3DRMFrame3 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetMaterial(IDirect3DRMFrame3 *This, LPDIRECT3DRMMATERIAL2 a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetQuaternion of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetQuaternion(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, D3DRMQUATERNION FAR * a1) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_ik_SetQuaternion(RM_SELF(This, rm_ik, ik3), x0, a1);
+}
+
+/* IDirect3DRMFrame3::RayPick of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_RayPick(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, LPD3DRMRAY a1, DWORD a2, LPDIRECT3DRMPICKED2ARRAY FAR * a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::Save of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_Save(IDirect3DRMFrame3 *This, LPCSTR a0, D3DRMXOFFORMAT a1, D3DRMSAVEOPTIONS a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::TransformVectors of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_TransformVectors(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, DWORD a1, LPD3DVECTOR a2, LPD3DVECTOR a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::InverseTransformVectors of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_InverseTransformVectors(IDirect3DRMFrame3 *This, LPDIRECT3DRMFRAME3 a0, DWORD a1, LPD3DVECTOR a2, LPD3DVECTOR a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetTraversalOptions of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetTraversalOptions(IDirect3DRMFrame3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetTraversalOptions of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetTraversalOptions(IDirect3DRMFrame3 *This, LPDWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetSceneFogMethod of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetSceneFogMethod(IDirect3DRMFrame3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetSceneFogMethod of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetSceneFogMethod(IDirect3DRMFrame3 *This, LPDWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::SetMaterialOverride of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_SetMaterialOverride(IDirect3DRMFrame3 *This, LPD3DRMMATERIALOVERRIDE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMFrame3::GetMaterialOverride of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMFrame3_GetMaterialOverride(IDirect3DRMFrame3 *This, LPD3DRMMATERIALOVERRIDE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_QueryInterface(IDirect3DRMMesh *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMesh::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMesh_AddRef(IDirect3DRMMesh *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMesh::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMesh_Release(IDirect3DRMMesh *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMesh::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_Clone(IDirect3DRMMesh *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMMesh::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_AddDestroyCallback(IDirect3DRMMesh *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMesh::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_DeleteDestroyCallback(IDirect3DRMMesh *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMesh::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetAppData(IDirect3DRMMesh *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMMesh::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMMesh_GetAppData(IDirect3DRMMesh *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMesh::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetName(IDirect3DRMMesh *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMMesh::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetName(IDirect3DRMMesh *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMesh::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetClassName(IDirect3DRMMesh *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMesh::Scale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_Scale(IDirect3DRMMesh *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::Translate of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_Translate(IDirect3DRMMesh *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_Translate(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMMesh::GetBox of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetBox(IDirect3DRMMesh *This, LPD3DRMBOX a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::AddGroup of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_AddGroup(IDirect3DRMMesh *This, unsigned a0, unsigned a1, unsigned a2, unsigned FAR * a3, D3DRMGROUPINDEX FAR * a4) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::SetVertices of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetVertices(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, unsigned a1, unsigned a2, D3DRMVERTEX FAR * a3) {
+  return rm_ik_SetVertices(RM_SELF(This, rm_ik, ik1), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMMesh::SetGroupColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupColor(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, D3DCOLOR a1) {
+  return rm_ik_SetGroupColor(RM_SELF(This, rm_ik, ik1), a0, a1);
+}
+
+/* IDirect3DRMMesh::SetGroupColorRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupColorRGB(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_ik_SetGroupColorRGB(RM_SELF(This, rm_ik, ik1), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMMesh::SetGroupMapping of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupMapping(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, D3DRMMAPPING a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::SetGroupQuality of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupQuality(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, D3DRMRENDERQUALITY a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::SetGroupMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupMaterial(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, LPDIRECT3DRMMATERIAL a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::SetGroupTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_SetGroupTexture(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, LPDIRECT3DRMTEXTURE a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::GetGroupCount of an interpolator: not a key. */
+static unsigned STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupCount(IDirect3DRMMesh *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMMesh::GetGroup of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroup(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, unsigned FAR * a1, unsigned FAR * a2, unsigned FAR * a3, DWORD FAR * a4, unsigned FAR * a5) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  (void)a4;
+  (void)a5;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::GetVertices of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetVertices(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, DWORD a1, DWORD a2, D3DRMVERTEX FAR * a3) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  (void)a3;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::GetGroupColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupColor(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0) {
+  (void)This;
+  (void)a0;
+  return 0;
+}
+
+/* IDirect3DRMMesh::GetGroupMapping of an interpolator: not a key. */
+static D3DRMMAPPING STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupMapping(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0) {
+  (void)This;
+  (void)a0;
+  return 0;
+}
+
+/* IDirect3DRMMesh::GetGroupQuality of an interpolator: not a key. */
+static D3DRMRENDERQUALITY STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupQuality(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0) {
+  (void)This;
+  (void)a0;
+  return 0;
+}
+
+/* IDirect3DRMMesh::GetGroupMaterial of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupMaterial(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, LPDIRECT3DRMMATERIAL FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMesh::GetGroupTexture of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMesh_GetGroupTexture(IDirect3DRMMesh *This, D3DRMGROUPINDEX a0, LPDIRECT3DRMTEXTURE FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMLight::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_QueryInterface(IDirect3DRMLight *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMLight::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMLight_AddRef(IDirect3DRMLight *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMLight::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMLight_Release(IDirect3DRMLight *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMLight::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_Clone(IDirect3DRMLight *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMLight::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_AddDestroyCallback(IDirect3DRMLight *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMLight::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_DeleteDestroyCallback(IDirect3DRMLight *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMLight::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetAppData(IDirect3DRMLight *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMLight::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMLight_GetAppData(IDirect3DRMLight *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMLight::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetName(IDirect3DRMLight *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMLight::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_GetName(IDirect3DRMLight *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMLight::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_GetClassName(IDirect3DRMLight *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMLight::SetType of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetType(IDirect3DRMLight *This, D3DRMLIGHTTYPE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMLight::SetColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetColor(IDirect3DRMLight *This, D3DCOLOR a0) {
+  return rm_ik_SetColor(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetColorRGB of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetColorRGB(IDirect3DRMLight *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetColorRGB(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMLight::SetRange of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetRange(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetRange(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetUmbra of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetUmbra(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetUmbra(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetPenumbra of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetPenumbra(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetPenumbra(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetConstantAttenuation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetConstantAttenuation(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetConstantAttenuation(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetLinearAttenuation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetLinearAttenuation(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetLinearAttenuation(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::SetQuadraticAttenuation of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetQuadraticAttenuation(IDirect3DRMLight *This, D3DVALUE a0) {
+  return rm_ik_SetQuadraticAttenuation(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMLight::GetRange of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetRange(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetUmbra of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetUmbra(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetPenumbra of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetPenumbra(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetConstantAttenuation of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetConstantAttenuation(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetLinearAttenuation of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetLinearAttenuation(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetQuadraticAttenuation of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMLight_GetQuadraticAttenuation(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMLight_GetColor(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::GetType of an interpolator: not a key. */
+static D3DRMLIGHTTYPE STDMETHODCALLTYPE k_IDirect3DRMLight_GetType(IDirect3DRMLight *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMLight::SetEnableFrame of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_SetEnableFrame(IDirect3DRMLight *This, LPDIRECT3DRMFRAME a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMLight::GetEnableFrame of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMLight_GetEnableFrame(IDirect3DRMLight *This, LPDIRECT3DRMFRAME FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_QueryInterface(IDirect3DRMMaterial *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMaterial_AddRef(IDirect3DRMMaterial *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMaterial::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMaterial_Release(IDirect3DRMMaterial *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMaterial::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_Clone(IDirect3DRMMaterial *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_AddDestroyCallback(IDirect3DRMMaterial *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_DeleteDestroyCallback(IDirect3DRMMaterial *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_SetAppData(IDirect3DRMMaterial *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMMaterial::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetAppData(IDirect3DRMMaterial *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMMaterial::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_SetName(IDirect3DRMMaterial *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMMaterial::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetName(IDirect3DRMMaterial *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetClassName(IDirect3DRMMaterial *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial::SetPower of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_SetPower(IDirect3DRMMaterial *This, D3DVALUE a0) {
+  return rm_ik_SetPower(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMMaterial::SetSpecular of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_SetSpecular(IDirect3DRMMaterial *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSpecular(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial::SetEmissive of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_SetEmissive(IDirect3DRMMaterial *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetEmissive(RM_SELF(This, rm_ik, ik1), a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial::GetPower of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetPower(IDirect3DRMMaterial *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMMaterial::GetSpecular of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetSpecular(IDirect3DRMMaterial *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial::GetEmissive of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial_GetEmissive(IDirect3DRMMaterial *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial2::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_QueryInterface(IDirect3DRMMaterial2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial2::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMaterial2_AddRef(IDirect3DRMMaterial2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMMaterial2::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMMaterial2_Release(IDirect3DRMMaterial2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMMaterial2::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_Clone(IDirect3DRMMaterial2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial2::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_AddDestroyCallback(IDirect3DRMMaterial2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial2::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_DeleteDestroyCallback(IDirect3DRMMaterial2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial2::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetAppData(IDirect3DRMMaterial2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMMaterial2::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetAppData(IDirect3DRMMaterial2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMMaterial2::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetName(IDirect3DRMMaterial2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMMaterial2::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetName(IDirect3DRMMaterial2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial2::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetClassName(IDirect3DRMMaterial2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMMaterial2::SetPower of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetPower(IDirect3DRMMaterial2 *This, D3DVALUE a0) {
+  return rm_ik_SetPower(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMMaterial2::SetSpecular of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetSpecular(IDirect3DRMMaterial2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetSpecular(RM_SELF(This, rm_ik, ik2), a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial2::SetEmissive of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetEmissive(IDirect3DRMMaterial2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  return rm_ik_SetEmissive(RM_SELF(This, rm_ik, ik2), a0, a1, a2);
+}
+
+/* IDirect3DRMMaterial2::GetPower of an interpolator: not a key. */
+static D3DVALUE STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetPower(IDirect3DRMMaterial2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMMaterial2::GetSpecular of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetSpecular(IDirect3DRMMaterial2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial2::GetEmissive of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetEmissive(IDirect3DRMMaterial2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial2::GetAmbient of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_GetAmbient(IDirect3DRMMaterial2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1, D3DVALUE FAR * a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMMaterial2::SetAmbient of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMMaterial2_SetAmbient(IDirect3DRMMaterial2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_QueryInterface(IDirect3DRMTexture *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture_AddRef(IDirect3DRMTexture *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMTexture::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture_Release(IDirect3DRMTexture *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMTexture::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_Clone(IDirect3DRMTexture *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMTexture::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_AddDestroyCallback(IDirect3DRMTexture *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_DeleteDestroyCallback(IDirect3DRMTexture *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetAppData(IDirect3DRMTexture *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMTexture::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture_GetAppData(IDirect3DRMTexture *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik1)->hdr);
+}
+
+/* IDirect3DRMTexture::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetName(IDirect3DRMTexture *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0);
+}
+
+/* IDirect3DRMTexture::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_GetName(IDirect3DRMTexture *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_GetClassName(IDirect3DRMTexture *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture::InitFromFile of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_InitFromFile(IDirect3DRMTexture *This, const char FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::InitFromSurface of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_InitFromSurface(IDirect3DRMTexture *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::InitFromResource of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_InitFromResource(IDirect3DRMTexture *This, HRSRC a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::Changed of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_Changed(IDirect3DRMTexture *This, BOOL a0, BOOL a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::SetColors of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetColors(IDirect3DRMTexture *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::SetShades of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetShades(IDirect3DRMTexture *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::SetDecalSize of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetDecalSize(IDirect3DRMTexture *This, D3DVALUE a0, D3DVALUE a1) {
+  return rm_ik_SetDecalSize(RM_SELF(This, rm_ik, ik1), a0, a1);
+}
+
+/* IDirect3DRMTexture::SetDecalOrigin of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetDecalOrigin(IDirect3DRMTexture *This, LONG a0, LONG a1) {
+  return rm_ik_SetDecalOrigin(RM_SELF(This, rm_ik, ik1), a0, a1);
+}
+
+/* IDirect3DRMTexture::SetDecalScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetDecalScale(IDirect3DRMTexture *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::SetDecalTransparency of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetDecalTransparency(IDirect3DRMTexture *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::SetDecalTransparentColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_SetDecalTransparentColor(IDirect3DRMTexture *This, D3DCOLOR a0) {
+  return rm_ik_SetDecalTransparentColor(RM_SELF(This, rm_ik, ik1), a0);
+}
+
+/* IDirect3DRMTexture::GetDecalSize of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_GetDecalSize(IDirect3DRMTexture *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::GetDecalOrigin of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture_GetDecalOrigin(IDirect3DRMTexture *This, LONG FAR * a0, LONG FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture::GetImage of an interpolator: not a key. */
+static D3DRMIMAGE FAR * STDMETHODCALLTYPE k_IDirect3DRMTexture_GetImage(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture::GetShades of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture_GetShades(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture::GetColors of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture_GetColors(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture::GetDecalScale of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture_GetDecalScale(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture::GetDecalTransparency of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMTexture_GetDecalTransparency(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture::GetDecalTransparentColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMTexture_GetDecalTransparentColor(IDirect3DRMTexture *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_QueryInterface(IDirect3DRMTexture2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture2::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture2_AddRef(IDirect3DRMTexture2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMTexture2::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture2_Release(IDirect3DRMTexture2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMTexture2::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_Clone(IDirect3DRMTexture2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMTexture2::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_AddDestroyCallback(IDirect3DRMTexture2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture2::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_DeleteDestroyCallback(IDirect3DRMTexture2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture2::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetAppData(IDirect3DRMTexture2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMTexture2::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetAppData(IDirect3DRMTexture2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik2)->hdr);
+}
+
+/* IDirect3DRMTexture2::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetName(IDirect3DRMTexture2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0);
+}
+
+/* IDirect3DRMTexture2::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetName(IDirect3DRMTexture2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture2::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetClassName(IDirect3DRMTexture2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture2::InitFromFile of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_InitFromFile(IDirect3DRMTexture2 *This, const char FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::InitFromSurface of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_InitFromSurface(IDirect3DRMTexture2 *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::InitFromResource of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_InitFromResource(IDirect3DRMTexture2 *This, HRSRC a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::Changed of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_Changed(IDirect3DRMTexture2 *This, BOOL a0, BOOL a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::SetColors of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetColors(IDirect3DRMTexture2 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::SetShades of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetShades(IDirect3DRMTexture2 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::SetDecalSize of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetDecalSize(IDirect3DRMTexture2 *This, D3DVALUE a0, D3DVALUE a1) {
+  return rm_ik_SetDecalSize(RM_SELF(This, rm_ik, ik2), a0, a1);
+}
+
+/* IDirect3DRMTexture2::SetDecalOrigin of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetDecalOrigin(IDirect3DRMTexture2 *This, LONG a0, LONG a1) {
+  return rm_ik_SetDecalOrigin(RM_SELF(This, rm_ik, ik2), a0, a1);
+}
+
+/* IDirect3DRMTexture2::SetDecalScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetDecalScale(IDirect3DRMTexture2 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::SetDecalTransparency of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetDecalTransparency(IDirect3DRMTexture2 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::SetDecalTransparentColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_SetDecalTransparentColor(IDirect3DRMTexture2 *This, D3DCOLOR a0) {
+  return rm_ik_SetDecalTransparentColor(RM_SELF(This, rm_ik, ik2), a0);
+}
+
+/* IDirect3DRMTexture2::GetDecalSize of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetDecalSize(IDirect3DRMTexture2 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::GetDecalOrigin of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetDecalOrigin(IDirect3DRMTexture2 *This, LONG FAR * a0, LONG FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::GetImage of an interpolator: not a key. */
+static D3DRMIMAGE FAR * STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetImage(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::GetShades of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetShades(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::GetColors of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetColors(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::GetDecalScale of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetDecalScale(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::GetDecalTransparency of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetDecalTransparency(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::GetDecalTransparentColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMTexture2_GetDecalTransparentColor(IDirect3DRMTexture2 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture2::InitFromImage of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_InitFromImage(IDirect3DRMTexture2 *This, LPD3DRMIMAGE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::InitFromResource2 of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_InitFromResource2(IDirect3DRMTexture2 *This, HMODULE a0, LPCSTR a1, LPCSTR a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture2::GenerateMIPMap of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture2_GenerateMIPMap(IDirect3DRMTexture2 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::QueryInterface of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_QueryInterface(IDirect3DRMTexture3 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture3::AddRef of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture3_AddRef(IDirect3DRMTexture3 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMTexture3::Release of an interpolator (a key). */
+static ULONG STDMETHODCALLTYPE k_IDirect3DRMTexture3_Release(IDirect3DRMTexture3 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMTexture3::Clone of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_Clone(IDirect3DRMTexture3 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMTexture3::AddDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_AddDestroyCallback(IDirect3DRMTexture3 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture3::DeleteDestroyCallback of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_DeleteDestroyCallback(IDirect3DRMTexture3 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture3::SetAppData of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetAppData(IDirect3DRMTexture3 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_ik, ik3)->hdr, a0);
+}
+
+/* IDirect3DRMTexture3::GetAppData of an interpolator (a key). */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetAppData(IDirect3DRMTexture3 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_ik, ik3)->hdr);
+}
+
+/* IDirect3DRMTexture3::SetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetName(IDirect3DRMTexture3 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_ik, ik3)->hdr, a0);
+}
+
+/* IDirect3DRMTexture3::GetName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetName(IDirect3DRMTexture3 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture3::GetClassName of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetClassName(IDirect3DRMTexture3 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_ik, ik3)->hdr, a0, a1);
+}
+
+/* IDirect3DRMTexture3::InitFromFile of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_InitFromFile(IDirect3DRMTexture3 *This, const char FAR * a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::InitFromSurface of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_InitFromSurface(IDirect3DRMTexture3 *This, LPDIRECTDRAWSURFACE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::InitFromResource of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_InitFromResource(IDirect3DRMTexture3 *This, HRSRC a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::Changed of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_Changed(IDirect3DRMTexture3 *This, DWORD a0, DWORD a1, LPRECT a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetColors of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetColors(IDirect3DRMTexture3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetShades of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetShades(IDirect3DRMTexture3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetDecalSize of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDecalSize(IDirect3DRMTexture3 *This, D3DVALUE a0, D3DVALUE a1) {
+  return rm_ik_SetDecalSize(RM_SELF(This, rm_ik, ik3), a0, a1);
+}
+
+/* IDirect3DRMTexture3::SetDecalOrigin of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDecalOrigin(IDirect3DRMTexture3 *This, LONG a0, LONG a1) {
+  return rm_ik_SetDecalOrigin(RM_SELF(This, rm_ik, ik3), a0, a1);
+}
+
+/* IDirect3DRMTexture3::SetDecalScale of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDecalScale(IDirect3DRMTexture3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetDecalTransparency of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDecalTransparency(IDirect3DRMTexture3 *This, BOOL a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetDecalTransparentColor of an interpolator (a key). */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDecalTransparentColor(IDirect3DRMTexture3 *This, D3DCOLOR a0) {
+  return rm_ik_SetDecalTransparentColor(RM_SELF(This, rm_ik, ik3), a0);
+}
+
+/* IDirect3DRMTexture3::GetDecalSize of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetDecalSize(IDirect3DRMTexture3 *This, D3DVALUE FAR * a0, D3DVALUE FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::GetDecalOrigin of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetDecalOrigin(IDirect3DRMTexture3 *This, LONG FAR * a0, LONG FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::GetImage of an interpolator: not a key. */
+static D3DRMIMAGE FAR * STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetImage(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::GetShades of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetShades(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::GetColors of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetColors(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::GetDecalScale of an interpolator: not a key. */
+static DWORD STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetDecalScale(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::GetDecalTransparency of an interpolator: not a key. */
+static BOOL STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetDecalTransparency(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::GetDecalTransparentColor of an interpolator: not a key. */
+static D3DCOLOR STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetDecalTransparentColor(IDirect3DRMTexture3 *This) {
+  (void)This;
+  return 0;
+}
+
+/* IDirect3DRMTexture3::InitFromImage of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_InitFromImage(IDirect3DRMTexture3 *This, LPD3DRMIMAGE a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::InitFromResource2 of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_InitFromResource2(IDirect3DRMTexture3 *This, HMODULE a0, LPCSTR a1, LPCSTR a2) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  (void)a2;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::GenerateMIPMap of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GenerateMIPMap(IDirect3DRMTexture3 *This, DWORD a0) {
+  (void)This;
+  (void)a0;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::GetSurface of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetSurface(IDirect3DRMTexture3 *This, DWORD a0, LPDIRECTDRAWSURFACE FAR * a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetCacheOptions of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetCacheOptions(IDirect3DRMTexture3 *This, LONG a0, DWORD a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::GetCacheOptions of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_GetCacheOptions(IDirect3DRMTexture3 *This, LPLONG a0, LPDWORD a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetDownsampleCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetDownsampleCallback(IDirect3DRMTexture3 *This, D3DRMDOWNSAMPLECALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
+/* IDirect3DRMTexture3::SetValidationCallback of an interpolator: not a key. */
+static HRESULT STDMETHODCALLTYPE k_IDirect3DRMTexture3_SetValidationCallback(IDirect3DRMTexture3 *This, D3DRMVALIDATIONCALLBACK a0, LPVOID a1) {
+  (void)This;
+  (void)a0;
+  (void)a1;
+  return D3DRMERR_BADOBJECT;
+}
+
 /* The vtable of IDirect3DRM. */
 static const IDirect3DRMVtbl IDirect3DRM_vtbl = {
     t_IDirect3DRM_QueryInterface,
@@ -8213,6 +11713,592 @@ static const IDirect3DRMProgressiveMeshVtbl IDirect3DRMProgressiveMesh_vtbl = {
     t_IDirect3DRMProgressiveMesh_GetQuality,
 };
 
+/* The vtable of IDirect3DRMInterpolator. */
+static const IDirect3DRMInterpolatorVtbl IDirect3DRMInterpolator_vtbl = {
+    t_IDirect3DRMInterpolator_QueryInterface,
+    t_IDirect3DRMInterpolator_AddRef,
+    t_IDirect3DRMInterpolator_Release,
+    t_IDirect3DRMInterpolator_Clone,
+    t_IDirect3DRMInterpolator_AddDestroyCallback,
+    t_IDirect3DRMInterpolator_DeleteDestroyCallback,
+    t_IDirect3DRMInterpolator_SetAppData,
+    t_IDirect3DRMInterpolator_GetAppData,
+    t_IDirect3DRMInterpolator_SetName,
+    t_IDirect3DRMInterpolator_GetName,
+    t_IDirect3DRMInterpolator_GetClassName,
+    t_IDirect3DRMInterpolator_AttachObject,
+    t_IDirect3DRMInterpolator_GetAttachedObjects,
+    t_IDirect3DRMInterpolator_DetachObject,
+    t_IDirect3DRMInterpolator_SetIndex,
+    t_IDirect3DRMInterpolator_GetIndex,
+    t_IDirect3DRMInterpolator_Interpolate,
+};
+
+/* The vtable of IDirect3DRMViewport of an interpolator. */
+static const IDirect3DRMViewportVtbl k_IDirect3DRMViewport_vtbl = {
+    k_IDirect3DRMViewport_QueryInterface,
+    k_IDirect3DRMViewport_AddRef,
+    k_IDirect3DRMViewport_Release,
+    k_IDirect3DRMViewport_Clone,
+    k_IDirect3DRMViewport_AddDestroyCallback,
+    k_IDirect3DRMViewport_DeleteDestroyCallback,
+    k_IDirect3DRMViewport_SetAppData,
+    k_IDirect3DRMViewport_GetAppData,
+    k_IDirect3DRMViewport_SetName,
+    k_IDirect3DRMViewport_GetName,
+    k_IDirect3DRMViewport_GetClassName,
+    k_IDirect3DRMViewport_Init,
+    k_IDirect3DRMViewport_Clear,
+    k_IDirect3DRMViewport_Render,
+    k_IDirect3DRMViewport_SetFront,
+    k_IDirect3DRMViewport_SetBack,
+    k_IDirect3DRMViewport_SetField,
+    k_IDirect3DRMViewport_SetUniformScaling,
+    k_IDirect3DRMViewport_SetCamera,
+    k_IDirect3DRMViewport_SetProjection,
+    k_IDirect3DRMViewport_Transform,
+    k_IDirect3DRMViewport_InverseTransform,
+    k_IDirect3DRMViewport_Configure,
+    k_IDirect3DRMViewport_ForceUpdate,
+    k_IDirect3DRMViewport_SetPlane,
+    k_IDirect3DRMViewport_GetCamera,
+    k_IDirect3DRMViewport_GetDevice,
+    k_IDirect3DRMViewport_GetPlane,
+    k_IDirect3DRMViewport_Pick,
+    k_IDirect3DRMViewport_GetUniformScaling,
+    k_IDirect3DRMViewport_GetX,
+    k_IDirect3DRMViewport_GetY,
+    k_IDirect3DRMViewport_GetWidth,
+    k_IDirect3DRMViewport_GetHeight,
+    k_IDirect3DRMViewport_GetField,
+    k_IDirect3DRMViewport_GetBack,
+    k_IDirect3DRMViewport_GetFront,
+    k_IDirect3DRMViewport_GetProjection,
+    k_IDirect3DRMViewport_GetDirect3DViewport,
+};
+
+/* The vtable of IDirect3DRMViewport2 of an interpolator. */
+static const IDirect3DRMViewport2Vtbl k_IDirect3DRMViewport2_vtbl = {
+    k_IDirect3DRMViewport2_QueryInterface,
+    k_IDirect3DRMViewport2_AddRef,
+    k_IDirect3DRMViewport2_Release,
+    k_IDirect3DRMViewport2_Clone,
+    k_IDirect3DRMViewport2_AddDestroyCallback,
+    k_IDirect3DRMViewport2_DeleteDestroyCallback,
+    k_IDirect3DRMViewport2_SetAppData,
+    k_IDirect3DRMViewport2_GetAppData,
+    k_IDirect3DRMViewport2_SetName,
+    k_IDirect3DRMViewport2_GetName,
+    k_IDirect3DRMViewport2_GetClassName,
+    k_IDirect3DRMViewport2_Init,
+    k_IDirect3DRMViewport2_Clear,
+    k_IDirect3DRMViewport2_Render,
+    k_IDirect3DRMViewport2_SetFront,
+    k_IDirect3DRMViewport2_SetBack,
+    k_IDirect3DRMViewport2_SetField,
+    k_IDirect3DRMViewport2_SetUniformScaling,
+    k_IDirect3DRMViewport2_SetCamera,
+    k_IDirect3DRMViewport2_SetProjection,
+    k_IDirect3DRMViewport2_Transform,
+    k_IDirect3DRMViewport2_InverseTransform,
+    k_IDirect3DRMViewport2_Configure,
+    k_IDirect3DRMViewport2_ForceUpdate,
+    k_IDirect3DRMViewport2_SetPlane,
+    k_IDirect3DRMViewport2_GetCamera,
+    k_IDirect3DRMViewport2_GetDevice,
+    k_IDirect3DRMViewport2_GetPlane,
+    k_IDirect3DRMViewport2_Pick,
+    k_IDirect3DRMViewport2_GetUniformScaling,
+    k_IDirect3DRMViewport2_GetX,
+    k_IDirect3DRMViewport2_GetY,
+    k_IDirect3DRMViewport2_GetWidth,
+    k_IDirect3DRMViewport2_GetHeight,
+    k_IDirect3DRMViewport2_GetField,
+    k_IDirect3DRMViewport2_GetBack,
+    k_IDirect3DRMViewport2_GetFront,
+    k_IDirect3DRMViewport2_GetProjection,
+    k_IDirect3DRMViewport2_GetDirect3DViewport,
+};
+
+/* The vtable of IDirect3DRMFrame of an interpolator. */
+static const IDirect3DRMFrameVtbl k_IDirect3DRMFrame_vtbl = {
+    k_IDirect3DRMFrame_QueryInterface,
+    k_IDirect3DRMFrame_AddRef,
+    k_IDirect3DRMFrame_Release,
+    k_IDirect3DRMFrame_Clone,
+    k_IDirect3DRMFrame_AddDestroyCallback,
+    k_IDirect3DRMFrame_DeleteDestroyCallback,
+    k_IDirect3DRMFrame_SetAppData,
+    k_IDirect3DRMFrame_GetAppData,
+    k_IDirect3DRMFrame_SetName,
+    k_IDirect3DRMFrame_GetName,
+    k_IDirect3DRMFrame_GetClassName,
+    k_IDirect3DRMFrame_AddChild,
+    k_IDirect3DRMFrame_AddLight,
+    k_IDirect3DRMFrame_AddMoveCallback,
+    k_IDirect3DRMFrame_AddTransform,
+    k_IDirect3DRMFrame_AddTranslation,
+    k_IDirect3DRMFrame_AddScale,
+    k_IDirect3DRMFrame_AddRotation,
+    k_IDirect3DRMFrame_AddVisual,
+    k_IDirect3DRMFrame_GetChildren,
+    k_IDirect3DRMFrame_GetColor,
+    k_IDirect3DRMFrame_GetLights,
+    k_IDirect3DRMFrame_GetMaterialMode,
+    k_IDirect3DRMFrame_GetParent,
+    k_IDirect3DRMFrame_GetPosition,
+    k_IDirect3DRMFrame_GetRotation,
+    k_IDirect3DRMFrame_GetScene,
+    k_IDirect3DRMFrame_GetSortMode,
+    k_IDirect3DRMFrame_GetTexture,
+    k_IDirect3DRMFrame_GetTransform,
+    k_IDirect3DRMFrame_GetVelocity,
+    k_IDirect3DRMFrame_GetOrientation,
+    k_IDirect3DRMFrame_GetVisuals,
+    k_IDirect3DRMFrame_GetTextureTopology,
+    k_IDirect3DRMFrame_InverseTransform,
+    k_IDirect3DRMFrame_Load,
+    k_IDirect3DRMFrame_LookAt,
+    k_IDirect3DRMFrame_Move,
+    k_IDirect3DRMFrame_DeleteChild,
+    k_IDirect3DRMFrame_DeleteLight,
+    k_IDirect3DRMFrame_DeleteMoveCallback,
+    k_IDirect3DRMFrame_DeleteVisual,
+    k_IDirect3DRMFrame_GetSceneBackground,
+    k_IDirect3DRMFrame_GetSceneBackgroundDepth,
+    k_IDirect3DRMFrame_GetSceneFogColor,
+    k_IDirect3DRMFrame_GetSceneFogEnable,
+    k_IDirect3DRMFrame_GetSceneFogMode,
+    k_IDirect3DRMFrame_GetSceneFogParams,
+    k_IDirect3DRMFrame_SetSceneBackground,
+    k_IDirect3DRMFrame_SetSceneBackgroundRGB,
+    k_IDirect3DRMFrame_SetSceneBackgroundDepth,
+    k_IDirect3DRMFrame_SetSceneBackgroundImage,
+    k_IDirect3DRMFrame_SetSceneFogEnable,
+    k_IDirect3DRMFrame_SetSceneFogColor,
+    k_IDirect3DRMFrame_SetSceneFogMode,
+    k_IDirect3DRMFrame_SetSceneFogParams,
+    k_IDirect3DRMFrame_SetColor,
+    k_IDirect3DRMFrame_SetColorRGB,
+    k_IDirect3DRMFrame_GetZbufferMode,
+    k_IDirect3DRMFrame_SetMaterialMode,
+    k_IDirect3DRMFrame_SetOrientation,
+    k_IDirect3DRMFrame_SetPosition,
+    k_IDirect3DRMFrame_SetRotation,
+    k_IDirect3DRMFrame_SetSortMode,
+    k_IDirect3DRMFrame_SetTexture,
+    k_IDirect3DRMFrame_SetTextureTopology,
+    k_IDirect3DRMFrame_SetVelocity,
+    k_IDirect3DRMFrame_SetZbufferMode,
+    k_IDirect3DRMFrame_Transform,
+};
+
+/* The vtable of IDirect3DRMFrame2 of an interpolator. */
+static const IDirect3DRMFrame2Vtbl k_IDirect3DRMFrame2_vtbl = {
+    k_IDirect3DRMFrame2_QueryInterface,
+    k_IDirect3DRMFrame2_AddRef,
+    k_IDirect3DRMFrame2_Release,
+    k_IDirect3DRMFrame2_Clone,
+    k_IDirect3DRMFrame2_AddDestroyCallback,
+    k_IDirect3DRMFrame2_DeleteDestroyCallback,
+    k_IDirect3DRMFrame2_SetAppData,
+    k_IDirect3DRMFrame2_GetAppData,
+    k_IDirect3DRMFrame2_SetName,
+    k_IDirect3DRMFrame2_GetName,
+    k_IDirect3DRMFrame2_GetClassName,
+    k_IDirect3DRMFrame2_AddChild,
+    k_IDirect3DRMFrame2_AddLight,
+    k_IDirect3DRMFrame2_AddMoveCallback,
+    k_IDirect3DRMFrame2_AddTransform,
+    k_IDirect3DRMFrame2_AddTranslation,
+    k_IDirect3DRMFrame2_AddScale,
+    k_IDirect3DRMFrame2_AddRotation,
+    k_IDirect3DRMFrame2_AddVisual,
+    k_IDirect3DRMFrame2_GetChildren,
+    k_IDirect3DRMFrame2_GetColor,
+    k_IDirect3DRMFrame2_GetLights,
+    k_IDirect3DRMFrame2_GetMaterialMode,
+    k_IDirect3DRMFrame2_GetParent,
+    k_IDirect3DRMFrame2_GetPosition,
+    k_IDirect3DRMFrame2_GetRotation,
+    k_IDirect3DRMFrame2_GetScene,
+    k_IDirect3DRMFrame2_GetSortMode,
+    k_IDirect3DRMFrame2_GetTexture,
+    k_IDirect3DRMFrame2_GetTransform,
+    k_IDirect3DRMFrame2_GetVelocity,
+    k_IDirect3DRMFrame2_GetOrientation,
+    k_IDirect3DRMFrame2_GetVisuals,
+    k_IDirect3DRMFrame2_GetTextureTopology,
+    k_IDirect3DRMFrame2_InverseTransform,
+    k_IDirect3DRMFrame2_Load,
+    k_IDirect3DRMFrame2_LookAt,
+    k_IDirect3DRMFrame2_Move,
+    k_IDirect3DRMFrame2_DeleteChild,
+    k_IDirect3DRMFrame2_DeleteLight,
+    k_IDirect3DRMFrame2_DeleteMoveCallback,
+    k_IDirect3DRMFrame2_DeleteVisual,
+    k_IDirect3DRMFrame2_GetSceneBackground,
+    k_IDirect3DRMFrame2_GetSceneBackgroundDepth,
+    k_IDirect3DRMFrame2_GetSceneFogColor,
+    k_IDirect3DRMFrame2_GetSceneFogEnable,
+    k_IDirect3DRMFrame2_GetSceneFogMode,
+    k_IDirect3DRMFrame2_GetSceneFogParams,
+    k_IDirect3DRMFrame2_SetSceneBackground,
+    k_IDirect3DRMFrame2_SetSceneBackgroundRGB,
+    k_IDirect3DRMFrame2_SetSceneBackgroundDepth,
+    k_IDirect3DRMFrame2_SetSceneBackgroundImage,
+    k_IDirect3DRMFrame2_SetSceneFogEnable,
+    k_IDirect3DRMFrame2_SetSceneFogColor,
+    k_IDirect3DRMFrame2_SetSceneFogMode,
+    k_IDirect3DRMFrame2_SetSceneFogParams,
+    k_IDirect3DRMFrame2_SetColor,
+    k_IDirect3DRMFrame2_SetColorRGB,
+    k_IDirect3DRMFrame2_GetZbufferMode,
+    k_IDirect3DRMFrame2_SetMaterialMode,
+    k_IDirect3DRMFrame2_SetOrientation,
+    k_IDirect3DRMFrame2_SetPosition,
+    k_IDirect3DRMFrame2_SetRotation,
+    k_IDirect3DRMFrame2_SetSortMode,
+    k_IDirect3DRMFrame2_SetTexture,
+    k_IDirect3DRMFrame2_SetTextureTopology,
+    k_IDirect3DRMFrame2_SetVelocity,
+    k_IDirect3DRMFrame2_SetZbufferMode,
+    k_IDirect3DRMFrame2_Transform,
+    k_IDirect3DRMFrame2_AddMoveCallback2,
+    k_IDirect3DRMFrame2_GetBox,
+    k_IDirect3DRMFrame2_GetBoxEnable,
+    k_IDirect3DRMFrame2_GetAxes,
+    k_IDirect3DRMFrame2_GetMaterial,
+    k_IDirect3DRMFrame2_GetInheritAxes,
+    k_IDirect3DRMFrame2_GetHierarchyBox,
+    k_IDirect3DRMFrame2_SetBox,
+    k_IDirect3DRMFrame2_SetBoxEnable,
+    k_IDirect3DRMFrame2_SetAxes,
+    k_IDirect3DRMFrame2_SetInheritAxes,
+    k_IDirect3DRMFrame2_SetMaterial,
+    k_IDirect3DRMFrame2_SetQuaternion,
+    k_IDirect3DRMFrame2_RayPick,
+    k_IDirect3DRMFrame2_Save,
+};
+
+/* The vtable of IDirect3DRMFrame3 of an interpolator. */
+static const IDirect3DRMFrame3Vtbl k_IDirect3DRMFrame3_vtbl = {
+    k_IDirect3DRMFrame3_QueryInterface,
+    k_IDirect3DRMFrame3_AddRef,
+    k_IDirect3DRMFrame3_Release,
+    k_IDirect3DRMFrame3_Clone,
+    k_IDirect3DRMFrame3_AddDestroyCallback,
+    k_IDirect3DRMFrame3_DeleteDestroyCallback,
+    k_IDirect3DRMFrame3_SetAppData,
+    k_IDirect3DRMFrame3_GetAppData,
+    k_IDirect3DRMFrame3_SetName,
+    k_IDirect3DRMFrame3_GetName,
+    k_IDirect3DRMFrame3_GetClassName,
+    k_IDirect3DRMFrame3_AddChild,
+    k_IDirect3DRMFrame3_AddLight,
+    k_IDirect3DRMFrame3_AddMoveCallback,
+    k_IDirect3DRMFrame3_AddTransform,
+    k_IDirect3DRMFrame3_AddTranslation,
+    k_IDirect3DRMFrame3_AddScale,
+    k_IDirect3DRMFrame3_AddRotation,
+    k_IDirect3DRMFrame3_AddVisual,
+    k_IDirect3DRMFrame3_GetChildren,
+    k_IDirect3DRMFrame3_GetColor,
+    k_IDirect3DRMFrame3_GetLights,
+    k_IDirect3DRMFrame3_GetMaterialMode,
+    k_IDirect3DRMFrame3_GetParent,
+    k_IDirect3DRMFrame3_GetPosition,
+    k_IDirect3DRMFrame3_GetRotation,
+    k_IDirect3DRMFrame3_GetScene,
+    k_IDirect3DRMFrame3_GetSortMode,
+    k_IDirect3DRMFrame3_GetTexture,
+    k_IDirect3DRMFrame3_GetTransform,
+    k_IDirect3DRMFrame3_GetVelocity,
+    k_IDirect3DRMFrame3_GetOrientation,
+    k_IDirect3DRMFrame3_GetVisuals,
+    k_IDirect3DRMFrame3_InverseTransform,
+    k_IDirect3DRMFrame3_Load,
+    k_IDirect3DRMFrame3_LookAt,
+    k_IDirect3DRMFrame3_Move,
+    k_IDirect3DRMFrame3_DeleteChild,
+    k_IDirect3DRMFrame3_DeleteLight,
+    k_IDirect3DRMFrame3_DeleteMoveCallback,
+    k_IDirect3DRMFrame3_DeleteVisual,
+    k_IDirect3DRMFrame3_GetSceneBackground,
+    k_IDirect3DRMFrame3_GetSceneBackgroundDepth,
+    k_IDirect3DRMFrame3_GetSceneFogColor,
+    k_IDirect3DRMFrame3_GetSceneFogEnable,
+    k_IDirect3DRMFrame3_GetSceneFogMode,
+    k_IDirect3DRMFrame3_GetSceneFogParams,
+    k_IDirect3DRMFrame3_SetSceneBackground,
+    k_IDirect3DRMFrame3_SetSceneBackgroundRGB,
+    k_IDirect3DRMFrame3_SetSceneBackgroundDepth,
+    k_IDirect3DRMFrame3_SetSceneBackgroundImage,
+    k_IDirect3DRMFrame3_SetSceneFogEnable,
+    k_IDirect3DRMFrame3_SetSceneFogColor,
+    k_IDirect3DRMFrame3_SetSceneFogMode,
+    k_IDirect3DRMFrame3_SetSceneFogParams,
+    k_IDirect3DRMFrame3_SetColor,
+    k_IDirect3DRMFrame3_SetColorRGB,
+    k_IDirect3DRMFrame3_GetZbufferMode,
+    k_IDirect3DRMFrame3_SetMaterialMode,
+    k_IDirect3DRMFrame3_SetOrientation,
+    k_IDirect3DRMFrame3_SetPosition,
+    k_IDirect3DRMFrame3_SetRotation,
+    k_IDirect3DRMFrame3_SetSortMode,
+    k_IDirect3DRMFrame3_SetTexture,
+    k_IDirect3DRMFrame3_SetVelocity,
+    k_IDirect3DRMFrame3_SetZbufferMode,
+    k_IDirect3DRMFrame3_Transform,
+    k_IDirect3DRMFrame3_GetBox,
+    k_IDirect3DRMFrame3_GetBoxEnable,
+    k_IDirect3DRMFrame3_GetAxes,
+    k_IDirect3DRMFrame3_GetMaterial,
+    k_IDirect3DRMFrame3_GetInheritAxes,
+    k_IDirect3DRMFrame3_GetHierarchyBox,
+    k_IDirect3DRMFrame3_SetBox,
+    k_IDirect3DRMFrame3_SetBoxEnable,
+    k_IDirect3DRMFrame3_SetAxes,
+    k_IDirect3DRMFrame3_SetInheritAxes,
+    k_IDirect3DRMFrame3_SetMaterial,
+    k_IDirect3DRMFrame3_SetQuaternion,
+    k_IDirect3DRMFrame3_RayPick,
+    k_IDirect3DRMFrame3_Save,
+    k_IDirect3DRMFrame3_TransformVectors,
+    k_IDirect3DRMFrame3_InverseTransformVectors,
+    k_IDirect3DRMFrame3_SetTraversalOptions,
+    k_IDirect3DRMFrame3_GetTraversalOptions,
+    k_IDirect3DRMFrame3_SetSceneFogMethod,
+    k_IDirect3DRMFrame3_GetSceneFogMethod,
+    k_IDirect3DRMFrame3_SetMaterialOverride,
+    k_IDirect3DRMFrame3_GetMaterialOverride,
+};
+
+/* The vtable of IDirect3DRMMesh of an interpolator. */
+static const IDirect3DRMMeshVtbl k_IDirect3DRMMesh_vtbl = {
+    k_IDirect3DRMMesh_QueryInterface,
+    k_IDirect3DRMMesh_AddRef,
+    k_IDirect3DRMMesh_Release,
+    k_IDirect3DRMMesh_Clone,
+    k_IDirect3DRMMesh_AddDestroyCallback,
+    k_IDirect3DRMMesh_DeleteDestroyCallback,
+    k_IDirect3DRMMesh_SetAppData,
+    k_IDirect3DRMMesh_GetAppData,
+    k_IDirect3DRMMesh_SetName,
+    k_IDirect3DRMMesh_GetName,
+    k_IDirect3DRMMesh_GetClassName,
+    k_IDirect3DRMMesh_Scale,
+    k_IDirect3DRMMesh_Translate,
+    k_IDirect3DRMMesh_GetBox,
+    k_IDirect3DRMMesh_AddGroup,
+    k_IDirect3DRMMesh_SetVertices,
+    k_IDirect3DRMMesh_SetGroupColor,
+    k_IDirect3DRMMesh_SetGroupColorRGB,
+    k_IDirect3DRMMesh_SetGroupMapping,
+    k_IDirect3DRMMesh_SetGroupQuality,
+    k_IDirect3DRMMesh_SetGroupMaterial,
+    k_IDirect3DRMMesh_SetGroupTexture,
+    k_IDirect3DRMMesh_GetGroupCount,
+    k_IDirect3DRMMesh_GetGroup,
+    k_IDirect3DRMMesh_GetVertices,
+    k_IDirect3DRMMesh_GetGroupColor,
+    k_IDirect3DRMMesh_GetGroupMapping,
+    k_IDirect3DRMMesh_GetGroupQuality,
+    k_IDirect3DRMMesh_GetGroupMaterial,
+    k_IDirect3DRMMesh_GetGroupTexture,
+};
+
+/* The vtable of IDirect3DRMLight of an interpolator. */
+static const IDirect3DRMLightVtbl k_IDirect3DRMLight_vtbl = {
+    k_IDirect3DRMLight_QueryInterface,
+    k_IDirect3DRMLight_AddRef,
+    k_IDirect3DRMLight_Release,
+    k_IDirect3DRMLight_Clone,
+    k_IDirect3DRMLight_AddDestroyCallback,
+    k_IDirect3DRMLight_DeleteDestroyCallback,
+    k_IDirect3DRMLight_SetAppData,
+    k_IDirect3DRMLight_GetAppData,
+    k_IDirect3DRMLight_SetName,
+    k_IDirect3DRMLight_GetName,
+    k_IDirect3DRMLight_GetClassName,
+    k_IDirect3DRMLight_SetType,
+    k_IDirect3DRMLight_SetColor,
+    k_IDirect3DRMLight_SetColorRGB,
+    k_IDirect3DRMLight_SetRange,
+    k_IDirect3DRMLight_SetUmbra,
+    k_IDirect3DRMLight_SetPenumbra,
+    k_IDirect3DRMLight_SetConstantAttenuation,
+    k_IDirect3DRMLight_SetLinearAttenuation,
+    k_IDirect3DRMLight_SetQuadraticAttenuation,
+    k_IDirect3DRMLight_GetRange,
+    k_IDirect3DRMLight_GetUmbra,
+    k_IDirect3DRMLight_GetPenumbra,
+    k_IDirect3DRMLight_GetConstantAttenuation,
+    k_IDirect3DRMLight_GetLinearAttenuation,
+    k_IDirect3DRMLight_GetQuadraticAttenuation,
+    k_IDirect3DRMLight_GetColor,
+    k_IDirect3DRMLight_GetType,
+    k_IDirect3DRMLight_SetEnableFrame,
+    k_IDirect3DRMLight_GetEnableFrame,
+};
+
+/* The vtable of IDirect3DRMMaterial of an interpolator. */
+static const IDirect3DRMMaterialVtbl k_IDirect3DRMMaterial_vtbl = {
+    k_IDirect3DRMMaterial_QueryInterface,
+    k_IDirect3DRMMaterial_AddRef,
+    k_IDirect3DRMMaterial_Release,
+    k_IDirect3DRMMaterial_Clone,
+    k_IDirect3DRMMaterial_AddDestroyCallback,
+    k_IDirect3DRMMaterial_DeleteDestroyCallback,
+    k_IDirect3DRMMaterial_SetAppData,
+    k_IDirect3DRMMaterial_GetAppData,
+    k_IDirect3DRMMaterial_SetName,
+    k_IDirect3DRMMaterial_GetName,
+    k_IDirect3DRMMaterial_GetClassName,
+    k_IDirect3DRMMaterial_SetPower,
+    k_IDirect3DRMMaterial_SetSpecular,
+    k_IDirect3DRMMaterial_SetEmissive,
+    k_IDirect3DRMMaterial_GetPower,
+    k_IDirect3DRMMaterial_GetSpecular,
+    k_IDirect3DRMMaterial_GetEmissive,
+};
+
+/* The vtable of IDirect3DRMMaterial2 of an interpolator. */
+static const IDirect3DRMMaterial2Vtbl k_IDirect3DRMMaterial2_vtbl = {
+    k_IDirect3DRMMaterial2_QueryInterface,
+    k_IDirect3DRMMaterial2_AddRef,
+    k_IDirect3DRMMaterial2_Release,
+    k_IDirect3DRMMaterial2_Clone,
+    k_IDirect3DRMMaterial2_AddDestroyCallback,
+    k_IDirect3DRMMaterial2_DeleteDestroyCallback,
+    k_IDirect3DRMMaterial2_SetAppData,
+    k_IDirect3DRMMaterial2_GetAppData,
+    k_IDirect3DRMMaterial2_SetName,
+    k_IDirect3DRMMaterial2_GetName,
+    k_IDirect3DRMMaterial2_GetClassName,
+    k_IDirect3DRMMaterial2_SetPower,
+    k_IDirect3DRMMaterial2_SetSpecular,
+    k_IDirect3DRMMaterial2_SetEmissive,
+    k_IDirect3DRMMaterial2_GetPower,
+    k_IDirect3DRMMaterial2_GetSpecular,
+    k_IDirect3DRMMaterial2_GetEmissive,
+    k_IDirect3DRMMaterial2_GetAmbient,
+    k_IDirect3DRMMaterial2_SetAmbient,
+};
+
+/* The vtable of IDirect3DRMTexture of an interpolator. */
+static const IDirect3DRMTextureVtbl k_IDirect3DRMTexture_vtbl = {
+    k_IDirect3DRMTexture_QueryInterface,
+    k_IDirect3DRMTexture_AddRef,
+    k_IDirect3DRMTexture_Release,
+    k_IDirect3DRMTexture_Clone,
+    k_IDirect3DRMTexture_AddDestroyCallback,
+    k_IDirect3DRMTexture_DeleteDestroyCallback,
+    k_IDirect3DRMTexture_SetAppData,
+    k_IDirect3DRMTexture_GetAppData,
+    k_IDirect3DRMTexture_SetName,
+    k_IDirect3DRMTexture_GetName,
+    k_IDirect3DRMTexture_GetClassName,
+    k_IDirect3DRMTexture_InitFromFile,
+    k_IDirect3DRMTexture_InitFromSurface,
+    k_IDirect3DRMTexture_InitFromResource,
+    k_IDirect3DRMTexture_Changed,
+    k_IDirect3DRMTexture_SetColors,
+    k_IDirect3DRMTexture_SetShades,
+    k_IDirect3DRMTexture_SetDecalSize,
+    k_IDirect3DRMTexture_SetDecalOrigin,
+    k_IDirect3DRMTexture_SetDecalScale,
+    k_IDirect3DRMTexture_SetDecalTransparency,
+    k_IDirect3DRMTexture_SetDecalTransparentColor,
+    k_IDirect3DRMTexture_GetDecalSize,
+    k_IDirect3DRMTexture_GetDecalOrigin,
+    k_IDirect3DRMTexture_GetImage,
+    k_IDirect3DRMTexture_GetShades,
+    k_IDirect3DRMTexture_GetColors,
+    k_IDirect3DRMTexture_GetDecalScale,
+    k_IDirect3DRMTexture_GetDecalTransparency,
+    k_IDirect3DRMTexture_GetDecalTransparentColor,
+};
+
+/* The vtable of IDirect3DRMTexture2 of an interpolator. */
+static const IDirect3DRMTexture2Vtbl k_IDirect3DRMTexture2_vtbl = {
+    k_IDirect3DRMTexture2_QueryInterface,
+    k_IDirect3DRMTexture2_AddRef,
+    k_IDirect3DRMTexture2_Release,
+    k_IDirect3DRMTexture2_Clone,
+    k_IDirect3DRMTexture2_AddDestroyCallback,
+    k_IDirect3DRMTexture2_DeleteDestroyCallback,
+    k_IDirect3DRMTexture2_SetAppData,
+    k_IDirect3DRMTexture2_GetAppData,
+    k_IDirect3DRMTexture2_SetName,
+    k_IDirect3DRMTexture2_GetName,
+    k_IDirect3DRMTexture2_GetClassName,
+    k_IDirect3DRMTexture2_InitFromFile,
+    k_IDirect3DRMTexture2_InitFromSurface,
+    k_IDirect3DRMTexture2_InitFromResource,
+    k_IDirect3DRMTexture2_Changed,
+    k_IDirect3DRMTexture2_SetColors,
+    k_IDirect3DRMTexture2_SetShades,
+    k_IDirect3DRMTexture2_SetDecalSize,
+    k_IDirect3DRMTexture2_SetDecalOrigin,
+    k_IDirect3DRMTexture2_SetDecalScale,
+    k_IDirect3DRMTexture2_SetDecalTransparency,
+    k_IDirect3DRMTexture2_SetDecalTransparentColor,
+    k_IDirect3DRMTexture2_GetDecalSize,
+    k_IDirect3DRMTexture2_GetDecalOrigin,
+    k_IDirect3DRMTexture2_GetImage,
+    k_IDirect3DRMTexture2_GetShades,
+    k_IDirect3DRMTexture2_GetColors,
+    k_IDirect3DRMTexture2_GetDecalScale,
+    k_IDirect3DRMTexture2_GetDecalTransparency,
+    k_IDirect3DRMTexture2_GetDecalTransparentColor,
+    k_IDirect3DRMTexture2_InitFromImage,
+    k_IDirect3DRMTexture2_InitFromResource2,
+    k_IDirect3DRMTexture2_GenerateMIPMap,
+};
+
+/* The vtable of IDirect3DRMTexture3 of an interpolator. */
+static const IDirect3DRMTexture3Vtbl k_IDirect3DRMTexture3_vtbl = {
+    k_IDirect3DRMTexture3_QueryInterface,
+    k_IDirect3DRMTexture3_AddRef,
+    k_IDirect3DRMTexture3_Release,
+    k_IDirect3DRMTexture3_Clone,
+    k_IDirect3DRMTexture3_AddDestroyCallback,
+    k_IDirect3DRMTexture3_DeleteDestroyCallback,
+    k_IDirect3DRMTexture3_SetAppData,
+    k_IDirect3DRMTexture3_GetAppData,
+    k_IDirect3DRMTexture3_SetName,
+    k_IDirect3DRMTexture3_GetName,
+    k_IDirect3DRMTexture3_GetClassName,
+    k_IDirect3DRMTexture3_InitFromFile,
+    k_IDirect3DRMTexture3_InitFromSurface,
+    k_IDirect3DRMTexture3_InitFromResource,
+    k_IDirect3DRMTexture3_Changed,
+    k_IDirect3DRMTexture3_SetColors,
+    k_IDirect3DRMTexture3_SetShades,
+    k_IDirect3DRMTexture3_SetDecalSize,
+    k_IDirect3DRMTexture3_SetDecalOrigin,
+    k_IDirect3DRMTexture3_SetDecalScale,
+    k_IDirect3DRMTexture3_SetDecalTransparency,
+    k_IDirect3DRMTexture3_SetDecalTransparentColor,
+    k_IDirect3DRMTexture3_GetDecalSize,
+    k_IDirect3DRMTexture3_GetDecalOrigin,
+    k_IDirect3DRMTexture3_GetImage,
+    k_IDirect3DRMTexture3_GetShades,
+    k_IDirect3DRMTexture3_GetColors,
+    k_IDirect3DRMTexture3_GetDecalScale,
+    k_IDirect3DRMTexture3_GetDecalTransparency,
+    k_IDirect3DRMTexture3_GetDecalTransparentColor,
+    k_IDirect3DRMTexture3_InitFromImage,
+    k_IDirect3DRMTexture3_InitFromResource2,
+    k_IDirect3DRMTexture3_GenerateMIPMap,
+    k_IDirect3DRMTexture3_GetSurface,
+    k_IDirect3DRMTexture3_SetCacheOptions,
+    k_IDirect3DRMTexture3_GetCacheOptions,
+    k_IDirect3DRMTexture3_SetDownsampleCallback,
+    k_IDirect3DRMTexture3_SetValidationCallback,
+};
+
 /* All the vtables, their kinds, the places of their interfaces and
  * their IIDs. */
 const rm_vtbl_entry rm_vtbls[] = {
@@ -8250,6 +12336,24 @@ const rm_vtbl_entry rm_vtbls[] = {
     {&IDirect3DRMShadow2_vtbl, RM_KIND_SHADOW, offsetof(rm_shadow, if2), &IID_IDirect3DRMShadow2},
     {&IDirect3DRMClippedVisual_vtbl, RM_KIND_CLIP, offsetof(rm_clip, if1), &IID_IDirect3DRMClippedVisual},
     {&IDirect3DRMProgressiveMesh_vtbl, RM_KIND_PMESH, offsetof(rm_pmesh, if1), &IID_IDirect3DRMProgressiveMesh},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_VP, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_FRAME, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_MESH, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_LIGHT, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_MAT, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&IDirect3DRMInterpolator_vtbl, RM_KIND_IK_TEX, offsetof(rm_ik, ifi), &IID_IDirect3DRMInterpolator},
+    {&k_IDirect3DRMViewport_vtbl, RM_KIND_IK_VP, offsetof(rm_ik, ik1), &IID_IDirect3DRMViewport},
+    {&k_IDirect3DRMViewport2_vtbl, RM_KIND_IK_VP, offsetof(rm_ik, ik2), &IID_IDirect3DRMViewport2},
+    {&k_IDirect3DRMFrame_vtbl, RM_KIND_IK_FRAME, offsetof(rm_ik, ik1), &IID_IDirect3DRMFrame},
+    {&k_IDirect3DRMFrame2_vtbl, RM_KIND_IK_FRAME, offsetof(rm_ik, ik2), &IID_IDirect3DRMFrame2},
+    {&k_IDirect3DRMFrame3_vtbl, RM_KIND_IK_FRAME, offsetof(rm_ik, ik3), &IID_IDirect3DRMFrame3},
+    {&k_IDirect3DRMMesh_vtbl, RM_KIND_IK_MESH, offsetof(rm_ik, ik1), &IID_IDirect3DRMMesh},
+    {&k_IDirect3DRMLight_vtbl, RM_KIND_IK_LIGHT, offsetof(rm_ik, ik1), &IID_IDirect3DRMLight},
+    {&k_IDirect3DRMMaterial_vtbl, RM_KIND_IK_MAT, offsetof(rm_ik, ik1), &IID_IDirect3DRMMaterial},
+    {&k_IDirect3DRMMaterial2_vtbl, RM_KIND_IK_MAT, offsetof(rm_ik, ik2), &IID_IDirect3DRMMaterial2},
+    {&k_IDirect3DRMTexture_vtbl, RM_KIND_IK_TEX, offsetof(rm_ik, ik1), &IID_IDirect3DRMTexture},
+    {&k_IDirect3DRMTexture2_vtbl, RM_KIND_IK_TEX, offsetof(rm_ik, ik2), &IID_IDirect3DRMTexture2},
+    {&k_IDirect3DRMTexture3_vtbl, RM_KIND_IK_TEX, offsetof(rm_ik, ik3), &IID_IDirect3DRMTexture3},
     {NULL, 0, 0, NULL}};
 
 /* Puts the vtables of the interfaces into an object of a kind. */

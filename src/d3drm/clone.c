@@ -289,6 +289,30 @@ static rm_obj *clone_plain(rm_obj *o, int *bad) {
   return n;
 }
 
+/* Makes a clone of an object of any kind that has a clone. */
+/* Makes a clone of a clipped visual. The clone has copies of the
+ * planes, and shares the visual and the reference frames. */
+static rm_clip *clone_clip(rm_clip *c, int *bad) {
+  rm_clip *n = rm_clip_new(c->hdr.rm);
+  int i;
+  if (!n) {
+    *bad = 1;
+    return NULL;
+  }
+  copy_body(&n->hdr, &c->hdr, sizeof(*c), bad);
+  n->planes = (rm_plane *)dup_mem(c->planes, (size_t)c->capplanes * sizeof(rm_plane), bad);
+  if (!n->planes)
+    n->nplanes = n->capplanes = 0;
+  for (i = 0; i < n->nplanes; i++)
+    rm_ref(n->planes[i].ref);
+  rm_ref(n->visual);
+  if (*bad) {
+    rm_unref(n);
+    return NULL;
+  }
+  return n;
+}
+
 HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   int bad = 0;
   rm_obj *n;
@@ -330,6 +354,17 @@ HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   case RM_KIND_UVIS:
   case RM_KIND_SHADOW:
     n = clone_plain(o, &bad);
+    break;
+  case RM_KIND_CLIP:
+    n = (rm_obj *)clone_clip((rm_clip *)o, &bad);
+    break;
+  case RM_KIND_IK_VP:
+  case RM_KIND_IK_FRAME:
+  case RM_KIND_IK_MESH:
+  case RM_KIND_IK_LIGHT:
+  case RM_KIND_IK_MAT:
+  case RM_KIND_IK_TEX:
+    n = (rm_obj *)rm_ik_clone((rm_ik *)o);
     break;
   default:
     return E_NOTIMPL;
