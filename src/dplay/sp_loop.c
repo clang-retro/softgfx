@@ -132,6 +132,9 @@ static const dp_sp_ops *const dp_sps[] = {
 #ifdef DP_HAVE_UDP
     &dp_sp_udp,
 #endif
+#ifdef DP_HAVE_IPNET
+    &dp_sp_ipnet,
+#endif
     &dp_sp_loop, NULL};
 
 /* Gives service provider i, or NULL after the last. */
@@ -139,9 +142,15 @@ const dp_sp_ops *dp_sp_at(int i) {
   return i >= 0 && i < (int)(sizeof(dp_sps) / sizeof(dp_sps[0])) ? dp_sps[i] : NULL;
 }
 
+/* For the tests: a provider that dp_sp_find gives first. */
+/* For the tests: a provider that dp_sp_find gives first. */
+const dp_sp_ops *dp_sp_test;
+
 /* Gives the service provider of a GUID, or NULL. */
 const dp_sp_ops *dp_sp_find(const GUID *guid) {
   int i;
+  if (dp_sp_test && dp_guid_equal(dp_sp_test->guid, guid))
+    return dp_sp_test;
   for (i = 0; dp_sps[i]; i++)
     if (dp_guid_equal(dp_sps[i]->guid, guid))
       return dp_sps[i];

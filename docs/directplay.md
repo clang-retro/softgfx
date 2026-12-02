@@ -36,11 +36,12 @@ DirectX 7 has no new DirectPlay interfaces. DirectX 8 DirectPlay
 
 | Provider | GUID | Systems |
 | --- | --- | --- |
-| TCP/IP | `DPSPGUID_TCPIP` | Linux and other Unix systems, Mac OS X, Win32, Windows 3.x |
+| TCP/IP | `DPSPGUID_TCPIP` | Linux and other Unix systems, Mac OS X, Win32, Windows 3.x, DOS |
 | Loopback | `DPSPGUID_SGFXLOOPBACK` | All systems |
 
 The TCP/IP provider sends UDP datagrams. It uses BSD sockets, or
-Winsock 1.1 on Windows. Link Win32 programs with `-lwsock32`.
+Winsock 1.1 on Windows, or a packet driver on DOS. Link Win32 programs
+with `-lwsock32`.
 
 On Windows 3.x, `WINSOCK.DLL` comes with the network software of the
 computer. softgfx loads the DLL when the provider opens. Thus the
@@ -62,7 +63,34 @@ The loopback provider connects all the DirectPlay objects of one
 process. The tests and the `dpchat` example use it. A program can also
 use it for two or more players on one computer.
 
-DOS has only the loopback provider now. Refer to [Limits](#limits).
+### TCP/IP on DOS
+
+DOS has no sockets. On DOS, softgfx has a small IPv4 stack
+(`src/dplay/ipnet.c`) on a packet driver. The stack has Ethernet II,
+ARP, IPv4, UDP, the ICMP echo reply (`ping`) and a DHCP client.
+
+1. Load the packet driver of the network card before the program. The
+   packet driver must use an interrupt from 0x60 to 0x80.
+2. Set the address of the computer, or let DHCP set it:
+   - `SET SGFX_DPLAY_IP=192.168.1.20/24` sets the address and the
+     length of the network mask (24 when there is no `/`).
+   - `SET SGFX_DPLAY_GATEWAY=192.168.1.1` sets the gateway.
+   - When `SGFX_DPLAY_IP` is not set, the provider gets the address,
+     the mask and the gateway from a DHCP server. It waits at most 8
+     seconds for the server.
+3. `DPAID_INet` and `SGFX_DPLAY_HOST` must be dotted addresses. The
+   stack has no DNS client.
+
+The stack gets the address when the provider opens the first time.
+When there is no packet driver, or no address, `Open` and `EnumSessions`
+on TCP/IP give an error, and the loopback provider operates.
+
+The packet driver calls a small real mode receiver in DOS memory. The
+receiver writes each frame into a ring of 16 frames. DirectPlay takes
+the frames from the ring when it operates (refer to
+[When DirectPlay operates](#when-directplay-operates)). Thus the
+program needs no real mode callback of DPMI. At the end of the program,
+softgfx releases the packet driver.
 
 ## How to play
 
@@ -189,8 +217,9 @@ give `DPERR_NOTLOBBIED`. `RunApplication` gives
 
 ## Limits
 
-- The DOS provider (a TCP/IP stack on a packet driver) is not done.
-  DOS has only the loopback provider.
+- On DOS, the IP stack does not fragment IP packets and does not
+  assemble fragments. A datagram of DirectPlay fits in one Ethernet
+  frame. The stack does not renew the DHCP lease.
 - `EnumPlayers` and `EnumGroups` with `DPENUMPLAYERS_SESSION` (the
   players of a session that the program did not join) give
   `DPERR_UNSUPPORTED`.

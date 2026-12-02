@@ -15,6 +15,7 @@
 #include <dplobby.h>
 
 #include "dplay/dplay_int.h"
+#include "dplay/ipnet.h"
 #include "harness.h"
 
 /* 1 when the system has event objects (Windows 3.x has none). */
@@ -323,7 +324,8 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   DPID hp, cp, cp2, grp, sub, from;
   unsigned char buf[2048];
   unsigned char *big;
-  DWORD size, count, bytes, i, bigsize = 20000;
+  DWORD size, count, bytes, i;
+  DWORD bigsize = DP_MAX_MSG < 20000 ? 15000 : 20000; /* Windows 3.x: at most 16384 */
   HANDLE ev;
   DPCHAT chat;
   DPMSG_CREATEPLAYERORGROUP *cm;
@@ -595,39 +597,351 @@ static int tcpip_available(void) {
   return 1;
 }
 
+/* Makes a TCP/IP address with DPAID_INet and DPAID_INetPort. Gives 1
+ * on success. */
+static int make_tcp_addr(unsigned char *addr, DWORD cap, const char *inet, WORD port) {
+  LPDIRECTPLAYLOBBYA lob = NULL;
+  LPDIRECTPLAYLOBBY2A lob2 = NULL;
+  DPCOMPOUNDADDRESSELEMENT el[3];
+  DWORD size = cap;
+  int ok = 0;
+  static WORD port_v;
+  port_v = port;
+  el[0].guidDataType = DPAID_ServiceProvider;
+  el[0].dwDataSize = sizeof(GUID);
+  el[0].lpData = (LPVOID)&DPSPGUID_TCPIP;
+  el[1].guidDataType = DPAID_INet;
+  el[1].dwDataSize = (DWORD)strlen(inet) + 1;
+  el[1].lpData = (LPVOID)inet;
+  el[2].guidDataType = DPAID_INetPort;
+  el[2].dwDataSize = 2;
+  el[2].lpData = &port_v;
+  CHECK(DirectPlayLobbyCreateA(NULL, &lob, NULL, NULL, 0) == DP_OK);
+  if (!lob)
+    return 0;
+  CHECK(IDirectPlayLobby_QueryInterface(lob, &IID_IDirectPlayLobby2A, (LPVOID *)&lob2) == DP_OK);
+  if (lob2) {
+    ok = IDirectPlayLobby_CreateCompoundAddress(lob2, el, 3, addr, &size) == DP_OK;
+    CHECK(ok);
+    IDirectPlayLobby_Release(lob2);
+  }
+  IDirectPlayLobby_Release(lob);
+  return ok;
+}
+
+/* ---- A hub in memory for the IP stack ---- */
+
+#define HUB_PORTS 3
+
+/* A frame in the queue of a hub port. */
+typedef struct hub_frame {
+  struct hub_frame *next;
+  int len;
+  unsigned char data[1];
+} hub_frame;
+
+/* A port of the hub: a frame driver and its queue. */
+typedef struct hub_port {
+  ipn_ether eth; /* first: the stack gives this pointer */
+  int id;
+  hub_frame *head, *tail;
+} hub_port;
+
+static hub_port hub[HUB_PORTS];
+static ipn_if nifs[HUB_PORTS]; /* 0: host, 1: client (DHCP), 2: server and gateway */
+static int dhcp_sock = -1, dhcp_offers, dhcp_acks;
+
+/* Sends a frame to all the other ports. dp_loop_loss drops frames. */
+static int hub_send(ipn_ether *e, const void *frame, int len) {
+  int i, from = ((hub_port *)e)->id;
+  for (i = 0; i < HUB_PORTS; i++) {
+    hub_frame *f;
+    if (i == from || (dp_loop_loss > 0 && (int)(dp_random() % 100) < dp_loop_loss))
+      continue;
+    f = (hub_frame *)malloc(sizeof(*f) + (size_t)len);
+    if (!f)
+      return -1;
+    f->next = NULL;
+    f->len = len;
+    memcpy(f->data, frame, (size_t)len);
+    if (hub[i].tail)
+      hub[i].tail->next = f;
+    else
+      hub[i].head = f;
+    hub[i].tail = f;
+  }
+  return 0;
+}
+
+/* Writes a DHCP reply of a type for the client at m (a request). */
+static int dhcp_reply_make(unsigned char *m, int type) {
+  unsigned char *o = m + 240;
+  static const unsigned char opts[] = {54, 4, 10, 0, 0, 254, 1, 4, 255, 255, 255, 0,
+                                       3,  4, 10, 0, 0, 254, 51, 4, 0, 1, 0, 0, 255};
+  m[0] = 2;
+  m[16] = 10; /* yiaddr 10.0.0.2 */
+  m[17] = 0;
+  m[18] = 0;
+  m[19] = 2;
+  *o++ = 53;
+  *o++ = 1;
+  *o++ = (unsigned char)type;
+  memcpy(o, opts, sizeof(opts));
+  return 300;
+}
+
+/* The DHCP server on port 2: answers a discover with an offer and a
+ * request with an ack. */
+static void dhcp_server(void) {
+  unsigned char m[600];
+  uint32_t ip;
+  uint16_t port;
+  int n;
+  if (dhcp_sock < 0)
+    return;
+  ipn_poll(&nifs[2]);
+  while ((n = ipn_recvfrom(&nifs[2], dhcp_sock, &ip, &port, m, (int)sizeof(m))) >= 0) {
+    int type = 0;
+    if (n < 243 || m[0] != 1 || m[240] != 53)
+      continue;
+    if (m[242] == 1)
+      type = 2, dhcp_offers++;
+    else if (m[242] == 3)
+      type = 5, dhcp_acks++;
+    if (type)
+      ipn_sendto(&nifs[2], dhcp_sock, 0xFFFFFFFFUL, 68, m, dhcp_reply_make(m, type));
+  }
+}
+
+/* Takes a frame from the queue of a port. The server and gateway on
+ * port 2 operates first, thus one thread is sufficient. */
+static int hub_recv(ipn_ether *e, void *frame, int cap) {
+  static int busy;
+  hub_port *p = (hub_port *)e;
+  hub_frame *f;
+  int n;
+  if (!busy && p->id != 2) {
+    busy = 1;
+    dhcp_server();
+    busy = 0;
+  }
+  f = p->head;
+  if (!f)
+    return -1;
+  p->head = f->next;
+  if (!p->head)
+    p->tail = NULL;
+  n = f->len < cap ? f->len : cap;
+  memcpy(frame, f->data, (size_t)n);
+  free(f);
+  return n;
+}
+
+/* Releases the frames and the interfaces of the hub. */
+static void hub_free(void) {
+  int i;
+  for (i = 0; i < HUB_PORTS; i++) {
+    while (hub[i].head) {
+      hub_frame *f = hub[i].head;
+      hub[i].head = f->next;
+      free(f);
+    }
+    hub[i].tail = NULL;
+    ipn_free(&nifs[i]);
+  }
+}
+
+/* Gives the interface of an endpoint: the host on port 0, the client
+ * on port 1. */
+static ipn_if *select_if(int host) {
+  return host ? &nifs[0] : &nifs[1];
+}
+
+/* Polls all the interfaces until socket s of interface i has a
+ * datagram, or 2 seconds pass. Gives the length or -1. */
+static int hub_wait(int i, int s, uint32_t *ip, uint16_t *port, void *buf, int cap) {
+  unsigned long start = dp_ticks();
+  do {
+    int j, n;
+    for (j = 0; j < HUB_PORTS; j++)
+      ipn_poll(&nifs[j]);
+    n = ipn_recvfrom(&nifs[i], s, ip, port, buf, cap);
+    if (n >= 0)
+      return n;
+    dp_sleep();
+  } while (dp_ticks() - start < 2000);
+  return -1;
+}
+
+/* Tests the IP stack: addresses, DHCP, ARP, UDP, broadcasts and the
+ * gateway. */
+static void test_ipnet(void) {
+  int i, s0, s1, s2;
+  uint32_t ip;
+  uint16_t port;
+  char buf[64];
+  CHECK(ipn_parse("10.0.0.1") == 0x0A000001UL);
+  CHECK(ipn_parse("192.168.1.20/24") == 0xC0A80114UL);
+  CHECK(ipn_parse("1.2.3") == 0 && ipn_parse("256.1.1.1") == 0 && ipn_parse("1.2.3.4x") == 0);
+  for (i = 0; i < HUB_PORTS; i++) {
+    hub[i].id = i;
+    hub[i].eth.send = hub_send;
+    hub[i].eth.recv = hub_recv;
+    hub[i].eth.mac[0] = 2;
+    hub[i].eth.mac[5] = (unsigned char)(i + 1);
+    ipn_init(&nifs[i], &hub[i].eth);
+  }
+  ipn_set_address(&nifs[0], 0x0A000001UL, 0xFFFFFF00UL, 0);
+  ipn_set_address(&nifs[2], 0x0A0000FEUL, 0xFFFFFF00UL, 0);
+  dhcp_sock = ipn_open(&nifs[2], 67);
+  CHECK(dhcp_sock >= 0);
+  CHECK(ipn_open(&nifs[2], 67) == -1);
+  /* DHCP gives the client its address, its mask and its gateway. */
+  CHECK(ipn_dhcp(&nifs[1], 5000) == 0);
+  CHECK(nifs[1].ip == 0x0A000002UL && nifs[1].mask == 0xFFFFFF00UL);
+  CHECK(nifs[1].gw == 0x0A0000FEUL);
+  CHECK(dhcp_offers >= 1 && dhcp_acks >= 1);
+  /* UDP after ARP, in the two directions. */
+  s0 = ipn_open(&nifs[0], 5000);
+  s1 = ipn_open(&nifs[1], 0);
+  CHECK(s0 >= 0 && s1 >= 0 && ipn_port(&nifs[1], s1) >= 49152U);
+  CHECK(ipn_sendto(&nifs[1], s1, 0x0A000001UL, 5000, "ping", 5) == 0);
+  CHECK(hub_wait(0, s0, &ip, &port, buf, sizeof(buf)) == 5);
+  CHECK(ip == 0x0A000002UL && port == ipn_port(&nifs[1], s1) && strcmp(buf, "ping") == 0);
+  CHECK(ipn_sendto(&nifs[0], s0, ip, port, "pong", 5) == 0);
+  CHECK(hub_wait(1, s1, &ip, &port, buf, sizeof(buf)) == 5);
+  CHECK(ip == 0x0A000001UL && port == 5000 && strcmp(buf, "pong") == 0);
+  /* A broadcast comes to the other computers and to this computer. */
+  s2 = ipn_open(&nifs[0], ipn_port(&nifs[1], s1));
+  CHECK(s2 >= 0);
+  CHECK(ipn_sendto(&nifs[0], s0, 0xFFFFFFFFUL, ipn_port(&nifs[1], s1), "all", 4) == 0);
+  CHECK(hub_wait(1, s1, &ip, &port, buf, sizeof(buf)) == 4 && strcmp(buf, "all") == 0);
+  CHECK(hub_wait(0, s2, &ip, &port, buf, sizeof(buf)) == 4 && ip == 0x0A000001UL);
+  /* A datagram to this computer does not go on the network. */
+  CHECK(ipn_sendto(&nifs[0], s0, 0x0A000001UL, 5000, "self", 5) == 0);
+  CHECK(ipn_recvfrom(&nifs[0], s0, &ip, &port, buf, sizeof(buf)) == 5 && port == 5000);
+  /* An address on an other network goes to the gateway. */
+  CHECK(ipn_sendto(&nifs[1], s1, 0xC0A80505UL, 1, "far", 4) == 0);
+  CHECK(hub_wait(1, s1, &ip, &port, buf, sizeof(buf)) == -1);
+  for (i = 0; i < IPN_ARP && nifs[1].arp[i].ip != 0x0A0000FEUL; i++)
+    ;
+  CHECK(i < IPN_ARP && nifs[1].arp[i].state == 2);
+  ipn_close(&nifs[0], s0);
+  ipn_close(&nifs[0], s2);
+  ipn_close(&nifs[1], s1);
+}
+
+#if defined(__MSDOS__) && !defined(SGFX_WINDOWS)
+#include <dpmi.h>
+
+/* A packet driver for the test, in real mode: it gives each frame that
+ * the program sends back to the receiver of the program. Its Ethernet
+ * address is 02:00:00:00:00:42.
+ *
+ *   start:   jmp handler ; nop ; "PKT DRVR",0
+ *   roff, rseg: the receiver ; hcount: the next handle (1)
+ *   handler: ah=2: access_type: save ES:DI, give a handle
+ *            ah=3: release_type ; ah=6: get_address
+ *            ah=4: send_pkt: call the receiver with AX=0, copy the
+ *            frame to ES:DI, call the receiver with AX=1
+ *            other: DH=11 (bad command), carry set
+ *   All the functions return with retf 2 (the carry flag is the result). */
+static const unsigned char fake_driver[] = {
+    0xEB, 0x10, 0x90, 0x50, 0x4B, 0x54, 0x20, 0x44, 0x52, 0x56, 0x52, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x80, 0xFC, 0x02, 0x74, 0x15, 0x80, 0xFC, 0x03, 0x74, 0x23,
+    0x80, 0xFC, 0x04, 0x74, 0x3B, 0x80, 0xFC, 0x06, 0x74, 0x1D, 0xB6, 0x0B, 0xF9, 0xCA,
+    0x02, 0x00, 0x2E, 0x89, 0x3E, 0x0C, 0x00, 0x2E, 0x8C, 0x06, 0x0E, 0x00, 0x2E, 0xA1,
+    0x10, 0x00, 0x2E, 0xFF, 0x06, 0x10, 0x00, 0xF8, 0xCA, 0x02, 0x00, 0x26, 0xC6, 0x05,
+    0x02, 0x26, 0xC7, 0x45, 0x01, 0x00, 0x00, 0x26, 0xC7, 0x45, 0x03, 0x00, 0x00, 0x26,
+    0xC6, 0x45, 0x05, 0x42, 0xF8, 0xCA, 0x02, 0x00, 0x50, 0x53, 0x51, 0x56, 0x57, 0x1E,
+    0x06, 0x1E, 0x56, 0x51, 0x31, 0xC0, 0xBB, 0x01, 0x00, 0x2E, 0xFF, 0x1E, 0x0C, 0x00,
+    0x59, 0x5E, 0x1F, 0x8C, 0xC0, 0x09, 0xF8, 0x74, 0x12, 0x57, 0x06, 0xFC, 0xF3, 0xA4,
+    0x1F, 0x5E, 0xB8, 0x01, 0x00, 0xBB, 0x01, 0x00, 0x2E, 0xFF, 0x1E, 0x0C, 0x00, 0x07,
+    0x1F, 0x5F, 0x5E, 0x59, 0x5B, 0x58, 0xF8, 0xCA, 0x02, 0x00};
+
+static __dpmi_paddr fake_old;
+
+/* Puts the old vector of interrupt 0x60 back. softgfx releases its
+ * access types before (atexit runs in the opposite order). */
+static void fake_remove(void) {
+  __dpmi_set_real_mode_interrupt_vector(0x60, &fake_old);
+}
+
+/* Tests the frame driver of the packet driver with the packet driver
+ * of the test. Then the TCP/IP provider has an interface, and the
+ * TCP/IP test operates in this computer. */
+static void test_pktdrv(void) {
+  unsigned char out[600], in[700];
+  __dpmi_paddr p;
+  ipn_if *nif;
+  int v, sel, seg, i, j;
+  for (v = 0x60; v <= 0x80; v++) {
+    volatile unsigned short *ivt = (volatile unsigned short *)(uintptr_t)(v * 4);
+    unsigned long lin = ((unsigned long)ivt[1] << 4) + ivt[0];
+    if (lin && memcmp((const void *)(uintptr_t)(lin + 3), "PKT DRVR", 8) == 0) {
+      printf("dplay: this computer has a packet driver, test skipped\n");
+      return;
+    }
+  }
+  seg = __dpmi_allocate_dos_memory((int)(sizeof(fake_driver) + 15) / 16, &sel);
+  CHECK(seg > 0);
+  if (seg <= 0)
+    return;
+  memcpy((void *)(uintptr_t)((unsigned long)seg << 4), fake_driver, sizeof(fake_driver));
+  CHECK(__dpmi_get_real_mode_interrupt_vector(0x60, &fake_old) == 0);
+  atexit(fake_remove);
+  p.offset32 = 0;
+  p.selector = (unsigned short)seg;
+  CHECK(__dpmi_set_real_mode_interrupt_vector(0x60, &p) == 0);
+  nif = dp_ipnet_default();
+  CHECK(nif != NULL);
+  if (!nif)
+    return;
+  CHECK(nif->eth->mac[0] == 2 && nif->eth->mac[5] == 0x42);
+  /* More frames than the ring has slots. */
+  for (i = 0; i < 40; i++) {
+    int len = 60 + i * 13;
+    for (j = 0; j < len; j++)
+      out[j] = (unsigned char)(i + j * 3);
+    CHECK(nif->eth->send(nif->eth, out, len) == 0);
+    CHECK(nif->eth->recv(nif->eth, in, (int)sizeof(in)) == len);
+    CHECK(memcmp(in, out, (size_t)len) == 0);
+  }
+  CHECK(nif->eth->recv(nif->eth, in, (int)sizeof(in)) == -1);
+  /* Two frames wait in the ring. */
+  CHECK(nif->eth->send(nif->eth, out, 70) == 0 && nif->eth->send(nif->eth, out, 80) == 0);
+  CHECK(nif->eth->recv(nif->eth, in, (int)sizeof(in)) == 70);
+  CHECK(nif->eth->recv(nif->eth, in, (int)sizeof(in)) == 80);
+  ipn_set_address(nif, 0x0A090909UL, 0xFFFFFF00UL, 0);
+}
+#else
+/* Only DOS has packet drivers. */
+static void test_pktdrv(void) {
+}
+#endif
+
 int main(void) {
+  unsigned char addr[128];
   test_lobby();
   test_create();
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 0);
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 20);
   test_rules(&DPSPGUID_SGFXLOOPBACK);
-  if (tcpip_available()) {
-    /* TCP/IP on 127.0.0.1 with a port of the test. */
-    LPDIRECTPLAYLOBBYA lob = NULL;
-    unsigned char addr[128];
-    DWORD size = sizeof(addr);
-    WORD port = 47700;
-    DPCOMPOUNDADDRESSELEMENT el[3];
-    el[0].guidDataType = DPAID_ServiceProvider;
-    el[0].dwDataSize = sizeof(GUID);
-    el[0].lpData = (LPVOID)&DPSPGUID_TCPIP;
-    el[1].guidDataType = DPAID_INet;
-    el[1].dwDataSize = 10;
-    el[1].lpData = (LPVOID) "127.0.0.1";
-    el[2].guidDataType = DPAID_INetPort;
-    el[2].dwDataSize = 2;
-    el[2].lpData = &port;
-    LPDIRECTPLAYLOBBY2A lob2 = NULL;
-    CHECK(DirectPlayLobbyCreateA(NULL, &lob, NULL, NULL, 0) == DP_OK);
-    if (lob) {
-      CHECK(IDirectPlayLobby_QueryInterface(lob, &IID_IDirectPlayLobby2A, (LPVOID *)&lob2) ==
-            DP_OK);
-      CHECK(IDirectPlayLobby_CreateCompoundAddress(lob2, el, 3, addr, &size) == DP_OK);
-      IDirectPlayLobby_Release(lob2);
-      IDirectPlayLobby_Release(lob);
-      test_session(&DPSPGUID_TCPIP, addr, 0);
-    }
+  test_pktdrv();
+  /* TCP/IP on 127.0.0.1 with a port of the test. */
+  if (tcpip_available() && make_tcp_addr(addr, sizeof(addr), "127.0.0.1", 47700))
+    test_session(&DPSPGUID_TCPIP, addr, 0);
+  /* The IP stack of DOS on a hub in memory, also with lost frames. */
+  test_ipnet();
+  dp_sp_test = &dp_sp_ipnet;
+  dp_ipnet_select = select_if;
+  if (make_tcp_addr(addr, sizeof(addr), "10.0.0.1", 47701)) {
+    test_session(&DPSPGUID_TCPIP, addr, 0);
+    test_session(&DPSPGUID_TCPIP, addr, 10);
   }
+  dp_sp_test = NULL;
+  dp_ipnet_select = NULL;
+  hub_free();
   CHECK(dp_objects == NULL);
   return DONE("dplay");
 }

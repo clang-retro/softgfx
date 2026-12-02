@@ -132,6 +132,15 @@ extern const dp_sp_ops dp_sp_loop;
 #define DP_HAVE_UDP 1
 extern const dp_sp_ops dp_sp_udp;
 #endif
+#if defined(__MSDOS__) && !defined(SGFX_WINDOWS)
+/* DOS: the TCP/IP provider on the stack of ipnet.c and a packet
+ * driver. */
+#define DP_HAVE_IPNET 1
+#endif
+extern const dp_sp_ops dp_sp_ipnet;
+/* For the tests: when set, dp_sp_find gives this provider for its GUID
+ * before the providers of the system. */
+extern const dp_sp_ops *dp_sp_test;
 /* Gives the service provider of a GUID, or NULL. */
 const dp_sp_ops *dp_sp_find(const GUID *guid);
 /* Gives service provider i (from 0), or NULL after the last. */
