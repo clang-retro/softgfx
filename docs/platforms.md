@@ -49,3 +49,10 @@ Each build has one display back end. Set it with `BACKEND`.
 
 Each back end also gives the input of DirectInput: the keyboard, the
 mouse and the joysticks. Refer to [directinput.md](directinput.md).
+
+## Sound
+
+Each back end has a sound device for DirectSound: ALSA or OSS (`x11`),
+`waveOut` (`gdi`), a Sound Blaster (`dos`), the Sound Manager
+(`carbon`), or a test device (`memory`). Refer to
+[directsound.md](directsound.md).

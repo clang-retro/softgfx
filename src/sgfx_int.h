@@ -280,6 +280,43 @@ void sgfx_plat_input_close(void);
 /* Reads the input devices and sends the changes to the input core. */
 void sgfx_plat_input_poll(sgfx_hwnd w);
 
+/* Sound output (src/platform/sound_*.c). The device plays interleaved
+ * PCM frames: 16-bit signed samples in the byte order of the machine,
+ * or 8-bit unsigned samples. DirectSound mixes the sound and writes it
+ * to the device. */
+typedef struct sgfx_audio_fmt {
+  long rate;    /* frames for each second */
+  int bits;     /* 8 or 16 */
+  int channels; /* 1 or 2 */
+} sgfx_audio_fmt;
+
+/* Opens the sound device with the format fmt. The back end can change
+ * fmt to the nearest format that the device supports. Gives 1 on
+ * success, 0 when there is no device. */
+int sgfx_plat_audio_open(sgfx_audio_fmt *fmt);
+/* Stops and closes the sound device. */
+void sgfx_plat_audio_close(void);
+/* Gives the number of frames that the device accepts now. */
+long sgfx_plat_audio_space(void);
+/* Gives the number of frames that the device has and did not play. */
+long sgfx_plat_audio_queued(void);
+/* Writes frames to the device. frames is not more than the space. */
+void sgfx_plat_audio_write(const void *data, long frames);
+/* Gives the name of the sound device. */
+const char *sgfx_plat_audio_name(void);
+
+/* The test device of the memory back end. capacity is the number of
+ * frames that the device holds; with fail set, the device does not
+ * open. */
+void sgfx_mem_audio_config(long capacity, int fail);
+/* The device plays frames (they leave the queue). */
+void sgfx_mem_audio_play(long frames);
+/* Gives the frames that were written since the last clear, and their
+ * number in *frames. */
+const void *sgfx_mem_audio_data(long *frames);
+/* Removes the written frames. */
+void sgfx_mem_audio_clear(void);
+
 #ifdef SGFX_WINDOWS
 /* Shows the rectangle sr of src in the rectangle dr of the DC hdc (GDI
  * back end only). Gives 1 on success. */

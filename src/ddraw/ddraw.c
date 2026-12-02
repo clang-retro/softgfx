@@ -402,6 +402,7 @@ static HRESULT do_wait_vblank(dd_object *dd, DWORD flags, HANDLE event) {
   (void)event;
   if (flags & DDWAITVB_BLOCKBEGINEVENT)
     return DDERR_UNSUPPORTED;
+  sgfx_idle();
   sgfx_plat_wait_vblank();
   return DD_OK;
 }
