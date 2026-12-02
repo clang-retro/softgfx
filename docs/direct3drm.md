@@ -15,7 +15,7 @@ visuals and progressive meshes. These parts are done.
 | --- | --- |
 | `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented. `CreateDevice` gives `E_NOTIMPL`, as in the original library on Windows. |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
-| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
+| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented |
 | `IDirect3DRMMesh` | Implemented |
 | `IDirect3DRMMeshBuilder`, `IDirect3DRMMeshBuilder2`, `IDirect3DRMMeshBuilder3` | Implemented |
 | `IDirect3DRMFace`, `IDirect3DRMFace2` | Implemented |
@@ -145,6 +145,13 @@ Link `libsgfx-d3drm.a` first, then the Direct3D libraries:
   right-handed projections.
 - `Clear` fills the viewport with the background color of the scene,
   and draws the background image when there is one.
+- `SetSceneBackgroundDepth` of the scene frame sets a surface with a
+  depth for each point of the background. When `Clear` clears the
+  Z-buffer, it writes these depths to the Z-buffer of the viewport.
+  The surface stretches over the viewport. The surface can have 8, 16,
+  24 or 32 bits for each point. 0 is the front plane and the largest
+  value is the back plane. The device writes the depths with one point
+  for each pixel. Thus this operation is slow for large viewports.
 - `Transform` and `InverseTransform` change points between world
   space and screen space.
 
@@ -272,8 +279,16 @@ have the destroy callbacks or the move callbacks.
   and the reference frames.
 - An interpolator: the copy has the keys and the index. It has no
   attached objects.
-- Other objects (textures, devices, viewports, arrays) give
-  `E_NOTIMPL`.
+- A texture: the copy has its own pixels and the same decal values. If
+  the texture has an image of the program, the copy uses the same
+  image memory.
+- A viewport: the copy uses the same device and camera, and has the
+  same rectangle and projection. A viewport without a device gives
+  `D3DRMERR_BADOBJECT`.
+- A device: the copy of a device from a clipper draws to a new surface
+  for the same clipper. The copy of another device uses the same
+  Direct3D device. The copy has the same settings and no viewports.
+- The arrays give `E_NOTIMPL`.
 - `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
 
 ## Interpolators
@@ -421,7 +436,8 @@ The callback gets the `IDirect3DRMDevice` and the `IDirect3DRMViewport`
 interfaces. It can draw with the Direct3D device of
 `GetDirect3DDevice`. The scene is open (`BeginScene`) during the call.
 After the `D3DRMUSERVISUAL_RENDER` call, the renderer sets the
-viewport, the transforms and its render states again. Picking does not find user visuals.
+viewport, the transforms and its render states again. Picking does not find user visuals, as in the original library: the
+callback has no reason for a pick.
 
 ## Picking
 

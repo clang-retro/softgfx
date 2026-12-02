@@ -202,6 +202,8 @@ struct rm_frame {
   BOOL wrap_u, wrap_v;
   D3DCOLOR bg;
   rm_tex *bg_image; /* a reference, or NULL */
+  LPDIRECTDRAWSURFACE bg_depth; /* the depth of the background (a
+                                   reference), or NULL */
   BOOL fog_enable;
   D3DRMFOGMODE fog_mode;
   DWORD fog_method;
@@ -560,6 +562,11 @@ rm_wrap *rm_wrap_new(rm_d3drm *rm);
 rm_mat *rm_mat_new(rm_d3drm *rm);
 rm_dev *rm_dev_new(rm_d3drm *rm);
 rm_vp *rm_vp_new(rm_d3drm *rm);
+/* Make copies of a texture, a viewport and a device (Clone). They give
+ * NULL on an error. */
+rm_tex *rm_tex_clone(rm_tex *t);
+rm_vp *rm_vp_clone(rm_vp *v);
+rm_dev *rm_dev_clone(rm_dev *d);
 rm_anim *rm_anim_new(rm_d3drm *rm);
 rm_aset *rm_aset_new(rm_d3drm *rm);
 rm_uvis *rm_uvis_new(rm_d3drm *rm);

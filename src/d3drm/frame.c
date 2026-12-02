@@ -23,6 +23,8 @@ static void frame_free(rm_obj *o) {
   rm_unref(f->material);
   rm_unref(f->texture);
   rm_unref(f->bg_image);
+  if (f->bg_depth)
+    f->bg_depth->lpVtbl->Release(f->bg_depth);
   rm_cb_free(&f->move_cbs);
 }
 
@@ -690,19 +692,25 @@ HRESULT rm_frame_SetSceneBackgroundImage(rm_frame *f, rm_tex *t) {
   return D3DRM_OK;
 }
 
-/* IDirect3DRMFrame::SetSceneBackgroundDepth: not in this library. */
+/* IDirect3DRMFrame::SetSceneBackgroundDepth: a surface with the depth
+ * of each point of the background, or NULL. Clear writes the depths to
+ * the Z-buffer of the viewport. */
 HRESULT rm_frame_SetSceneBackgroundDepth(rm_frame *f, LPDIRECTDRAWSURFACE s) {
-  (void)f;
-  (void)s;
-  return E_NOTIMPL;
+  if (s)
+    s->lpVtbl->AddRef(s);
+  if (f->bg_depth)
+    f->bg_depth->lpVtbl->Release(f->bg_depth);
+  f->bg_depth = s;
+  return D3DRM_OK;
 }
 
 /* IDirect3DRMFrame::GetSceneBackgroundDepth. */
 HRESULT rm_frame_GetSceneBackgroundDepth(rm_frame *f, LPDIRECTDRAWSURFACE FAR *s) {
-  (void)f;
   if (!s)
     return D3DRMERR_BADVALUE;
-  *s = NULL;
+  *s = f->bg_depth;
+  if (*s)
+    (*s)->lpVtbl->AddRef(*s);
   return D3DRM_OK;
 }
 

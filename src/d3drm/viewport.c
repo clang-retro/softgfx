@@ -84,6 +84,30 @@ HRESULT rm_vp_Init(rm_vp *v, rm_dev *dev, rm_frame *camera, DWORD x, DWORD y, DW
   return D3DRM_OK;
 }
 
+/* Makes a copy of a viewport (Clone): the same device, camera,
+ * rectangle and projection. Gives NULL when the viewport has no device
+ * or there is no memory. */
+rm_vp *rm_vp_clone(rm_vp *v) {
+  rm_vp *n;
+  if (!v->dev || !v->camera)
+    return NULL;
+  n = rm_vp_new(v->hdr.rm);
+  if (!n)
+    return NULL;
+  if (rm_vp_Init(n, v->dev, v->camera, (DWORD)v->x, (DWORD)v->y, v->w, v->h) != D3DRM_OK) {
+    rm_unref(n);
+    return NULL;
+  }
+  n->front = v->front;
+  n->back = v->back;
+  n->field = v->field;
+  memcpy(n->plane, v->plane, sizeof(n->plane));
+  n->plane_set = v->plane_set;
+  n->projection = v->projection;
+  n->uniform = v->uniform;
+  return n;
+}
+
 /* Gives the view and projection transforms of a viewport. */
 void rm_vp_matrices(rm_vp *v, D3DRMMATRIX4D view, D3DRMMATRIX4D proj) {
   D3DVALUE l, r, b, t, f = v->field, n = v->front, k = v->back;
@@ -256,6 +280,76 @@ static void draw_bg_image(rm_vp *v, rm_tex *t) {
   d->lpVtbl->EndScene(d);
 }
 
+/* Gives the depth (0 to 1) of the point (x, y) of a locked depth
+ * surface with bits bits for each point. */
+static D3DVALUE depth_at(const DDSURFACEDESC *d, DWORD bits, DWORD x, DWORD y) {
+  const unsigned char *row = (const unsigned char *)d->lpSurface + (size_t)y * (size_t)d->lPitch;
+  if (bits == 32)
+    return (D3DVALUE)((double)((const uint32_t *)row)[x] / 4294967295.0);
+  if (bits == 24) {
+    const unsigned char *p = row + x * 3;
+    return (D3DVALUE)((double)(p[0] | (p[1] << 8) | ((unsigned long)p[2] << 16)) / 16777215.0);
+  }
+  if (bits == 8)
+    return (D3DVALUE)row[x] / 255.0f;
+  return (D3DVALUE)((const uint16_t *)row)[x] / 65535.0f;
+}
+
+/* Writes the depths of a background depth surface to the Z-buffer of a
+ * viewport. The surface stretches over the viewport. The device draws
+ * one point for each pixel. The blend keeps the colors of the target. */
+static void draw_bg_depth(rm_vp *v, LPDIRECTDRAWSURFACE s) {
+  LPDIRECT3DDEVICE2 d = v->dev->d3ddev;
+  DDSURFACEDESC desc;
+  D3DTLVERTEX *row;
+  DWORD x, y, bits;
+  memset(&desc, 0, sizeof(desc));
+  desc.dwSize = sizeof(desc);
+  if (s->lpVtbl->Lock(s, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL) != DD_OK)
+    return;
+  if (desc.dwFlags & DDSD_ZBUFFERBITDEPTH)
+    bits = desc.dwZBufferBitDepth;
+  else if (desc.ddpfPixelFormat.dwFlags & DDPF_ZBUFFER)
+    bits = desc.ddpfPixelFormat.dwZBufferBitDepth;
+  else
+    bits = desc.ddpfPixelFormat.dwRGBBitCount;
+  row = (D3DTLVERTEX *)calloc(v->w, sizeof(D3DTLVERTEX));
+  if (!row || !desc.dwWidth || !desc.dwHeight || d->lpVtbl->BeginScene(d) != D3D_OK) {
+    free(row);
+    s->lpVtbl->Unlock(s, NULL);
+    return;
+  }
+  d->lpVtbl->SetCurrentViewport(d, v->ivp);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREHANDLE, 0);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_FOGENABLE, FALSE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZENABLE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZWRITEENABLE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZFUNC, D3DCMP_ALWAYS);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHABLENDENABLE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SRCBLEND, D3DBLEND_ZERO);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DESTBLEND, D3DBLEND_ONE);
+  for (y = 0; y < v->h; y++) {
+    DWORD sy = (DWORD)((double)y * (double)desc.dwHeight / (double)v->h);
+    for (x = 0; x < v->w; x++) {
+      DWORD sx = (DWORD)((double)x * (double)desc.dwWidth / (double)v->w);
+      row[x].sx = (D3DVALUE)v->x + (D3DVALUE)x + 0.5f;
+      row[x].sy = (D3DVALUE)v->y + (D3DVALUE)y + 0.5f;
+      row[x].sz = depth_at(&desc, bits, sx, sy);
+      row[x].rhw = 1.0f;
+      row[x].color = 0xFFFFFFFFUL;
+      row[x].specular = 0xFF000000UL;
+    }
+    d->lpVtbl->DrawPrimitive(d, D3DPT_POINTLIST, D3DVT_TLVERTEX, row, v->w, D3DDP_WAIT);
+  }
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZFUNC, D3DCMP_LESSEQUAL);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHABLENDENABLE, FALSE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SRCBLEND, D3DBLEND_ONE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DESTBLEND, D3DBLEND_ZERO);
+  d->lpVtbl->EndScene(d);
+  free(row);
+  s->lpVtbl->Unlock(s, NULL);
+}
+
 /* IDirect3DRMViewport2::Clear: the background color (or image) of the
  * scene of the camera, and the Z-buffer. */
 HRESULT rm_vp_Clear2(rm_vp *v, DWORD flags) {
@@ -285,6 +379,8 @@ HRESULT rm_vp_Clear2(rm_vp *v, DWORD flags) {
     return D3DRMERR_BADDEVICE;
   if ((flags & D3DRMCLEAR_TARGET) && scene && scene->bg_image)
     draw_bg_image(v, scene->bg_image);
+  if ((flags & D3DRMCLEAR_ZBUFFER) && scene && scene->bg_depth)
+    draw_bg_depth(v, scene->bg_depth);
   return D3DRM_OK;
 }
 

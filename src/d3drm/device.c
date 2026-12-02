@@ -248,6 +248,33 @@ HRESULT rm_dev_Init(rm_dev *d, ULONG w, ULONG h) {
   return E_NOTIMPL;
 }
 
+/* Makes a copy of a device (Clone). The copy of a device from a
+ * clipper draws to a new surface for the same clipper. The copy of
+ * another device uses the same Direct3D device. The copy has the same
+ * settings, and no viewports. Gives NULL on an error. */
+rm_dev *rm_dev_clone(rm_dev *d) {
+  rm_dev *n = rm_dev_new(d->hdr.rm);
+  HRESULT hr = D3DRM_OK;
+  if (!n)
+    return NULL;
+  if (d->clipper)
+    hr = rm_dev_InitFromClipper(n, d->clipper, NULL, (int)d->w, (int)d->h);
+  else if (d->d3ddev)
+    hr = rm_dev_InitFromD3D2(n, d->d3d, d->d3ddev);
+  if (hr != D3DRM_OK) {
+    rm_unref(n);
+    return NULL;
+  }
+  n->quality = d->quality;
+  n->tex_quality = d->tex_quality;
+  n->dither = d->dither;
+  n->shades = d->shades;
+  n->buffers = d->buffers;
+  n->render_mode = d->render_mode;
+  n->wire_options = d->wire_options;
+  return n;
+}
+
 /* Copies the surface of a device from a clipper to its window. */
 static void present(rm_dev *d) {
   if (d->primary && d->target)
