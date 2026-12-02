@@ -1,8 +1,11 @@
 # Architecture
 
-softgfx has four layers. Each layer uses only the layers below it.
+softgfx has five layers. Each layer uses only the layers below it.
 
 ```
++------------------+
+| Direct3D         |   libsgfx-d3d.a (draws with softgl)
+| src/d3d/         |
 +------------------+  +--------------------+
 | DirectDraw       |  | WinG               |   libsgfx-ddraw.a, libsgfx-wing.a
 | src/ddraw/       |  | src/wing/          |
@@ -62,6 +65,16 @@ WinG needs device contexts, bitmap handles, palettes and brushes.
 palettes and clippers. All surfaces are in system memory. The primary
 surface is shown through the display back end after each change.
 
+## Direct3D
+
+`src/d3d/` implements `d3d.h` on DirectDraw and softgl. DirectDraw does
+not refer to Direct3D. Direct3D sets `dd_ext` (`src/ddraw/ddraw_int.h`)
+when it is linked. Then `QueryInterface` of DirectDraw objects and
+surfaces gives the Direct3D interfaces. A surface has a `sync`
+function: DirectDraw calls it before it uses the pixels, and the
+Direct3D device writes what it drew. Refer to
+[direct3d.md](direct3d.md).
+
 ## Headers
 
 | Header | Contents |
@@ -70,4 +83,5 @@ surface is shown through the display back end after each change.
 | `include/softgfx.h` | The window and event functions for portable programs |
 | `include/wing.h` | WinG 1.0 |
 | `include/ddraw.h` | DirectDraw of DirectX 3 and 5 |
+| `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 5 |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

@@ -1,0 +1,617 @@
+/* d3dtypes.h - the types of Direct3D immediate mode (DirectX 5), for
+ * clang-retro softgfx.
+ *
+ * Written for softgfx from the published Direct3D API reference. It has
+ * the values, vectors, matrices, vertices, viewports, materials, lights
+ * and the render states.
+ *
+ * Part of clang-retro softgfx.
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+#ifndef _D3DTYPES_H_
+#define _D3DTYPES_H_
+
+#include "ddraw.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The unions of the structures have no name in C11 and C++. With
+ * NONAMELESSUNION, they have the names u1 to u8. */
+#ifdef NONAMELESSUNION
+#define SGFX_D3DU1 u1
+#define SGFX_D3DU2 u2
+#define SGFX_D3DU3 u3
+#define SGFX_D3DU4 u4
+#define SGFX_D3DU5 u5
+#define SGFX_D3DU6 u6
+#define SGFX_D3DU7 u7
+#define SGFX_D3DU8 u8
+#else
+#define SGFX_D3DU1
+#define SGFX_D3DU2
+#define SGFX_D3DU3
+#define SGFX_D3DU4
+#define SGFX_D3DU5
+#define SGFX_D3DU6
+#define SGFX_D3DU7
+#define SGFX_D3DU8
+#endif
+
+typedef float D3DVALUE, FAR *LPD3DVALUE;
+typedef LONG D3DFIXED;
+typedef DWORD D3DCOLOR, FAR *LPD3DCOLOR;
+typedef DWORD D3DMATERIALHANDLE, FAR *LPD3DMATERIALHANDLE;
+typedef DWORD D3DTEXTUREHANDLE, FAR *LPD3DTEXTUREHANDLE;
+typedef DWORD D3DMATRIXHANDLE, FAR *LPD3DMATRIXHANDLE;
+
+#define D3DVAL(val) ((D3DVALUE)(val))
+#define D3DVALP(val, prec) ((D3DVALUE)(val))
+#define D3DDivide(a, b) ((D3DVALUE)(a) / (D3DVALUE)(b))
+#define D3DMultiply(a, b) ((D3DVALUE)(a) * (D3DVALUE)(b))
+
+/* Colors: 0xAARRGGBB. */
+#define RGBA_MAKE(r, g, b, a)                                                                      \
+  ((D3DCOLOR)(((DWORD)(BYTE)(a) << 24) | ((DWORD)(BYTE)(r) << 16) | ((DWORD)(BYTE)(g) << 8) |     \
+              (DWORD)(BYTE)(b)))
+#define RGB_MAKE(r, g, b) RGBA_MAKE(r, g, b, 0xFF)
+#define D3DRGBA(r, g, b, a)                                                                        \
+  ((((DWORD)((a)*255) & 0xFF) << 24) | (((DWORD)((r)*255) & 0xFF) << 16) |                         \
+   (((DWORD)((g)*255) & 0xFF) << 8) | ((DWORD)((b)*255) & 0xFF))
+#define D3DRGB(r, g, b) (0xFF000000UL | D3DRGBA(r, g, b, 0))
+#define RGBA_GETALPHA(c) ((DWORD)(c) >> 24)
+#define RGBA_GETRED(c) (((DWORD)(c) >> 16) & 0xFF)
+#define RGBA_GETGREEN(c) (((DWORD)(c) >> 8) & 0xFF)
+#define RGBA_GETBLUE(c) ((DWORD)(c)&0xFF)
+#define RGBA_SETALPHA(c, a) (((DWORD)(a) << 24) | ((DWORD)(c)&0x00FFFFFFUL))
+#define RGBA_TORGB(c) ((DWORD)(c)&0x00FFFFFFUL)
+#define RGB_GETRED(c) RGBA_GETRED(c)
+#define RGB_GETGREEN(c) RGBA_GETGREEN(c)
+#define RGB_GETBLUE(c) RGBA_GETBLUE(c)
+#define RGB_TORGBA(c) ((D3DCOLOR)(c) | 0xFF000000UL)
+
+typedef struct _D3DCOLORVALUE {
+  union {
+    D3DVALUE r;
+    D3DVALUE dvR;
+  } SGFX_D3DU1;
+  union {
+    D3DVALUE g;
+    D3DVALUE dvG;
+  } SGFX_D3DU2;
+  union {
+    D3DVALUE b;
+    D3DVALUE dvB;
+  } SGFX_D3DU3;
+  union {
+    D3DVALUE a;
+    D3DVALUE dvA;
+  } SGFX_D3DU4;
+} D3DCOLORVALUE, FAR *LPD3DCOLORVALUE;
+
+typedef struct _D3DRECT {
+  union {
+    LONG x1;
+    LONG lX1;
+  } SGFX_D3DU1;
+  union {
+    LONG y1;
+    LONG lY1;
+  } SGFX_D3DU2;
+  union {
+    LONG x2;
+    LONG lX2;
+  } SGFX_D3DU3;
+  union {
+    LONG y2;
+    LONG lY2;
+  } SGFX_D3DU4;
+} D3DRECT, FAR *LPD3DRECT;
+
+typedef struct _D3DVECTOR {
+  union {
+    D3DVALUE x;
+    D3DVALUE dvX;
+  } SGFX_D3DU1;
+  union {
+    D3DVALUE y;
+    D3DVALUE dvY;
+  } SGFX_D3DU2;
+  union {
+    D3DVALUE z;
+    D3DVALUE dvZ;
+  } SGFX_D3DU3;
+} D3DVECTOR, FAR *LPD3DVECTOR;
+
+/* A vertex in model coordinates, with a normal. Direct3D transforms and
+ * lights it. */
+typedef struct _D3DVERTEX {
+  union {
+    D3DVALUE x;
+    D3DVALUE dvX;
+  } SGFX_D3DU1;
+  union {
+    D3DVALUE y;
+    D3DVALUE dvY;
+  } SGFX_D3DU2;
+  union {
+    D3DVALUE z;
+    D3DVALUE dvZ;
+  } SGFX_D3DU3;
+  union {
+    D3DVALUE nx;
+    D3DVALUE dvNX;
+  } SGFX_D3DU4;
+  union {
+    D3DVALUE ny;
+    D3DVALUE dvNY;
+  } SGFX_D3DU5;
+  union {
+    D3DVALUE nz;
+    D3DVALUE dvNZ;
+  } SGFX_D3DU6;
+  union {
+    D3DVALUE tu;
+    D3DVALUE dvTU;
+  } SGFX_D3DU7;
+  union {
+    D3DVALUE tv;
+    D3DVALUE dvTV;
+  } SGFX_D3DU8;
+} D3DVERTEX, FAR *LPD3DVERTEX;
+
+/* A vertex in model coordinates with its colors. Direct3D transforms it
+ * but does not light it. */
+typedef struct _D3DLVERTEX {
+  union {
+    D3DVALUE x;
+    D3DVALUE dvX;
+  } SGFX_D3DU1;
+  union {
+    D3DVALUE y;
+    D3DVALUE dvY;
+  } SGFX_D3DU2;
+  union {
+    D3DVALUE z;
+    D3DVALUE dvZ;
+  } SGFX_D3DU3;
+  DWORD dwReserved;
+  union {
+    D3DCOLOR color;
+    D3DCOLOR dcColor;
+  } SGFX_D3DU4;
+  union {
+    D3DCOLOR specular;
+    D3DCOLOR dcSpecular;
+  } SGFX_D3DU5;
+  union {
+    D3DVALUE tu;
+    D3DVALUE dvTU;
+  } SGFX_D3DU6;
+  union {
+    D3DVALUE tv;
+    D3DVALUE dvTV;
+  } SGFX_D3DU7;
+} D3DLVERTEX, FAR *LPD3DLVERTEX;
+
+/* A vertex in screen coordinates: x and y in pixels, z from 0 to 1, and
+ * rhw = 1 / w. The alpha of the specular color is the fog factor. */
+typedef struct _D3DTLVERTEX {
+  union {
+    D3DVALUE sx;
+    D3DVALUE dvSX;
+  } SGFX_D3DU1;
+  union {
+    D3DVALUE sy;
+    D3DVALUE dvSY;
+  } SGFX_D3DU2;
+  union {
+    D3DVALUE sz;
+    D3DVALUE dvSZ;
+  } SGFX_D3DU3;
+  union {
+    D3DVALUE rhw;
+    D3DVALUE dvRHW;
+  } SGFX_D3DU4;
+  union {
+    D3DCOLOR color;
+    D3DCOLOR dcColor;
+  } SGFX_D3DU5;
+  union {
+    D3DCOLOR specular;
+    D3DCOLOR dcSpecular;
+  } SGFX_D3DU6;
+  union {
+    D3DVALUE tu;
+    D3DVALUE dvTU;
+  } SGFX_D3DU7;
+  union {
+    D3DVALUE tv;
+    D3DVALUE dvTV;
+  } SGFX_D3DU8;
+} D3DTLVERTEX, FAR *LPD3DTLVERTEX;
+
+/* A 4 x 4 matrix. A vector is a row: v' = v * M. */
+typedef struct _D3DMATRIX {
+  D3DVALUE _11, _12, _13, _14;
+  D3DVALUE _21, _22, _23, _24;
+  D3DVALUE _31, _32, _33, _34;
+  D3DVALUE _41, _42, _43, _44;
+} D3DMATRIX, FAR *LPD3DMATRIX;
+
+typedef struct _D3DVIEWPORT {
+  DWORD dwSize;
+  DWORD dwX;
+  DWORD dwY;
+  DWORD dwWidth;
+  DWORD dwHeight;
+  D3DVALUE dvScaleX;
+  D3DVALUE dvScaleY;
+  D3DVALUE dvMaxX;
+  D3DVALUE dvMaxY;
+  D3DVALUE dvMinZ;
+  D3DVALUE dvMaxZ;
+} D3DVIEWPORT, FAR *LPD3DVIEWPORT;
+
+typedef struct _D3DVIEWPORT2 {
+  DWORD dwSize;
+  DWORD dwX;
+  DWORD dwY;
+  DWORD dwWidth;
+  DWORD dwHeight;
+  D3DVALUE dvClipX;
+  D3DVALUE dvClipY;
+  D3DVALUE dvClipWidth;
+  D3DVALUE dvClipHeight;
+  D3DVALUE dvMinZ;
+  D3DVALUE dvMaxZ;
+} D3DVIEWPORT2, FAR *LPD3DVIEWPORT2;
+
+/* The clip flags of TransformVertices. */
+#define D3DCLIP_LEFT 0x00000001L
+#define D3DCLIP_RIGHT 0x00000002L
+#define D3DCLIP_TOP 0x00000004L
+#define D3DCLIP_BOTTOM 0x00000008L
+#define D3DCLIP_FRONT 0x00000010L
+#define D3DCLIP_BACK 0x00000020L
+
+typedef struct _D3DTRANSFORMDATA {
+  DWORD dwSize;
+  LPVOID lpIn;
+  DWORD dwInSize;
+  LPVOID lpOut;
+  DWORD dwOutSize;
+  LPVOID lpHOut;
+  DWORD dwClip;
+  DWORD dwClipIntersection;
+  DWORD dwClipUnion;
+  D3DRECT drExtent;
+} D3DTRANSFORMDATA, FAR *LPD3DTRANSFORMDATA;
+
+#define D3DTRANSFORM_CLIPPED 0x00000001L
+#define D3DTRANSFORM_UNCLIPPED 0x00000002L
+
+typedef struct _D3DLIGHTINGELEMENT {
+  D3DVECTOR dvPosition;
+  D3DVECTOR dvNormal;
+} D3DLIGHTINGELEMENT, FAR *LPD3DLIGHTINGELEMENT;
+
+typedef struct _D3DLIGHTDATA {
+  DWORD dwSize;
+  LPD3DLIGHTINGELEMENT lpIn;
+  DWORD dwInSize;
+  LPD3DTLVERTEX lpOut;
+  DWORD dwOutSize;
+} D3DLIGHTDATA, FAR *LPD3DLIGHTDATA;
+
+typedef struct _D3DMATERIAL {
+  DWORD dwSize;
+  union {
+    D3DCOLORVALUE diffuse;
+    D3DCOLORVALUE dcvDiffuse;
+  } SGFX_D3DU1;
+  union {
+    D3DCOLORVALUE ambient;
+    D3DCOLORVALUE dcvAmbient;
+  } SGFX_D3DU2;
+  union {
+    D3DCOLORVALUE specular;
+    D3DCOLORVALUE dcvSpecular;
+  } SGFX_D3DU3;
+  union {
+    D3DCOLORVALUE emissive;
+    D3DCOLORVALUE dcvEmissive;
+  } SGFX_D3DU4;
+  union {
+    D3DVALUE power;
+    D3DVALUE dvPower;
+  } SGFX_D3DU5;
+  D3DTEXTUREHANDLE hTexture;
+  DWORD dwRampSize;
+} D3DMATERIAL, FAR *LPD3DMATERIAL;
+
+typedef enum _D3DLIGHTTYPE {
+  D3DLIGHT_POINT = 1,
+  D3DLIGHT_SPOT = 2,
+  D3DLIGHT_DIRECTIONAL = 3,
+  D3DLIGHT_PARALLELPOINT = 4,
+  D3DLIGHT_GLSPOT = 5,
+  D3DLIGHT_FORCE_DWORD = 0x7FFFFFFF
+} D3DLIGHTTYPE;
+
+typedef struct _D3DLIGHT {
+  DWORD dwSize;
+  D3DLIGHTTYPE dltType;
+  D3DCOLORVALUE dcvColor;
+  D3DVECTOR dvPosition;
+  D3DVECTOR dvDirection;
+  D3DVALUE dvRange;
+  D3DVALUE dvFalloff;
+  D3DVALUE dvAttenuation0;
+  D3DVALUE dvAttenuation1;
+  D3DVALUE dvAttenuation2;
+  D3DVALUE dvTheta;
+  D3DVALUE dvPhi;
+} D3DLIGHT, FAR *LPD3DLIGHT;
+
+/* D3DLIGHT with the flags of DirectX 5. */
+typedef struct _D3DLIGHT2 {
+  DWORD dwSize;
+  D3DLIGHTTYPE dltType;
+  D3DCOLORVALUE dcvColor;
+  D3DVECTOR dvPosition;
+  D3DVECTOR dvDirection;
+  D3DVALUE dvRange;
+  D3DVALUE dvFalloff;
+  D3DVALUE dvAttenuation0;
+  D3DVALUE dvAttenuation1;
+  D3DVALUE dvAttenuation2;
+  D3DVALUE dvTheta;
+  D3DVALUE dvPhi;
+  DWORD dwFlags;
+} D3DLIGHT2, FAR *LPD3DLIGHT2;
+
+#define D3DLIGHT_ACTIVE 0x00000001L
+#define D3DLIGHT_NO_SPECULAR 0x00000002L
+
+typedef enum _D3DCOLORMODEL {
+  D3DCOLOR_MONO = 1,
+  D3DCOLOR_RGB = 2
+} D3DCOLORMODEL;
+
+/* The flags of IDirect3DViewport::Clear. */
+#define D3DCLEAR_TARGET 0x00000001L
+#define D3DCLEAR_ZBUFFER 0x00000002L
+#define D3DCLEAR_STENCIL 0x00000004L
+
+typedef enum _D3DPRIMITIVETYPE {
+  D3DPT_POINTLIST = 1,
+  D3DPT_LINELIST = 2,
+  D3DPT_LINESTRIP = 3,
+  D3DPT_TRIANGLELIST = 4,
+  D3DPT_TRIANGLESTRIP = 5,
+  D3DPT_TRIANGLEFAN = 6,
+  D3DPT_FORCE_DWORD = 0x7FFFFFFF
+} D3DPRIMITIVETYPE;
+
+typedef enum _D3DVERTEXTYPE {
+  D3DVT_VERTEX = 1,
+  D3DVT_LVERTEX = 2,
+  D3DVT_TLVERTEX = 3,
+  D3DVT_FORCE_DWORD = 0x7FFFFFFF
+} D3DVERTEXTYPE;
+
+typedef enum _D3DTRANSFORMSTATETYPE {
+  D3DTRANSFORMSTATE_WORLD = 1,
+  D3DTRANSFORMSTATE_VIEW = 2,
+  D3DTRANSFORMSTATE_PROJECTION = 3,
+  D3DTRANSFORMSTATE_FORCE_DWORD = 0x7FFFFFFF
+} D3DTRANSFORMSTATETYPE;
+
+typedef enum _D3DLIGHTSTATETYPE {
+  D3DLIGHTSTATE_MATERIAL = 1,
+  D3DLIGHTSTATE_AMBIENT = 2,
+  D3DLIGHTSTATE_COLORMODEL = 3,
+  D3DLIGHTSTATE_FOGMODE = 4,
+  D3DLIGHTSTATE_FOGSTART = 5,
+  D3DLIGHTSTATE_FOGEND = 6,
+  D3DLIGHTSTATE_FOGDENSITY = 7,
+  D3DLIGHTSTATE_FORCE_DWORD = 0x7FFFFFFF
+} D3DLIGHTSTATETYPE;
+
+typedef enum _D3DRENDERSTATETYPE {
+  D3DRENDERSTATE_TEXTUREHANDLE = 1,
+  D3DRENDERSTATE_ANTIALIAS = 2,
+  D3DRENDERSTATE_TEXTUREADDRESS = 3,
+  D3DRENDERSTATE_TEXTUREPERSPECTIVE = 4,
+  D3DRENDERSTATE_WRAPU = 5,
+  D3DRENDERSTATE_WRAPV = 6,
+  D3DRENDERSTATE_ZENABLE = 7,
+  D3DRENDERSTATE_FILLMODE = 8,
+  D3DRENDERSTATE_SHADEMODE = 9,
+  D3DRENDERSTATE_LINEPATTERN = 10,
+  D3DRENDERSTATE_MONOENABLE = 11,
+  D3DRENDERSTATE_ROP2 = 12,
+  D3DRENDERSTATE_PLANEMASK = 13,
+  D3DRENDERSTATE_ZWRITEENABLE = 14,
+  D3DRENDERSTATE_ALPHATESTENABLE = 15,
+  D3DRENDERSTATE_LASTPIXEL = 16,
+  D3DRENDERSTATE_TEXTUREMAG = 17,
+  D3DRENDERSTATE_TEXTUREMIN = 18,
+  D3DRENDERSTATE_SRCBLEND = 19,
+  D3DRENDERSTATE_DESTBLEND = 20,
+  D3DRENDERSTATE_TEXTUREMAPBLEND = 21,
+  D3DRENDERSTATE_CULLMODE = 22,
+  D3DRENDERSTATE_ZFUNC = 23,
+  D3DRENDERSTATE_ALPHAREF = 24,
+  D3DRENDERSTATE_ALPHAFUNC = 25,
+  D3DRENDERSTATE_DITHERENABLE = 26,
+  D3DRENDERSTATE_ALPHABLENDENABLE = 27,
+  D3DRENDERSTATE_FOGENABLE = 28,
+  D3DRENDERSTATE_SPECULARENABLE = 29,
+  D3DRENDERSTATE_ZVISIBLE = 30,
+  D3DRENDERSTATE_SUBPIXEL = 31,
+  D3DRENDERSTATE_SUBPIXELX = 32,
+  D3DRENDERSTATE_STIPPLEDALPHA = 33,
+  D3DRENDERSTATE_FOGCOLOR = 34,
+  D3DRENDERSTATE_FOGTABLEMODE = 35,
+  D3DRENDERSTATE_FOGTABLESTART = 36,
+  D3DRENDERSTATE_FOGTABLEEND = 37,
+  D3DRENDERSTATE_FOGTABLEDENSITY = 38,
+  D3DRENDERSTATE_STIPPLEENABLE = 39,
+  D3DRENDERSTATE_EDGEANTIALIAS = 40,
+  D3DRENDERSTATE_COLORKEYENABLE = 41,
+  D3DRENDERSTATE_BORDERCOLOR = 43,
+  D3DRENDERSTATE_TEXTUREADDRESSU = 44,
+  D3DRENDERSTATE_TEXTUREADDRESSV = 45,
+  D3DRENDERSTATE_MIPMAPLODBIAS = 46,
+  D3DRENDERSTATE_ZBIAS = 47,
+  D3DRENDERSTATE_RANGEFOGENABLE = 48,
+  D3DRENDERSTATE_ANISOTROPY = 49,
+  D3DRENDERSTATE_FLUSHBATCH = 50,
+  D3DRENDERSTATE_STIPPLEPATTERN00 = 64,
+  D3DRENDERSTATE_STIPPLEPATTERN31 = 95,
+  D3DRENDERSTATE_FORCE_DWORD = 0x7FFFFFFF
+} D3DRENDERSTATETYPE;
+
+#define D3DRENDERSTATE_BLENDENABLE D3DRENDERSTATE_ALPHABLENDENABLE
+#define D3DRENDERSTATE_STIPPLEPATTERN(y) (D3DRENDERSTATE_STIPPLEPATTERN00 + (y))
+
+typedef enum _D3DSHADEMODE {
+  D3DSHADE_FLAT = 1,
+  D3DSHADE_GOURAUD = 2,
+  D3DSHADE_PHONG = 3,
+  D3DSHADE_FORCE_DWORD = 0x7FFFFFFF
+} D3DSHADEMODE;
+
+typedef enum _D3DFILLMODE {
+  D3DFILL_POINT = 1,
+  D3DFILL_WIREFRAME = 2,
+  D3DFILL_SOLID = 3,
+  D3DFILL_FORCE_DWORD = 0x7FFFFFFF
+} D3DFILLMODE;
+
+typedef struct _D3DLINEPATTERN {
+  WORD wRepeatFactor;
+  WORD wLinePattern;
+} D3DLINEPATTERN;
+
+typedef enum _D3DTEXTUREFILTER {
+  D3DFILTER_NEAREST = 1,
+  D3DFILTER_LINEAR = 2,
+  D3DFILTER_MIPNEAREST = 3,
+  D3DFILTER_MIPLINEAR = 4,
+  D3DFILTER_LINEARMIPNEAREST = 5,
+  D3DFILTER_LINEARMIPLINEAR = 6,
+  D3DFILTER_FORCE_DWORD = 0x7FFFFFFF
+} D3DTEXTUREFILTER;
+
+typedef enum _D3DBLEND {
+  D3DBLEND_ZERO = 1,
+  D3DBLEND_ONE = 2,
+  D3DBLEND_SRCCOLOR = 3,
+  D3DBLEND_INVSRCCOLOR = 4,
+  D3DBLEND_SRCALPHA = 5,
+  D3DBLEND_INVSRCALPHA = 6,
+  D3DBLEND_DESTALPHA = 7,
+  D3DBLEND_INVDESTALPHA = 8,
+  D3DBLEND_DESTCOLOR = 9,
+  D3DBLEND_INVDESTCOLOR = 10,
+  D3DBLEND_SRCALPHASAT = 11,
+  D3DBLEND_BOTHSRCALPHA = 12,
+  D3DBLEND_BOTHINVSRCALPHA = 13,
+  D3DBLEND_FORCE_DWORD = 0x7FFFFFFF
+} D3DBLEND;
+
+typedef enum _D3DTEXTUREBLEND {
+  D3DTBLEND_DECAL = 1,
+  D3DTBLEND_MODULATE = 2,
+  D3DTBLEND_DECALALPHA = 3,
+  D3DTBLEND_MODULATEALPHA = 4,
+  D3DTBLEND_DECALMASK = 5,
+  D3DTBLEND_MODULATEMASK = 6,
+  D3DTBLEND_COPY = 7,
+  D3DTBLEND_ADD = 8,
+  D3DTBLEND_FORCE_DWORD = 0x7FFFFFFF
+} D3DTEXTUREBLEND;
+
+typedef enum _D3DTEXTUREADDRESS {
+  D3DTADDRESS_WRAP = 1,
+  D3DTADDRESS_MIRROR = 2,
+  D3DTADDRESS_CLAMP = 3,
+  D3DTADDRESS_BORDER = 4,
+  D3DTADDRESS_FORCE_DWORD = 0x7FFFFFFF
+} D3DTEXTUREADDRESS;
+
+typedef enum _D3DCULL {
+  D3DCULL_NONE = 1,
+  D3DCULL_CW = 2,
+  D3DCULL_CCW = 3,
+  D3DCULL_FORCE_DWORD = 0x7FFFFFFF
+} D3DCULL;
+
+typedef enum _D3DCMPFUNC {
+  D3DCMP_NEVER = 1,
+  D3DCMP_LESS = 2,
+  D3DCMP_EQUAL = 3,
+  D3DCMP_LESSEQUAL = 4,
+  D3DCMP_GREATER = 5,
+  D3DCMP_NOTEQUAL = 6,
+  D3DCMP_GREATEREQUAL = 7,
+  D3DCMP_ALWAYS = 8,
+  D3DCMP_FORCE_DWORD = 0x7FFFFFFF
+} D3DCMPFUNC;
+
+typedef enum _D3DFOGMODE {
+  D3DFOG_NONE = 0,
+  D3DFOG_EXP = 1,
+  D3DFOG_EXP2 = 2,
+  D3DFOG_LINEAR = 3,
+  D3DFOG_FORCE_DWORD = 0x7FFFFFFF
+} D3DFOGMODE;
+
+typedef enum _D3DANTIALIASMODE {
+  D3DANTIALIAS_NONE = 0,
+  D3DANTIALIAS_SORTDEPENDENT = 1,
+  D3DANTIALIAS_SORTINDEPENDENT = 2,
+  D3DANTIALIAS_FORCE_DWORD = 0x7FFFFFFF
+} D3DANTIALIASMODE;
+
+/* The flags of DrawPrimitive and the other drawing methods. */
+#define D3DDP_WAIT 0x00000001L
+#define D3DDP_OUTOFORDER 0x00000002L
+#define D3DDP_DONOTCLIP 0x00000004L
+#define D3DDP_DONOTUPDATEEXTENTS 0x00000008L
+#define D3DDP_DONOTLIGHT 0x00000010L
+
+/* The bits of D3DRENDERSTATE_WRAPU and WRAPV in one value. */
+#define D3DWRAP_U 0x00000001L
+#define D3DWRAP_V 0x00000002L
+
+typedef struct _D3DSTATS {
+  DWORD dwSize;
+  DWORD dwTrianglesDrawn;
+  DWORD dwLinesDrawn;
+  DWORD dwPointsDrawn;
+  DWORD dwSpansDrawn;
+  DWORD dwVerticesProcessed;
+} D3DSTATS, FAR *LPD3DSTATS;
+
+typedef struct _D3DCLIPSTATUS {
+  DWORD dwFlags;
+  DWORD dwStatus;
+  float minx, maxx;
+  float miny, maxy;
+  float minz, maxz;
+} D3DCLIPSTATUS, FAR *LPD3DCLIPSTATUS;
+
+#define D3DCLIPSTATUS_STATUS 0x00000001L
+#define D3DCLIPSTATUS_EXTENTS2 0x00000002L
+#define D3DCLIPSTATUS_EXTENTS3 0x00000004L
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* _D3DTYPES_H_ */

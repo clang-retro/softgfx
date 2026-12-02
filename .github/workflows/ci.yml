@@ -10,6 +10,9 @@
 # - macosx: the Carbon back end, compiled for Mac OS X 10.4 on PowerPC
 #   and Intel with the headers of clang-retro/macosx-sdk.
 #
+# Direct3D uses softgl (clang-retro/softgl). Each job checks it out in
+# softgl/ and builds it for its target first.
+#
 # The Ubuntu packages (Wine, DOSBox-X, X11) and the Wine prefix are kept
 # in the Actions cache (.github/actions/apt-install).
 name: CI
@@ -37,28 +40,47 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: gcc-multilib libx11-dev xvfb xauth
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/softgl
+          path: softgl
+      - name: Build softgl (64 and 32 bits)
+        run: |
+          make -C softgl -j"$(nproc)" NURBS=0 CC=${{ matrix.cc }} CFLAGS="-O2" build/libsoftgl.a
+          make -C softgl -j"$(nproc)" NURBS=0 CC=${{ matrix.cc }} OUT=build32 CFLAGS="-O2 -m32" \
+            build32/libsoftgl.a
       - name: Test
-        run: make -j"$(nproc)" check CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+        run: make -j"$(nproc)" check SOFTGL=softgl CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
       - name: Test (32-bit)
-        run: make -j"$(nproc)" check CC=${{ matrix.cc }} OUT=build32 CFLAGS="-O2 -m32 -Werror"
+        run: |
+          make -j"$(nproc)" check SOFTGL=softgl SOFTGL_LIB=softgl/build32/libsoftgl.a \
+            CC=${{ matrix.cc }} OUT=build32 CFLAGS="-O2 -m32 -Werror"
       - name: Test with the sanitizers
         run: |
-          make -j"$(nproc)" check CC=${{ matrix.cc }} OUT=build-san \
+          make -j"$(nproc)" check SOFTGL=softgl CC=${{ matrix.cc }} OUT=build-san \
             CFLAGS="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
       - name: Build and run the X11 examples
         run: |
-          make -j"$(nproc)" examples CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
-          xvfb-run -a sh -c 'build/examples/ddplasma 60 && build/examples/wingdemo 60' | tee out.txt
+          make -j"$(nproc)" examples SOFTGL=softgl CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
+          xvfb-run -a sh -c 'build/examples/ddplasma 60 && build/examples/wingdemo 60 &&
+            build/examples/d3dcube 60' | tee out.txt
           grep -q "^ddplasma: 60 frames" out.txt
           grep -q "^wingdemo: 60 frames" out.txt
+          grep -q "^d3dcube: 60 frames" out.txt
 
   macos:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/softgl
+          path: softgl
+      - name: Build softgl
+        run: make -C softgl -j"$(sysctl -n hw.ncpu)" NURBS=0 CFLAGS="-O2" build/libsoftgl.a
       - name: Test
-        run: make -j"$(sysctl -n hw.ncpu)" check CFLAGS="-O2 -Werror"
+        run: make -j"$(sysctl -n hw.ncpu)" check SOFTGL=softgl CFLAGS="-O2 -Werror"
 
   dos32:
     runs-on: ubuntu-24.04
@@ -71,15 +93,23 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: dosbox-x xvfb xauth imagemagick
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/softgl
+          path: softgl
       - name: Build
         run: |
+          make -C softgl -j"$(nproc)" NURBS=0 OUT=build-dos32 AR="$CLANG_RETRO/bin/llvm-ar" \
+            CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2" build-dos32/libsoftgl.a
           make -j"$(nproc)" OUT=build-dos32 BACKEND=dos EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
+            SOFTGL=softgl SOFTGL_LIB=softgl/build-dos32/libsoftgl.a \
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" all examples
           make -j"$(nproc)" OUT=build-dos32-test BACKEND=memory EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
+            SOFTGL=softgl SOFTGL_LIB=softgl/build-dos32/libsoftgl.a \
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing; do
+          for t in core ddraw wing d3d; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
@@ -89,6 +119,8 @@ jobs:
             sh tools/run-dosbox.sh build-dos32/examples/ddplasma.exe "ddplasma: 600 frames" 600
           SHOT=shots/dos-wingdemo.png SHOT_DELAY=5 \
             sh tools/run-dosbox.sh build-dos32/examples/wingdemo.exe "wingdemo: 300 frames" 300
+          SHOT=shots/dos-d3dcube.png SHOT_DELAY=12 TIMEOUT=300 \
+            sh tools/run-dosbox.sh build-dos32/examples/d3dcube.exe "d3dcube: 200 frames" 200
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -108,6 +140,10 @@ jobs:
         with:
           packages: wine wine32:i386 xvfb xauth imagemagick
           i386: "true"
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/softgl
+          path: softgl
       - name: Find the week
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -125,7 +161,8 @@ jobs:
           wineserver -w
       - name: Build for Windows 3.x
         run: |
-          make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
+          # Direct3D needs 32 bits: no Direct3D for Windows 3.x.
+          make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" D3D=0 \
             CC="$CLANG_RETRO/bin/clang --config=win16.cfg -mcmodel=large" CFLAGS="-Os -Werror" all examples
           # wingdemo must use the WinG of softgfx, not WING.DLL.
           if strings build-win16/examples/wingdemo.exe | grep -qx WING; then
@@ -134,8 +171,10 @@ jobs:
           fi
       - name: Build for Windows 95
         run: |
+          make -C softgl -j"$(nproc)" NURBS=0 OUT=build-win95 AR="$CLANG_RETRO/bin/llvm-ar" \
+            CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2" build-win95/libsoftgl.a
           make -j"$(nproc)" OUT=build-win95 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
-            BACKEND_LIBS="-lgdi32 -luser32" \
+            BACKEND_LIBS="-lgdi32 -luser32" SOFTGL=softgl SOFTGL_LIB=softgl/build-win95/libsoftgl.a \
             CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2 -Werror" all examples
       - name: Run the examples in Wine
         run: |
@@ -144,6 +183,7 @@ jobs:
           SHOT=shots/win16-wingdemo.png sh tools/run-wine.sh build-win16/examples/wingdemo.exe "wingdemo: 600 frames" 600
           SHOT=shots/win95-ddplasma.png sh tools/run-wine.sh build-win95/examples/ddplasma.exe "ddplasma: 600 frames" 600
           SHOT=shots/win95-wingdemo.png sh tools/run-wine.sh build-win95/examples/wingdemo.exe "wingdemo: 600 frames" 600
+          SHOT=shots/win95-d3dcube.png SHOT_DELAY=4 sh tools/run-wine.sh build-win95/examples/d3dcube.exe "d3dcube: 3000 frames" 3000
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -160,15 +200,23 @@ jobs:
         with:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/softgl
+          path: softgl
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Compile for Mac OS X 10.4 (PowerPC and Intel)
         run: |
           sh tools/macosx-headers.sh macosx-sdk headers-10.4
           for t in powerpc-apple-macosx10.4 i386-apple-macosx10.4; do
+            make -C softgl -j"$(nproc)" NURBS=0 OUT=build-$t AR="$CLANG_RETRO/bin/llvm-ar" \
+              CC="$CLANG_RETRO/bin/clang --target=$t -isysroot $PWD/headers-10.4" CFLAGS="-O2" \
+              build-$t/libsoftgl.a
             make -j"$(nproc)" OUT=build-$t BACKEND=carbon AR="$CLANG_RETRO/bin/llvm-ar" \
+              SOFTGL=softgl SOFTGL_LIB=softgl/build-$t/libsoftgl.a \
               CC="$CLANG_RETRO/bin/clang --target=$t -isysroot $PWD/headers-10.4" CFLAGS="-O2 -Werror" all
-            for e in ddplasma wingdemo; do
+            for e in ddplasma wingdemo d3dcube; do
               "$CLANG_RETRO/bin/clang" --target=$t -isysroot "$PWD/headers-10.4" -O2 -Werror \
                 -std=gnu99 -Wall -Wextra -Iinclude -c examples/$e.c -o build-$t/$e.o
             done

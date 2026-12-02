@@ -88,14 +88,20 @@ static dd_surface *front_of(dd_surface *s) {
   return s->owner ? s->owner : s;
 }
 
-/* Shows the primary surface when s is its front buffer. */
+/* Marks a change of the pixels of s, and shows the primary surface when
+ * s is its front buffer. */
 static void present_if_primary(dd_surface *s) {
+  s->serial++;
   if (s->dd && s->dd->primary == s)
     dd_present(s->dd);
 }
 
 /* Frees a surface and its memory. */
 static void free_surface(dd_surface *s) {
+  if (s->ext && dd_ext && dd_ext->surf_free)
+    dd_ext->surf_free(s);
+  if (s->zbuffer)
+    s->zbuffer->iface3.lpVtbl->Release(&s->zbuffer->iface3);
   if (s->pal)
     s->pal->iface.lpVtbl->Release(&s->pal->iface);
   if (s->clipper)
@@ -124,7 +130,15 @@ static HRESULT STDMETHODCALLTYPE surf_QueryInterface(SURF FAR *This, REFIID riid
     return DD_OK;
   }
   *ppv = NULL;
+  if (dd_ext && dd_ext->surf_query)
+    return dd_ext->surf_query(s, g, ppv);
   return E_NOINTERFACE;
+}
+
+/* Gives the version 1 interface of a surface, with one more reference. */
+LPDIRECTDRAWSURFACE dd_surface_iface(dd_surface *s) {
+  front_of(s)->ref++;
+  return &s->iface1;
 }
 
 /* Adds a reference. A flip chain has one count for all its surfaces. */
@@ -152,9 +166,17 @@ static ULONG STDMETHODCALLTYPE surf_Release(SURF FAR *This) {
 /* softgfx makes the back buffers with the primary surface: gives
  * DDERR_CANNOTATTACHSURFACE. */
 static HRESULT STDMETHODCALLTYPE surf_AddAttachedSurface(SURF FAR *This, LPDIRECTDRAWSURFACE3 s) {
-  (void)This;
-  (void)s;
-  return DDERR_CANNOTATTACHSURFACE;
+  dd_surface *d = DD_SURF(This), *z = DD_SURF(s);
+  /* Only a Z-buffer of the same size can be attached. */
+  if (!z || !(z->caps & DDSCAPS_ZBUFFER) || (d->caps & DDSCAPS_ZBUFFER))
+    return DDERR_CANNOTATTACHSURFACE;
+  if (z->bits.width != d->bits.width || z->bits.height != d->bits.height)
+    return DDERR_CANNOTATTACHSURFACE;
+  if (d->zbuffer)
+    return DDERR_SURFACEALREADYATTACHED;
+  surf_AddRef(&z->iface3);
+  d->zbuffer = z;
+  return DD_OK;
 }
 
 /* Overlays are not supported. */
@@ -190,6 +212,9 @@ static HRESULT STDMETHODCALLTYPE surf_Blt(SURF FAR *This, LPRECT dst_rect, LPDIR
   sgfx_irect dr, sr;
   int keyed = 0, mirror = 0;
   uint32_t klo = 0, khi = 0;
+  DD_SYNC(d);
+  if (s)
+    DD_SYNC(s);
   if (!rect_of(d, dst_rect, &dr))
     return DDERR_INVALIDRECT;
   if (d->locks)
@@ -280,6 +305,9 @@ static HRESULT STDMETHODCALLTYPE surf_BltFast(SURF FAR *This, DWORD x, DWORD y,
   sgfx_irect sr;
   int keyed = 0;
   uint32_t klo = 0, khi = 0;
+  DD_SYNC(d);
+  if (s)
+    DD_SYNC(s);
   if (!s || !rect_of(s, src_rect, &sr))
     return DDERR_INVALIDPARAMS;
   if (d->locks || s->locks)
@@ -308,10 +336,15 @@ static HRESULT STDMETHODCALLTYPE surf_BltFast(SURF FAR *This, DWORD x, DWORD y,
 /* softgfx does not detach back buffers. */
 static HRESULT STDMETHODCALLTYPE surf_DeleteAttachedSurface(SURF FAR *This, DWORD flags,
                                                             LPDIRECTDRAWSURFACE3 s) {
-  (void)This;
+  dd_surface *d = DD_SURF(This), *z = DD_SURF(s);
   (void)flags;
-  (void)s;
-  return DDERR_CANNOTDETACHSURFACE;
+  /* Only the Z-buffer can be detached. */
+  if (!d->zbuffer || (z && z != d->zbuffer))
+    return DDERR_CANNOTDETACHSURFACE;
+  z = d->zbuffer;
+  d->zbuffer = NULL;
+  surf_Release(&z->iface3);
+  return DD_OK;
 }
 
 /* Fills desc for the surface s. */
@@ -324,6 +357,19 @@ static void describe(const dd_surface *s, DDSURFACEDESC *desc) {
   desc->lPitch = (LONG)s->bits.pitch;
   desc->ddsCaps.dwCaps = s->caps;
   dd_pf_from_format(&desc->ddpfPixelFormat, &s->bits.fmt);
+  if (s->amask) {
+    desc->ddpfPixelFormat.dwFlags |= DDPF_ALPHAPIXELS;
+    desc->ddpfPixelFormat.dwRGBAlphaBitMask = s->amask;
+  }
+  if (s->caps & DDSCAPS_ZBUFFER) {
+    desc->ddpfPixelFormat.dwFlags = DDPF_ZBUFFER;
+    desc->ddpfPixelFormat.dwZBufferBitDepth = (DWORD)s->bits.fmt.bpp;
+    desc->ddpfPixelFormat.dwRBitMask = 0;
+    desc->ddpfPixelFormat.dwGBitMask = 0;
+    desc->ddpfPixelFormat.dwBBitMask = 0;
+    desc->dwFlags |= DDSD_ZBUFFERBITDEPTH;
+    desc->dwZBufferBitDepth = (DWORD)s->bits.fmt.bpp;
+  }
   if (s->owner == s && s->next) {
     dd_surface *b = s->next;
     desc->dwFlags |= DDSD_BACKBUFFERCOUNT;
@@ -379,6 +425,12 @@ static HRESULT STDMETHODCALLTYPE surf_Flip(SURF FAR *This, LPDIRECTDRAWSURFACE3 
     return DDERR_NOTFLIPPABLE;
   if (f->locks)
     return DDERR_SURFACEBUSY;
+  /* Direct3D writes what it drew before the memory moves. */
+  s = f;
+  do {
+    DD_SYNC(s);
+    s = s->next;
+  } while (s && s != f);
   if (override) {
     dd_surface *o = DD_SURF(override);
     if (!o || o->owner != f || o == f)
@@ -404,6 +456,9 @@ static HRESULT STDMETHODCALLTYPE surf_Flip(SURF FAR *This, LPDIRECTDRAWSURFACE3 
     last->bits.bits = bits;
     last->mem = mem;
   }
+  /* The memory of each surface of the chain changed. */
+  for (s = f->next; s && s != f; s = s->next)
+    s->serial++;
   present_if_primary(f);
   return DD_OK;
 }
@@ -415,6 +470,11 @@ static HRESULT STDMETHODCALLTYPE surf_GetAttachedSurface(SURF FAR *This, LPDDSCA
   if (!caps || !out)
     return DDERR_INVALIDPARAMS;
   *out = NULL;
+  if (s->zbuffer && (caps->dwCaps & DDSCAPS_ZBUFFER)) {
+    surf_AddRef(&s->zbuffer->iface3);
+    *out = &s->zbuffer->iface3;
+    return DD_OK;
+  }
   if (s->next && (s->next->caps & caps->dwCaps) == caps->dwCaps) {
     surf_AddRef(&s->next->iface3);
     *out = &s->next->iface3;
@@ -547,6 +607,7 @@ static HRESULT STDMETHODCALLTYPE surf_Lock(SURF FAR *This, LPRECT rect, LPDDSURF
   (void)event;
   if (!desc || desc->dwSize < sizeof(DDSURFACEDESC))
     return DDERR_INVALIDPARAMS;
+  DD_SYNC(s);
   describe(s, desc);
   desc->dwFlags |= DDSD_LPSURFACE;
   desc->lpSurface = s->bits.bits;
@@ -714,6 +775,8 @@ static HRESULT STDMETHODCALLTYPE surf_SetSurfaceDesc(SURF FAR *This, LPDDSURFACE
     return DDERR_SURFACEBUSY;
   if ((desc->dwFlags & DDSD_PIXELFORMAT) && !dd_format_from_pf(&f, &desc->ddpfPixelFormat))
     return DDERR_INVALIDPIXELFORMAT;
+  DD_SYNC(s);
+  s->serial++;
   if (desc->dwFlags & DDSD_WIDTH)
     s->bits.width = (int)desc->dwWidth;
   if (desc->dwFlags & DDSD_HEIGHT)
@@ -1110,6 +1173,9 @@ HRESULT dd_surface_create(dd_object *dd, const DDSURFACEDESC *desc, LPDIRECTDRAW
   s = new_surface(dd, (int)desc->dwWidth, (int)desc->dwHeight, &f, caps, &hr);
   if (!s)
     return hr;
+  if ((desc->dwFlags & DDSD_PIXELFORMAT) &&
+      (desc->ddpfPixelFormat.dwFlags & DDPF_ALPHAPIXELS) && f.bpp > 8)
+    s->amask = desc->ddpfPixelFormat.dwRGBAlphaBitMask;
   if (desc->dwFlags & DDSD_CKSRCBLT) {
     s->ck_src = desc->ddckCKSrcBlt;
     s->ck_flags |= DDCKEY_SRCBLT;

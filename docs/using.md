@@ -10,6 +10,14 @@ libraries of the back end:
 cc -Isoftgfx/include game.c softgfx/build/libsgfx-ddraw.a softgfx/build/libsgfx.a -lX11
 ```
 
+A Direct3D program also links `libsgfx-d3d.a` (first) and the softgl
+library (last), and the math library:
+
+```sh
+cc -Isoftgfx/include game.c softgfx/build/libsgfx-d3d.a softgfx/build/libsgfx-ddraw.a \
+  softgfx/build/libsgfx.a softgl/build/libsoftgl.a -lX11 -lm
+```
+
 ## The window
 
 On systems other than Windows, there is no `CreateWindow`. Use the

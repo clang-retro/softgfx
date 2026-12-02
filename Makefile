@@ -12,6 +12,10 @@
 #             or memory (no display)
 #   WING=0    does not build libsgfx-wing.a
 #   DDRAW=0   does not build libsgfx-ddraw.a
+#   D3D=0     does not build libsgfx-d3d.a (Direct3D). D3D=1 is the
+#             default when $(SOFTGL)/include/softgl.h is present.
+#   SOFTGL    the softgl source tree (default ../softgl). Build softgl
+#             first: its library is $(SOFTGL_LIB).
 #   CC, AR, CFLAGS, LDFLAGS, LDLIBS, EXE, OUT
 #
 # Cross builds, for example:
@@ -28,6 +32,9 @@ OUT ?= build
 EXE ?=
 WING ?= 1
 DDRAW ?= 1
+SOFTGL ?= ../softgl
+SOFTGL_LIB ?= $(SOFTGL)/build/libsoftgl.a
+D3D ?= $(if $(wildcard $(SOFTGL)/include/softgl.h),1,0)
 
 UNAME := $(shell uname -s 2>/dev/null)
 ifeq ($(UNAME),Darwin)
@@ -57,6 +64,11 @@ endif
 CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c src/platform/$(BACKEND).c
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
+D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/guids.c
+
+# The libraries and the system libraries of a Direct3D program.
+D3D_LINK = $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
+D3D_LIBS ?= -lm
 
 LIBS := $(OUT)/libsgfx.a
 ifeq ($(WING),1)
@@ -65,6 +77,9 @@ endif
 ifeq ($(DDRAW),1)
 LIBS += $(OUT)/libsgfx-ddraw.a
 endif
+ifeq ($(D3D),1)
+LIBS += $(OUT)/libsgfx-d3d.a
+endif
 
 EXAMPLES :=
 ifeq ($(DDRAW),1)
@@ -72,6 +87,9 @@ EXAMPLES += $(OUT)/examples/ddplasma$(EXE)
 endif
 ifeq ($(WING),1)
 EXAMPLES += $(OUT)/examples/wingdemo$(EXE)
+endif
+ifeq ($(D3D),1)
+EXAMPLES += $(OUT)/examples/d3dcube$(EXE)
 endif
 
 HEADERS := $(wildcard include/*.h src/*.h src/*/*.h)
@@ -98,6 +116,17 @@ $(OUT)/libsgfx-ddraw.a: $(call obj,$(DDRAW_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
+# Direct3D uses the headers of softgl.
+$(call obj,$(D3D_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
+
+$(OUT)/libsgfx-d3d.a: $(call obj,$(D3D_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/d3dcube$(EXE): examples/d3dcube.c $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(D3D_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D3D_LIBS) $(LDLIBS) -o $@
+
 $(OUT)/examples/ddplasma$(EXE): examples/ddplasma.c $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(LDFLAGS) $(BACKEND_LIBS) $(LDLIBS) -o $@
@@ -111,12 +140,19 @@ $(OUT)/examples/wingdemo$(EXE): examples/wingdemo.c $(call obj,$(WING_SRCS)) $(O
 
 # The tests use the memory back end, in a build of their own.
 TESTS := core_test ddraw_test wing_test
+ifeq ($(D3D),1)
+TESTS += d3d_test
+endif
 
 check:
-	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= tests
+	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
 tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
+
+$(OUT)/tests/d3d_test$(EXE): tests/d3d_test.c tests/harness.h $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3D_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
 
 $(OUT)/tests/%$(EXE): tests/%.c tests/harness.h $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
