@@ -40,11 +40,20 @@ typedef struct d3d_light d3d_light;
 typedef struct d3d_material d3d_material;
 typedef struct d3d_texture d3d_texture;
 typedef struct d3d_exec d3d_exec;
+typedef struct d3d_vbuf d3d_vbuf;
+typedef struct d3d_vsrc d3d_vsrc;
 
-/* The number of render states (D3DRENDERSTATE_STIPPLEPATTERN31 + 1). */
-#define D3D_NUM_RS 96
-/* The number of light states (D3DLIGHTSTATE_FOGDENSITY + 1). */
-#define D3D_NUM_LS 8
+/* The number of render states (D3DRENDERSTATE_CLIPPLANEENABLE + 1). */
+#define D3D_NUM_RS 153
+/* The number of light states (D3DLIGHTSTATE_COLORVERTEX + 1). */
+#define D3D_NUM_LS 9
+/* The number of texture stages, and of their states
+ * (D3DTSS_TEXTURETRANSFORMFLAGS + 1). */
+#define D3D_NUM_STAGES 8
+#define D3D_NUM_TSS 25
+/* The number of texture stages that softgl can do at one time (its
+ * texture units). */
+#define D3D_GL_STAGES 2
 /* The number of lights that a viewport can use at one time. */
 #define D3D_MAX_LIGHTS 8
 /* The largest texture that softgl accepts. */
@@ -54,6 +63,7 @@ typedef struct d3d_exec d3d_exec;
 struct d3d_object {
   IDirect3D2 iface;
   IDirect3D iface1;  /* the interface of DirectX 3 */
+  IDirect3D3 iface3; /* the interface of DirectX 6 */
   ULONG ref;
   dd_object *dd; /* the DirectDraw object (one reference) */
 };
@@ -62,6 +72,7 @@ struct d3d_object {
 struct d3d_device {
   IDirect3DDevice2 iface;
   IDirect3DDevice iface1; /* the interface of DirectX 3 */
+  IDirect3DDevice3 iface3; /* the interface of DirectX 6 */
   ULONG ref;
   d3d_object *d3d;   /* one reference */
   dd_surface *rt;    /* the render target (one reference) */
@@ -80,7 +91,8 @@ struct d3d_device {
   /* Begin, BeginIndexed, Vertex, Index and End. */
   int in_begin, begin_indexed;
   D3DPRIMITIVETYPE begin_pt;
-  D3DVERTEXTYPE begin_vt;
+  DWORD begin_fvf;    /* the vertex format of Begin */
+  DWORD begin_stride; /* the size of one vertex of Begin */
   DWORD begin_flags;
   BYTE *begin_verts;  /* the vertices of Begin */
   const BYTE *begin_ext; /* the vertices of BeginIndexed */
@@ -97,12 +109,19 @@ struct d3d_device {
   /* The vertices that D3DOP_PROCESSVERTICES made. */
   D3DTLVERTEX *tlv;
   DWORD ntlv;
+  /* The texture stages of DirectX 6. Until the program uses them
+   * (stage_mode is 0), the device uses the texture render states of
+   * DirectX 5. */
+  int stage_mode;
+  DWORD tss[D3D_NUM_STAGES][D3D_NUM_TSS];
+  d3d_texture *stage_tex[D3D_NUM_STAGES]; /* one reference each */
 };
 
 /* A viewport: IDirect3DViewport2. */
 struct d3d_viewport {
   IDirect3DViewport2 iface;
   IDirect3DViewport iface1; /* the interface of DirectX 3 */
+  IDirect3DViewport3 iface3; /* the interface of DirectX 6 */
   ULONG ref;
   d3d_device *dev;      /* the device of AddViewport, or NULL */
   d3d_viewport *next;   /* the next viewport of dev */
@@ -125,6 +144,7 @@ struct d3d_light {
 struct d3d_material {
   IDirect3DMaterial2 iface;
   IDirect3DMaterial iface1; /* the interface of DirectX 3 */
+  IDirect3DMaterial3 iface3; /* the interface of DirectX 6 */
   ULONG ref;
   D3DMATERIAL m;
   D3DMATERIALHANDLE handle; /* 0 until GetHandle */
@@ -155,13 +175,51 @@ struct d3d_exec {
   D3DEXECUTEDATA ed;
 };
 
+/* A vertex buffer: IDirect3DVertexBuffer. */
+struct d3d_vbuf {
+  IDirect3DVertexBuffer iface;
+  ULONG ref;
+  DWORD caps, fvf, count;
+  DWORD stride;  /* the size of one vertex */
+  BYTE *data;
+  int locked;    /* the number of locks */
+  int optimized; /* Optimize was called: the buffer cannot be locked */
+};
+
+/* The vertices of a draw: the address and the stride of each value. A
+ * value that the vertices do not have has the address NULL. */
+struct d3d_vsrc {
+  DWORD fvf;
+  DWORD count;   /* the number of vertices */
+  int rhw;       /* the position is a screen position (D3DFVF_XYZRHW) */
+  int ntex;      /* the number of sets of texture coordinates */
+  const BYTE *pos, *normal, *diffuse, *specular;
+  DWORD pos_stride, normal_stride, diffuse_stride, specular_stride;
+  const BYTE *tex[D3DDP_MAXTEXCOORD];
+  DWORD tex_stride[D3DDP_MAXTEXCOORD];
+  int tex_dim[D3DDP_MAXTEXCOORD]; /* the number of values of each set */
+};
+
+/* The vtables of DirectX 5. The thunks of the newer interfaces call
+ * their methods. */
+extern const IDirect3D2Vtbl d3d_obj2_vtbl;
+extern const IDirect3DDevice2Vtbl d3d_dev2_vtbl;
+extern const IDirect3DViewport2Vtbl d3d_vp2_vtbl;
+extern const IDirect3DMaterial2Vtbl d3d_mat2_vtbl;
+/* The vtables of DirectX 6 (dx6.c). */
+extern const IDirect3D3Vtbl d3d_obj3_vtbl;
+extern const IDirect3DDevice3Vtbl d3d_dev3_vtbl;
+extern const IDirect3DViewport3Vtbl d3d_vp3_vtbl;
+extern const IDirect3DMaterial3Vtbl d3d_mat3_vtbl;
+
 /* Makes the root softgl context if necessary, and gives it. All the
  * device contexts share its textures. Gives NULL on failure. */
 sgl_context *d3d_gl_root(void);
 
-/* Makes the Direct3D object of dd. Gives IDirect3D2, or IDirect3D when
- * v1 is not 0. Gives DD_OK on success. */
-HRESULT d3d_create(dd_object *dd, int v1, void **ppv);
+/* Makes the Direct3D object of dd. Gives the interface of the version
+ * ver: 1 (IDirect3D), 2 (IDirect3D2) or 3 (IDirect3D3). Gives DD_OK on
+ * success. */
+HRESULT d3d_create(dd_object *dd, int ver, void **ppv);
 
 /* Makes a device of the type guid for the surface s and gives
  * IDirect3DDevice (QueryInterface of a surface in DirectX 3). */
@@ -174,6 +232,70 @@ int d3d_is_device_guid(const GUID *guid);
  * not NULL). */
 HRESULT d3d_device_draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const BYTE *verts,
                         DWORD nverts, const WORD *idx, DWORD nidx, DWORD flags);
+
+/* Draws a primitive of the vertices src (DrawIndexedPrimitive when idx
+ * is not NULL). */
+HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
+                            const WORD *idx, DWORD nidx, DWORD flags);
+
+/* Gives the size of one vertex of the format fvf, or 0 when the format
+ * is not correct. */
+DWORD d3d_fvf_size(DWORD fvf);
+
+/* Gives the FVF code of a vertex type of DirectX 5, or 0. */
+DWORD d3d_fvf_of_type(D3DVERTEXTYPE vt);
+
+/* Fills src for count vertices of the format fvf at data, one after
+ * the other. Gives D3DERR_INVALIDVERTEXFORMAT when the format is not
+ * correct. */
+HRESULT d3d_vsrc_fvf(d3d_vsrc *src, DWORD fvf, const void *data, DWORD count);
+
+/* Fills src for count vertices of the format fvf in the arrays of
+ * DrawPrimitiveStrided. */
+HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDEDDATA *d,
+                         DWORD count);
+
+/* Begin and BeginIndexed (verts is NULL for Begin) with a vertex
+ * format. */
+HRESULT d3d_device_begin(d3d_device *dev, D3DPRIMITIVETYPE pt, DWORD fvf, const void *verts,
+                         DWORD n, DWORD flags);
+
+/* Vertex, Index and End. */
+HRESULT d3d_device_vertex(d3d_device *dev, const void *v);
+HRESULT d3d_device_index(d3d_device *dev, WORD i);
+HRESULT d3d_device_end(d3d_device *dev);
+
+/* Gives the device of an IDirect3DDevice3 pointer of softgfx, or
+ * NULL. */
+d3d_device *d3d_device_from3(const void FAR *p);
+
+/* Sets the texture of a stage. t can be NULL. */
+HRESULT d3d_device_set_texture(d3d_device *dev, DWORD stage, d3d_texture *t);
+
+/* Changes a state of a texture stage. */
+HRESULT d3d_device_set_tss(d3d_device *dev, DWORD stage, DWORD t, DWORD v);
+
+/* Gives D3D_OK when softgfx can draw with the texture stages of dev,
+ * or the error that tells why not. */
+HRESULT d3d_device_validate(d3d_device *dev);
+
+/* Starts to use the texture stages of DirectX 6 (stage_mode). Copies
+ * the texture render states to the stages. */
+void d3d_device_use_stages(d3d_device *dev);
+
+/* Makes a vertex buffer. Gives DD_OK on success. */
+HRESULT d3d_vbuf_create(const D3DVERTEXBUFFERDESC *desc, LPDIRECT3DVERTEXBUFFER FAR *out);
+
+/* Gives the vertex buffer of an interface pointer, or NULL. */
+d3d_vbuf *d3d_vbuf_from(const void FAR *p);
+
+/* Transforms (and lights when op has D3DVOP_LIGHT) count vertices of
+ * src, from the vertex first, with the transforms and the current
+ * viewport of dev. Writes them to dst (the format dst_fvf, which has
+ * D3DFVF_XYZRHW), from its vertex dst_first. With D3DPV_DONOTCOPYDATA
+ * in flags, the values that op does not make stay as they are. */
+HRESULT d3d_process_vertices(d3d_device *dev, const d3d_vsrc *src, DWORD first, DWORD count,
+                             DWORD op, BYTE *dst, DWORD dst_fvf, DWORD dst_first, DWORD flags);
 
 /* Changes a render state of dev. */
 void d3d_device_set_rs(d3d_device *dev, DWORD t, DWORD v);
@@ -258,6 +380,12 @@ int d3d_device_prepare(d3d_device *dev);
  * D3DCLEAR_TARGET and D3DCLEAR_ZBUFFER. color is 0xAARRGGBB. */
 HRESULT d3d_device_clear(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count, const D3DRECT *rects,
                          DWORD flags, D3DCOLOR color);
+
+/* d3d_device_clear with the depth z and the stencil value stencil
+ * (D3DCLEAR_STENCIL). */
+HRESULT d3d_device_clear2(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count,
+                          const D3DRECT *rects, DWORD flags, D3DCOLOR color, D3DVALUE z,
+                          DWORD stencil);
 
 /* Gives 1 when the two GUIDs are equal. */
 #define d3d_guid_equal(a, b) dd_guid_equal((const GUID *)(a), (const GUID *)(b))

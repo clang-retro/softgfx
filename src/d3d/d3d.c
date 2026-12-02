@@ -46,7 +46,9 @@ static void prim_caps(D3DPRIMCAPS *p) {
                    D3DPSHADECAPS_FOGFLAT | D3DPSHADECAPS_FOGGOURAUD;
   p->dwTextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA |
                      D3DPTEXTURECAPS_TRANSPARENCY | D3DPTEXTURECAPS_BORDER;
-  p->dwTextureFilterCaps = D3DPTFILTERCAPS_NEAREST | D3DPTFILTERCAPS_LINEAR;
+  p->dwTextureFilterCaps = D3DPTFILTERCAPS_NEAREST | D3DPTFILTERCAPS_LINEAR |
+                           D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
+                           D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR;
   p->dwTextureBlendCaps = D3DPTBLENDCAPS_DECAL | D3DPTBLENDCAPS_MODULATE |
                           D3DPTBLENDCAPS_DECALALPHA | D3DPTBLENDCAPS_MODULATEALPHA |
                           D3DPTBLENDCAPS_COPY | D3DPTBLENDCAPS_ADD;
@@ -88,6 +90,22 @@ void d3d_device_desc(D3DDEVICEDESC *d, int hw) {
   d->dwMinTextureHeight = 1;
   d->dwMaxTextureWidth = D3D_MAX_TEX;
   d->dwMaxTextureHeight = D3D_MAX_TEX;
+  /* DirectX 6. */
+  d->dwMaxTextureRepeat = 32768;
+  d->dwMaxTextureAspectRatio = D3D_MAX_TEX;
+  d->dwMaxAnisotropy = 1;
+  d->dwStencilCaps = D3DSTENCILCAPS_KEEP | D3DSTENCILCAPS_ZERO | D3DSTENCILCAPS_REPLACE |
+                     D3DSTENCILCAPS_INCRSAT | D3DSTENCILCAPS_DECRSAT | D3DSTENCILCAPS_INVERT |
+                     D3DSTENCILCAPS_INCR | D3DSTENCILCAPS_DECR;
+  d->dwFVFCaps = D3D_GL_STAGES;
+  d->dwTextureOpCaps =
+      D3DTEXOPCAPS_DISABLE | D3DTEXOPCAPS_SELECTARG1 | D3DTEXOPCAPS_SELECTARG2 |
+      D3DTEXOPCAPS_MODULATE | D3DTEXOPCAPS_MODULATE2X | D3DTEXOPCAPS_MODULATE4X |
+      D3DTEXOPCAPS_ADD | D3DTEXOPCAPS_ADDSIGNED | D3DTEXOPCAPS_ADDSIGNED2X |
+      D3DTEXOPCAPS_SUBTRACT | D3DTEXOPCAPS_BLENDDIFFUSEALPHA | D3DTEXOPCAPS_BLENDTEXTUREALPHA |
+      D3DTEXOPCAPS_BLENDFACTORALPHA | D3DTEXOPCAPS_BLENDCURRENTALPHA | D3DTEXOPCAPS_DOTPRODUCT3;
+  d->wMaxTextureBlendStages = D3D_GL_STAGES;
+  d->wMaxSimultaneousTextures = D3D_GL_STAGES;
 }
 
 /* Gives the object of an IDirect3D2 pointer. */
@@ -172,10 +190,18 @@ static HRESULT STDMETHODCALLTYPE d3d_CreateViewport(IDirect3D2 FAR *This,
 static HRESULT STDMETHODCALLTYPE d3d_FindDevice(IDirect3D2 FAR *This, LPD3DFINDDEVICESEARCH s,
                                                 LPD3DFINDDEVICERESULT r) {
   int hw = 1;
+  DWORD head = (DWORD)offsetof(D3DFINDDEVICERESULT, ddHwDesc), size;
+  D3DDEVICEDESC d, none;
+  BYTE *p;
   (void)This;
-  if (!s || !r || r->dwSize < sizeof(D3DFINDDEVICERESULT) - 2 * sizeof(D3DDEVICEDESC) +
-                                  2 * D3DDEVICEDESCSIZE_V1)
+  if (!s || !r || r->dwSize < head)
     return DDERR_INVALIDPARAMS;
+  /* The size of each description: DirectX 3, 5 or 6. */
+  size = (r->dwSize - head) / 2;
+  if (size != D3DDEVICEDESCSIZE_V1 && size != D3DDEVICEDESCSIZE_V2 && size < D3DDEVICEDESCSIZE)
+    return DDERR_INVALIDPARAMS;
+  if (size > D3DDEVICEDESCSIZE)
+    size = D3DDEVICEDESCSIZE;
   if ((s->dwFlags & D3DFDS_COLORMODEL) && s->dcmColorModel != D3DCOLOR_RGB)
     return DDERR_NOTFOUND;
   if (s->dwFlags & D3DFDS_HARDWARE)
@@ -184,34 +210,21 @@ static HRESULT STDMETHODCALLTYPE d3d_FindDevice(IDirect3D2 FAR *This, LPD3DFINDD
     if (d3d_guid_equal(&s->guid, &IID_IDirect3DHALDevice))
       hw = 1;
     else if (d3d_guid_equal(&s->guid, &IID_IDirect3DRGBDevice) ||
-             d3d_guid_equal(&s->guid, &IID_IDirect3DMMXDevice))
+             d3d_guid_equal(&s->guid, &IID_IDirect3DMMXDevice) ||
+             d3d_guid_equal(&s->guid, &IID_IDirect3DRefDevice))
       hw = 0;
     else
       return DDERR_NOTFOUND;
   }
   r->guid = hw ? IID_IDirect3DHALDevice : IID_IDirect3DRGBDevice;
-  if (r->dwSize >= sizeof(D3DFINDDEVICERESULT)) {
-    if (hw)
-      d3d_device_desc(&r->ddHwDesc, 1);
-    else {
-      memset(&r->ddHwDesc, 0, sizeof(r->ddHwDesc));
-      r->ddHwDesc.dwSize = sizeof(r->ddHwDesc);
-    }
-    d3d_device_desc(&r->ddSwDesc, hw);
-  } else {
-    /* The structure of DirectX 3: two short descriptions. */
-    D3DDEVICEDESC d;
-    BYTE *p = (BYTE *)&r->ddHwDesc;
-    d3d_device_desc(&d, 1);
-    d.dwSize = D3DDEVICEDESCSIZE_V1;
-    if (hw)
-      memcpy(p, &d, D3DDEVICEDESCSIZE_V1);
-    else {
-      memset(p, 0, D3DDEVICEDESCSIZE_V1);
-      ((D3DDEVICEDESC *)(void *)p)->dwSize = D3DDEVICEDESCSIZE_V1;
-    }
-    memcpy(p + D3DDEVICEDESCSIZE_V1, &d, D3DDEVICEDESCSIZE_V1);
-  }
+  /* The two descriptions follow the GUID, each of the size size. */
+  p = (BYTE *)r + head;
+  d3d_device_desc(&d, 1);
+  d.dwSize = size;
+  memset(&none, 0, sizeof(none));
+  none.dwSize = size;
+  memcpy(p, hw ? &d : &none, size);
+  memcpy(p + size, &d, size);
   return D3D_OK;
 }
 
@@ -228,11 +241,11 @@ static HRESULT STDMETHODCALLTYPE d3d_CreateDevice(IDirect3D2 FAR *This, REFCLSID
   return d3d_device_create(D3DOBJ(This), (const GUID *)guid, s, out);
 }
 
-static const IDirect3D2Vtbl d3d_vtbl = {
+const IDirect3D2Vtbl d3d_obj2_vtbl = {
     d3d_QueryInterface, d3d_AddRef,         d3d_Release,    d3d_EnumDevices, d3d_CreateLight,
     d3d_CreateMaterial, d3d_CreateViewport, d3d_FindDevice, d3d_CreateDevice};
 
-/* Gives IUnknown and IDirect3D2. Gives the interfaces of DirectDraw for
+/* Gives IUnknown, IDirect3D, IDirect3D2 and IDirect3D3. Gives the interfaces of DirectDraw for
  * their IIDs. */
 static HRESULT STDMETHODCALLTYPE d3d_QueryInterface(IDirect3D2 FAR *This, REFIID riid,
                                                     LPVOID FAR *ppv) {
@@ -248,6 +261,11 @@ static HRESULT STDMETHODCALLTYPE d3d_QueryInterface(IDirect3D2 FAR *This, REFIID
   if (d3d_guid_equal(g, &IID_IDirect3D)) {
     d->ref++;
     *ppv = &d->iface1;
+    return D3D_OK;
+  }
+  if (d3d_guid_equal(g, &IID_IDirect3D3)) {
+    d->ref++;
+    *ppv = &d->iface3;
     return D3D_OK;
   }
   return d->dd->iface1.lpVtbl->QueryInterface(&d->dd->iface1, riid, ppv);
@@ -346,6 +364,8 @@ int d3d_is_device_guid(const GUID *guid) {
   return d3d_guid_equal(guid, &IID_IDirect3DRGBDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DHALDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DMMXDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DRefDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DNullDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DRampDevice);
 }
 
@@ -356,7 +376,7 @@ HRESULT d3d_device_query(dd_surface *s, const GUID *guid, void **ppv) {
   HRESULT hr;
   if (!s->dd)
     return D3DERR_INVALID_DEVICE;
-  hr = d3d_create(s->dd, 0, (void **)&d3d);
+  hr = d3d_create(s->dd, 2, (void **)&d3d);
   if (FAILED(hr))
     return hr;
   hr = d3d_device_create(D3DOBJ(d3d), guid, s, &dev);
@@ -368,18 +388,22 @@ HRESULT d3d_device_query(dd_surface *s, const GUID *guid, void **ppv) {
   return D3D_OK;
 }
 
-/* Makes the Direct3D object of dd. */
-HRESULT d3d_create(dd_object *dd, int v1, void **ppv) {
+/* Makes the Direct3D object of dd. Gives the interface of the version
+ * ver (1, 2 or 3). */
+HRESULT d3d_create(dd_object *dd, int ver, void **ppv) {
   d3d_object *d = (d3d_object *)calloc(1, sizeof(*d));
   if (!d)
     return E_OUTOFMEMORY;
-  d->iface.lpVtbl = (void *)&d3d_vtbl;   /* const in some headers only */
+  d->iface.lpVtbl = (void *)&d3d_obj2_vtbl; /* const in some headers only */
+  d->iface3.lpVtbl = (void *)&d3d_obj3_vtbl;
   d->iface1.lpVtbl = (void *)&d3d1_vtbl; /* const in some headers only */
   d->ref = 1;
   d->dd = dd;
   dd->iface1.lpVtbl->AddRef(&dd->iface1);
-  if (v1)
+  if (ver == 1)
     *ppv = &d->iface1;
+  else if (ver == 3)
+    *ppv = &d->iface3;
   else
     *ppv = &d->iface;
   return D3D_OK;

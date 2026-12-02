@@ -23,9 +23,6 @@ static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 /* Gives the object of an IDirect3DDevice2 pointer. */
 #define DEV(p) ((d3d_device *)(void *)(p))
 
-/* The size of each vertex type: 8 values of 4 bytes. */
-#define VERTEX_SIZE 32
-
 /* Gives the float of a DWORD render state. */
 static float dw_float(DWORD v) {
   float f;
@@ -255,6 +252,14 @@ static void detach_rt(d3d_device *dev) {
 /* Clears count rectangles of the viewport vp of dev. */
 HRESULT d3d_device_clear(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count, const D3DRECT *rects,
                          DWORD flags, D3DCOLOR color) {
+  return d3d_device_clear2(dev, vp, count, rects, flags, color, 1.0f, 0);
+}
+
+/* Clears count rectangles of the viewport vp of dev, with the depth z
+ * and the stencil value stencil. */
+HRESULT d3d_device_clear2(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count,
+                          const D3DRECT *rects, DWORD flags, D3DCOLOR color, D3DVALUE z,
+                          DWORD stencil) {
   GLbitfield mask = 0;
   GLfloat c[4];
   DWORD i;
@@ -267,13 +272,17 @@ HRESULT d3d_device_clear(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count, c
     mask |= GL_COLOR_BUFFER_BIT;
   if (flags & D3DCLEAR_ZBUFFER)
     mask |= GL_DEPTH_BUFFER_BIT;
+  if (flags & D3DCLEAR_STENCIL)
+    mask |= GL_STENCIL_BUFFER_BIT;
   if (!mask)
     return D3D_OK;
   color_floats(c, color);
   glClearColor(c[0], c[1], c[2], c[3]);
-  glClearDepth(1.0);
+  glClearDepth(z < 0.0f ? 0.0 : (z > 1.0f ? 1.0 : (double)z));
+  glClearStencil((GLint)stencil);
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   glDepthMask(GL_TRUE);
+  glStencilMask(0xFFFFFFFFUL);
   glEnable(GL_SCISSOR_TEST);
   vx0 = (long)vp->dwX;
   vy0 = (long)vp->dwY;
@@ -510,12 +519,389 @@ static void draw_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp) {
   vp->dvMaxZ = 1.0f;
 }
 
-/* Sets the GL state for a draw with vertices of type vt. Gives 1 when
- * the vertices are lit. */
-static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
+/* ---- Vertex formats ---- */
+
+/* The offsets of the values of a vertex format. An offset of -1 tells
+ * that the vertex does not have the value. */
+typedef struct fvf_layout {
+  long pos, normal, diffuse, specular;
+  long tex[D3DDP_MAXTEXCOORD];
+  int tex_dim[D3DDP_MAXTEXCOORD];
+  int ntex;
+  DWORD size;
+} fvf_layout;
+
+/* Fills the layout of the vertex format fvf. Gives 0 when the format
+ * is not correct. */
+static int layout_of(DWORD fvf, fvf_layout *l) {
+  DWORD pos = fvf & D3DFVF_POSITION_MASK;
+  long off = 0;
+  int i;
+  if (!pos)
+    return 0;
+  l->ntex = (int)((fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT);
+  if (l->ntex > D3DDP_MAXTEXCOORD)
+    return 0;
+  l->pos = 0;
+  if (pos == D3DFVF_XYZ)
+    off = 12;
+  else if (pos == D3DFVF_XYZRHW)
+    off = 16;
+  else
+    off = 12 + 4 * (long)((pos - D3DFVF_XYZB1) / 2 + 1); /* the blend weights */
+  l->normal = -1;
+  if (fvf & D3DFVF_NORMAL) {
+    l->normal = off;
+    off += 12;
+  }
+  if (fvf & D3DFVF_RESERVED1)
+    off += 4;
+  l->diffuse = -1;
+  if (fvf & D3DFVF_DIFFUSE) {
+    l->diffuse = off;
+    off += 4;
+  }
+  l->specular = -1;
+  if (fvf & D3DFVF_SPECULAR) {
+    l->specular = off;
+    off += 4;
+  }
+  for (i = 0; i < D3DDP_MAXTEXCOORD; i++) {
+    static const int dims[4] = {2, 3, 4, 1};
+    l->tex[i] = -1;
+    l->tex_dim[i] = 0;
+    if (i >= l->ntex)
+      continue;
+    l->tex_dim[i] = dims[(fvf >> (16 + 2 * i)) & 3];
+    l->tex[i] = off;
+    off += 4 * l->tex_dim[i];
+  }
+  l->size = (DWORD)off;
+  return 1;
+}
+
+/* Gives the size of one vertex of the format fvf, or 0. */
+DWORD d3d_fvf_size(DWORD fvf) {
+  fvf_layout l;
+  return layout_of(fvf, &l) ? l.size : 0;
+}
+
+/* Gives the FVF code of a vertex type of DirectX 5, or 0. */
+DWORD d3d_fvf_of_type(D3DVERTEXTYPE vt) {
+  switch (vt) {
+  case D3DVT_VERTEX:
+    return D3DFVF_VERTEX;
+  case D3DVT_LVERTEX:
+    return D3DFVF_LVERTEX;
+  case D3DVT_TLVERTEX:
+    return D3DFVF_TLVERTEX;
+  default:
+    return 0;
+  }
+}
+
+/* Gives the address at the offset off of base, or NULL when off is
+ * -1. */
+static const BYTE *at(const BYTE *base, long off) {
+  return off < 0 ? NULL : base + off;
+}
+
+/* Fills src for count vertices of the format fvf at data. */
+HRESULT d3d_vsrc_fvf(d3d_vsrc *src, DWORD fvf, const void *data, DWORD count) {
+  const BYTE *b = (const BYTE *)data;
+  fvf_layout l;
+  int i;
+  if (!layout_of(fvf, &l))
+    return D3DERR_INVALIDVERTEXFORMAT;
+  if (!data)
+    return DDERR_INVALIDPARAMS;
+  memset(src, 0, sizeof(*src));
+  src->fvf = fvf;
+  src->count = count;
+  src->rhw = (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW;
+  src->ntex = l.ntex;
+  src->pos = at(b, l.pos);
+  src->normal = at(b, l.normal);
+  src->diffuse = at(b, l.diffuse);
+  src->specular = at(b, l.specular);
+  src->pos_stride = src->normal_stride = src->diffuse_stride = src->specular_stride = l.size;
+  for (i = 0; i < l.ntex; i++) {
+    src->tex[i] = at(b, l.tex[i]);
+    src->tex_stride[i] = l.size;
+    src->tex_dim[i] = l.tex_dim[i];
+  }
+  return D3D_OK;
+}
+
+/* Fills src for count vertices of the format fvf in the arrays of
+ * DrawPrimitiveStrided. The blend weights are not used. */
+HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDEDDATA *d,
+                         DWORD count) {
+  fvf_layout l;
+  int i;
+  if (!layout_of(fvf, &l))
+    return D3DERR_INVALIDVERTEXFORMAT;
+  if (!d || !d->position.lpvData)
+    return DDERR_INVALIDPARAMS;
+  memset(src, 0, sizeof(*src));
+  src->fvf = fvf;
+  src->count = count;
+  src->rhw = (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW;
+  src->ntex = l.ntex;
+  src->pos = (const BYTE *)d->position.lpvData;
+  src->pos_stride = d->position.dwStride;
+  if (fvf & D3DFVF_NORMAL) {
+    src->normal = (const BYTE *)d->normal.lpvData;
+    src->normal_stride = d->normal.dwStride;
+  }
+  if (fvf & D3DFVF_DIFFUSE) {
+    src->diffuse = (const BYTE *)d->diffuse.lpvData;
+    src->diffuse_stride = d->diffuse.dwStride;
+  }
+  if (fvf & D3DFVF_SPECULAR) {
+    src->specular = (const BYTE *)d->specular.lpvData;
+    src->specular_stride = d->specular.dwStride;
+  }
+  for (i = 0; i < l.ntex; i++) {
+    src->tex[i] = (const BYTE *)d->textureCoords[i].lpvData;
+    src->tex_stride[i] = d->textureCoords[i].dwStride;
+    src->tex_dim[i] = l.tex_dim[i];
+    if (!src->tex[i])
+      return DDERR_INVALIDPARAMS;
+  }
+  if (((fvf & D3DFVF_NORMAL) && !src->normal) || ((fvf & D3DFVF_DIFFUSE) && !src->diffuse) ||
+      ((fvf & D3DFVF_SPECULAR) && !src->specular))
+    return DDERR_INVALIDPARAMS;
+  return D3D_OK;
+}
+
+/* ---- Texture stages ---- */
+
+/* The softgl texture that is white: the texture of a stage that has no
+ * texture. */
+static GLuint white_tex;
+
+/* Binds the white texture in the current texture unit. */
+static void bind_white(void) {
+  if (!white_tex) {
+    static const GLubyte px[4] = {255, 255, 255, 255};
+    glGenTextures(1, &white_tex);
+    glBindTexture(GL_TEXTURE_2D, white_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  } else {
+    glBindTexture(GL_TEXTURE_2D, white_tex);
+  }
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+}
+
+/* Gives the GL source of a texture stage argument of the stage u. */
+static GLenum stage_source(DWORD arg, int u) {
+  switch (arg & D3DTA_SELECTMASK) {
+  case D3DTA_CURRENT:
+    return u ? GL_PREVIOUS : GL_PRIMARY_COLOR;
+  case D3DTA_TEXTURE:
+    return GL_TEXTURE;
+  case D3DTA_TFACTOR:
+    return GL_CONSTANT;
+  default: /* D3DTA_DIFFUSE, and D3DTA_SPECULAR, which softgl cannot
+              give to a texture stage */
+    return GL_PRIMARY_COLOR;
+  }
+}
+
+/* Gives the GL operand of a texture stage argument. alpha is 1 for the
+ * alpha operation. */
+static GLenum stage_operand(DWORD arg, int alpha) {
+  int comp = (arg & D3DTA_COMPLEMENT) != 0;
+  if (alpha || (arg & D3DTA_ALPHAREPLICATE))
+    return comp ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA;
+  return comp ? GL_ONE_MINUS_SRC_COLOR : GL_SRC_COLOR;
+}
+
+/* Sets the color or the alpha operation (alpha is 1) of the current
+ * texture unit u from the operation op with the arguments a1 and a2. */
+static void stage_combine(int u, int alpha, DWORD op, DWORD a1, DWORD a2) {
+  GLenum func, s2 = 0, scale_name = alpha ? GL_ALPHA_SCALE : GL_RGB_SCALE;
+  GLenum comb = alpha ? GL_COMBINE_ALPHA : GL_COMBINE_RGB;
+  GLenum src0 = alpha ? GL_SOURCE0_ALPHA : GL_SOURCE0_RGB;
+  GLenum src1 = alpha ? GL_SOURCE1_ALPHA : GL_SOURCE1_RGB;
+  GLenum src2 = alpha ? GL_SOURCE2_ALPHA : GL_SOURCE2_RGB;
+  GLenum opd0 = alpha ? GL_OPERAND0_ALPHA : GL_OPERAND0_RGB;
+  GLenum opd1 = alpha ? GL_OPERAND1_ALPHA : GL_OPERAND1_RGB;
+  GLenum opd2 = alpha ? GL_OPERAND2_ALPHA : GL_OPERAND2_RGB;
+  GLfloat scale = 1.0f;
+  switch (op) {
+  case D3DTOP_SELECTARG2:
+  case D3DTOP_BUMPENVMAP:
+  case D3DTOP_BUMPENVMAPLUMINANCE:
+    func = GL_REPLACE;
+    a1 = op == D3DTOP_SELECTARG2 ? a2 : D3DTA_CURRENT;
+    break;
+  case D3DTOP_SELECTARG1:
+    func = GL_REPLACE;
+    break;
+  case D3DTOP_MODULATE2X:
+    func = GL_MODULATE;
+    scale = 2.0f;
+    break;
+  case D3DTOP_MODULATE4X:
+    func = GL_MODULATE;
+    scale = 4.0f;
+    break;
+  case D3DTOP_ADD:
+  case D3DTOP_ADDSMOOTH:
+  case D3DTOP_MODULATEALPHA_ADDCOLOR:
+  case D3DTOP_MODULATEINVALPHA_ADDCOLOR:
+    func = GL_ADD;
+    break;
+  case D3DTOP_ADDSIGNED:
+    func = GL_ADD_SIGNED;
+    break;
+  case D3DTOP_ADDSIGNED2X:
+    func = GL_ADD_SIGNED;
+    scale = 2.0f;
+    break;
+  case D3DTOP_SUBTRACT:
+    func = GL_SUBTRACT;
+    break;
+  case D3DTOP_BLENDDIFFUSEALPHA:
+    func = GL_INTERPOLATE;
+    s2 = GL_PRIMARY_COLOR;
+    break;
+  case D3DTOP_BLENDTEXTUREALPHA:
+  case D3DTOP_BLENDTEXTUREALPHAPM:
+    func = GL_INTERPOLATE;
+    s2 = GL_TEXTURE;
+    break;
+  case D3DTOP_BLENDFACTORALPHA:
+    func = GL_INTERPOLATE;
+    s2 = GL_CONSTANT;
+    break;
+  case D3DTOP_BLENDCURRENTALPHA:
+    func = GL_INTERPOLATE;
+    s2 = u ? GL_PREVIOUS : GL_PRIMARY_COLOR;
+    break;
+  case D3DTOP_DOTPRODUCT3:
+    func = alpha ? GL_MODULATE : GL_DOT3_RGBA;
+    break;
+  default: /* MODULATE, PREMODULATE and the other modulate operations */
+    func = GL_MODULATE;
+    break;
+  }
+  glTexEnvi(GL_TEXTURE_ENV, comb, (GLint)func);
+  glTexEnvi(GL_TEXTURE_ENV, src0, (GLint)stage_source(a1, u));
+  glTexEnvi(GL_TEXTURE_ENV, opd0, (GLint)stage_operand(a1, alpha));
+  glTexEnvi(GL_TEXTURE_ENV, src1, (GLint)stage_source(a2, u));
+  glTexEnvi(GL_TEXTURE_ENV, opd1, (GLint)stage_operand(a2, alpha));
+  if (s2) {
+    glTexEnvi(GL_TEXTURE_ENV, src2, (GLint)s2);
+    glTexEnvi(GL_TEXTURE_ENV, opd2, GL_SRC_ALPHA);
+  }
+  glTexEnvf(GL_TEXTURE_ENV, scale_name, scale);
+}
+
+/* Gives the GL filter of a D3DTFG or D3DTFN value. */
+static GLenum stage_filter(DWORD f) {
+  return f == D3DTFG_POINT || f == 0 ? GL_NEAREST : GL_LINEAR;
+}
+
+/* Gives the number of texture stages that are on: the stages before
+ * the first stage with D3DTOP_DISABLE. */
+static int stage_count(const d3d_device *dev) {
+  int n = 0;
+  while (n < D3D_NUM_STAGES && dev->tss[n][D3DTSS_COLOROP] != D3DTOP_DISABLE)
+    n++;
+  return n;
+}
+
+/* Sets the softgl texture units from the texture stages. Gives 1 when
+ * the color key of the texture of stage 0 is transparent. */
+static int setup_stages(d3d_device *dev, int *nunits, int *unit_set) {
+  int n = stage_count(dev), u, keyed = 0;
+  GLfloat factor[4];
+  color_floats(factor, dev->rs[D3DRENDERSTATE_TEXTUREFACTOR]);
+  if (n > D3D_GL_STAGES)
+    n = D3D_GL_STAGES;
+  for (u = 0; u < D3D_GL_STAGES; u++) {
+    const DWORD *t = dev->tss[u];
+    d3d_texture *tex = dev->stage_tex[u];
+    glActiveTextureARB((GLenum)(GL_TEXTURE0_ARB + u));
+    if (u >= n) {
+      glDisable(GL_TEXTURE_2D);
+      continue;
+    }
+    glEnable(GL_TEXTURE_2D);
+    if (tex) {
+      GLfloat border[4];
+      int k = u == 0 && dev->rs[D3DRENDERSTATE_COLORKEYENABLE] &&
+              (tex->surf->ck_flags & DDCKEY_SRCBLT);
+      keyed |= k;
+      d3d_texture_bind(tex, k);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                      (GLint)stage_filter(t[D3DTSS_MAGFILTER]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                      (GLint)stage_filter(t[D3DTSS_MINFILTER]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (GLint)gl_wrap(t[D3DTSS_ADDRESSU]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (GLint)gl_wrap(t[D3DTSS_ADDRESSV]));
+      color_floats(border, t[D3DTSS_BORDERCOLOR]);
+      glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    } else {
+      bind_white();
+    }
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+    glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, factor);
+    stage_combine(u, 0, t[D3DTSS_COLOROP], t[D3DTSS_COLORARG1], t[D3DTSS_COLORARG2]);
+    stage_combine(u, 1,
+                  t[D3DTSS_ALPHAOP] == D3DTOP_DISABLE ? D3DTOP_SELECTARG2 : t[D3DTSS_ALPHAOP],
+                  t[D3DTSS_ALPHAARG1], t[D3DTSS_ALPHAARG2]);
+    unit_set[u] = (int)(t[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
+  }
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  *nunits = n;
+  return keyed;
+}
+
+/* Gives the GL operation of a D3DSTENCILOP. */
+static GLenum gl_stencil_op(DWORD op) {
+  switch (op) {
+  case D3DSTENCILOP_ZERO:
+    return GL_ZERO;
+  case D3DSTENCILOP_REPLACE:
+    return GL_REPLACE;
+  case D3DSTENCILOP_INCRSAT:
+    return GL_INCR;
+  case D3DSTENCILOP_DECRSAT:
+    return GL_DECR;
+  case D3DSTENCILOP_INVERT:
+    return GL_INVERT;
+  case D3DSTENCILOP_INCR:
+    return GL_INCR_WRAP;
+  case D3DSTENCILOP_DECR:
+    return GL_DECR_WRAP;
+  default:
+    return GL_KEEP;
+  }
+}
+
+/* ---- Drawing ---- */
+
+/* The state of one draw. */
+typedef struct draw_ctx {
+  const d3d_vsrc *src;
+  int lit;          /* softgl lights the vertices */
+  int color_vertex; /* lit, and the diffuse color of the vertex is the
+                       diffuse color of the material */
+  int nunits;       /* the texture units that are on */
+  int unit_set[D3D_GL_STAGES]; /* the texture coordinates of each unit */
+} draw_ctx;
+
+/* Sets the GL state for a draw of the vertices of dc. Fills the other
+ * fields of dc. */
+static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   const DWORD *rs = dev->rs;
+  const d3d_vsrc *src = dc->src;
   D3DVIEWPORT2 vp;
-  d3d_texture *tex;
   int lit = 0, keyed = 0;
   GLint vy;
 
@@ -524,7 +910,7 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
   glEnable(GL_SCISSOR_TEST);
   glScissor((GLint)vp.dwX, vy, (GLsizei)vp.dwWidth, (GLsizei)vp.dwHeight);
 
-  if (vt == D3DVT_TLVERTEX) {
+  if (src->rhw) {
     /* Screen coordinates: the center of the top-left pixel is (0, 0),
      * and z is 0 to 1. */
     glViewport(0, 0, dev->sw, dev->sh);
@@ -559,12 +945,14 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
     glMultMatrixf(&dev->proj._11);
     glMatrixMode(GL_MODELVIEW);
     glLoadMatrixf(&dev->view._11);
-    if (vt == D3DVT_VERTEX && !(flags & D3DDP_DONOTLIGHT) && set_material(dev)) {
+    if (src->normal && !(flags & D3DDP_DONOTLIGHT) && set_material(dev)) {
       lit = 1;
       set_lights(dev);
     }
     glMultMatrixf(&dev->world._11);
   }
+  dc->lit = lit;
+  dc->color_vertex = lit && src->diffuse && dev->ls[D3DLIGHTSTATE_COLORVERTEX];
   if (lit) {
     glEnable(GL_LIGHTING);
     glEnable(GL_NORMALIZE);
@@ -573,9 +961,16 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
                                                     ? GL_SEPARATE_SPECULAR_COLOR
                                                     : GL_SINGLE_COLOR);
     glDisable(GL_COLOR_SUM);
+    if (dc->color_vertex) {
+      glColorMaterial(GL_FRONT_AND_BACK, GL_DIFFUSE);
+      glEnable(GL_COLOR_MATERIAL);
+    } else {
+      glDisable(GL_COLOR_MATERIAL);
+    }
   } else {
     glDisable(GL_LIGHTING);
-    if (vt != D3DVT_VERTEX && rs[D3DRENDERSTATE_SPECULARENABLE])
+    glDisable(GL_COLOR_MATERIAL);
+    if (src->specular && rs[D3DRENDERSTATE_SPECULARENABLE])
       glEnable(GL_COLOR_SUM);
     else
       glDisable(GL_COLOR_SUM);
@@ -588,6 +983,19 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
     glDepthMask(rs[D3DRENDERSTATE_ZWRITEENABLE] ? GL_TRUE : GL_FALSE);
   } else {
     glDisable(GL_DEPTH_TEST);
+  }
+
+  /* The stencil buffer. */
+  if (rs[D3DRENDERSTATE_STENCILENABLE]) {
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(gl_cmp(rs[D3DRENDERSTATE_STENCILFUNC]), (GLint)rs[D3DRENDERSTATE_STENCILREF],
+                  (GLuint)rs[D3DRENDERSTATE_STENCILMASK]);
+    glStencilOp(gl_stencil_op(rs[D3DRENDERSTATE_STENCILFAIL]),
+                gl_stencil_op(rs[D3DRENDERSTATE_STENCILZFAIL]),
+                gl_stencil_op(rs[D3DRENDERSTATE_STENCILPASS]));
+    glStencilMask((GLuint)rs[D3DRENDERSTATE_STENCILWRITEMASK]);
+  } else {
+    glDisable(GL_STENCIL_TEST);
   }
 
   /* Cull. The vertices of a front face are clockwise on the screen in
@@ -621,42 +1029,48 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
     break;
   }
 
-  /* The texture. */
-  tex = d3d_texture_get(rs[D3DRENDERSTATE_TEXTUREHANDLE]);
-  if (tex) {
-    GLenum env;
-    GLfloat border[4];
-    keyed = rs[D3DRENDERSTATE_COLORKEYENABLE] && (tex->surf->ck_flags & DDCKEY_SRCBLT);
-    glEnable(GL_TEXTURE_2D);
-    d3d_texture_bind(tex, keyed);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
-                    (GLint)gl_filter(rs[D3DRENDERSTATE_TEXTUREMAG]));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    (GLint)gl_filter(rs[D3DRENDERSTATE_TEXTUREMIN]));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
-                    (GLint)gl_wrap(rs[D3DRENDERSTATE_TEXTUREADDRESSU]));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
-                    (GLint)gl_wrap(rs[D3DRENDERSTATE_TEXTUREADDRESSV]));
-    color_floats(border, rs[D3DRENDERSTATE_BORDERCOLOR]);
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
-    switch (rs[D3DRENDERSTATE_TEXTUREMAPBLEND]) {
-    case D3DTBLEND_DECAL:
-    case D3DTBLEND_COPY:
-      env = GL_REPLACE;
-      break;
-    case D3DTBLEND_DECALALPHA:
-      env = GL_DECAL;
-      break;
-    case D3DTBLEND_ADD:
-      env = GL_ADD;
-      break;
-    default:
-      env = GL_MODULATE;
-      break;
-    }
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (GLint)env);
+  /* The textures. */
+  dc->nunits = 1;
+  dc->unit_set[0] = 0;
+  if (dev->stage_mode) {
+    keyed = setup_stages(dev, &dc->nunits, dc->unit_set);
   } else {
-    glDisable(GL_TEXTURE_2D);
+    d3d_texture *tex = d3d_texture_get(rs[D3DRENDERSTATE_TEXTUREHANDLE]);
+    if (tex) {
+      GLenum env;
+      GLfloat border[4];
+      keyed = rs[D3DRENDERSTATE_COLORKEYENABLE] && (tex->surf->ck_flags & DDCKEY_SRCBLT);
+      glEnable(GL_TEXTURE_2D);
+      d3d_texture_bind(tex, keyed);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                      (GLint)gl_filter(rs[D3DRENDERSTATE_TEXTUREMAG]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                      (GLint)gl_filter(rs[D3DRENDERSTATE_TEXTUREMIN]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
+                      (GLint)gl_wrap(rs[D3DRENDERSTATE_TEXTUREADDRESSU]));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
+                      (GLint)gl_wrap(rs[D3DRENDERSTATE_TEXTUREADDRESSV]));
+      color_floats(border, rs[D3DRENDERSTATE_BORDERCOLOR]);
+      glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+      switch (rs[D3DRENDERSTATE_TEXTUREMAPBLEND]) {
+      case D3DTBLEND_DECAL:
+      case D3DTBLEND_COPY:
+        env = GL_REPLACE;
+        break;
+      case D3DTBLEND_DECALALPHA:
+        env = GL_DECAL;
+        break;
+      case D3DTBLEND_ADD:
+        env = GL_ADD;
+        break;
+      default:
+        env = GL_MODULATE;
+        break;
+      }
+      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, (GLint)env);
+    } else {
+      glDisable(GL_TEXTURE_2D);
+    }
   }
 
   /* The alpha test. The color key uses alpha 0 in the texture. */
@@ -701,13 +1115,16 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
       glFogf(GL_FOG_START, dw_float(rs[D3DRENDERSTATE_FOGTABLESTART]));
       glFogf(GL_FOG_END, dw_float(rs[D3DRENDERSTATE_FOGTABLEEND]));
       glFogf(GL_FOG_DENSITY, dw_float(rs[D3DRENDERSTATE_FOGTABLEDENSITY]));
-    } else if (vt == D3DVT_VERTEX && dev->ls[D3DLIGHTSTATE_FOGMODE] != D3DFOG_NONE) {
+    } else if (!src->rhw && dev->ls[D3DLIGHTSTATE_FOGMODE] != D3DFOG_NONE &&
+               (lit || !src->specular)) {
+      /* The fog of the light state: Direct3D calculates it when it
+       * lights the vertices. */
       glFogi(GL_FOG_COORD_SRC, GL_FRAGMENT_DEPTH);
       glFogi(GL_FOG_MODE, (GLint)gl_fog(dev->ls[D3DLIGHTSTATE_FOGMODE]));
       glFogf(GL_FOG_START, dw_float(dev->ls[D3DLIGHTSTATE_FOGSTART]));
       glFogf(GL_FOG_END, dw_float(dev->ls[D3DLIGHTSTATE_FOGEND]));
       glFogf(GL_FOG_DENSITY, dw_float(dev->ls[D3DLIGHTSTATE_FOGDENSITY]));
-    } else if (vt != D3DVT_VERTEX) {
+    } else if (src->specular) {
       /* Vertex fog: the alpha of the specular color is the fog factor.
        * With start 1 and end 0, the linear fog factor is the fog
        * coordinate. */
@@ -721,68 +1138,83 @@ static int setup(d3d_device *dev, D3DVERTEXTYPE vt, DWORD flags) {
   } else {
     glDisable(GL_FOG);
   }
-  return lit;
 }
 
-/* Sends one vertex to softgl. */
-static void emit(D3DVERTEXTYPE vt, const BYTE *p, int lit) {
-  float f[8];
-  DWORD c, s;
-  memcpy(f, p, sizeof(f));
-  if (vt == D3DVT_VERTEX) {
-    if (!lit)
-      glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glNormal3f(f[3], f[4], f[5]);
-    glTexCoord2f(f[6], f[7]);
-    glVertex3f(f[0], f[1], f[2]);
-    return;
+/* Sends the vertex i of the draw dc to softgl. */
+static void emit(const draw_ctx *dc, DWORD i) {
+  const d3d_vsrc *s = dc->src;
+  float p[4];
+  int u;
+  if (s->normal) {
+    float n[3];
+    memcpy(n, s->normal + (size_t)i * s->normal_stride, sizeof(n));
+    glNormal3f(n[0], n[1], n[2]);
   }
-  memcpy(&c, p + 16, sizeof(c));
-  memcpy(&s, p + 20, sizeof(s));
-  glColor4ub((GLubyte)(c >> 16), (GLubyte)(c >> 8), (GLubyte)c, (GLubyte)(c >> 24));
-  glSecondaryColor3ub((GLubyte)(s >> 16), (GLubyte)(s >> 8), (GLubyte)s);
-  glFogCoordf((GLfloat)((s >> 24) & 0xFF) / 255.0f);
-  glTexCoord2f(f[6], f[7]);
-  if (vt == D3DVT_LVERTEX) {
-    glVertex3f(f[0], f[1], f[2]);
+  if (s->diffuse) {
+    DWORD c;
+    memcpy(&c, s->diffuse + (size_t)i * s->diffuse_stride, sizeof(c));
+    if (!dc->lit || dc->color_vertex)
+      glColor4ub((GLubyte)(c >> 16), (GLubyte)(c >> 8), (GLubyte)c, (GLubyte)(c >> 24));
+  } else if (!dc->lit) {
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+  }
+  if (s->specular) {
+    DWORD c;
+    memcpy(&c, s->specular + (size_t)i * s->specular_stride, sizeof(c));
+    glSecondaryColor3ub((GLubyte)(c >> 16), (GLubyte)(c >> 8), (GLubyte)c);
+    glFogCoordf((GLfloat)((c >> 24) & 0xFF) / 255.0f);
+  }
+  for (u = 0; u < dc->nunits; u++) {
+    int set = dc->unit_set[u];
+    float t[2] = {0.0f, 0.0f};
+    if (set < s->ntex)
+      memcpy(t, s->tex[set] + (size_t)i * s->tex_stride[set], s->tex_dim[set] >= 2 ? 8 : 4);
+    if (u == 0)
+      glTexCoord2f(t[0], t[1]);
+    else
+      glMultiTexCoord2fARB((GLenum)(GL_TEXTURE0_ARB + u), t[0], t[1]);
+  }
+  memcpy(p, s->pos + (size_t)i * s->pos_stride, s->rhw ? 16 : 12);
+  if (s->rhw) {
+    float w = p[3] != 0.0f ? 1.0f / p[3] : 1.0f;
+    glVertex4f(p[0] * w, p[1] * w, p[2] * w, w);
   } else {
-    float w = f[3] != 0.0f ? 1.0f / f[3] : 1.0f;
-    glVertex4f(f[0] * w, f[1] * w, f[2] * w, w);
+    glVertex3f(p[0], p[1], p[2]);
   }
 }
 
 /* Gives the vertex i of a draw. */
-#define VTX(i) (verts + (size_t)(idx ? idx[i] : (i)) * VERTEX_SIZE)
+#define VTX(i) (idx ? (DWORD)idx[i] : (DWORD)(i))
 
-/* Draws a primitive. idx is NULL for vertices that are not indexed. */
-static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const BYTE *verts,
-                    DWORD nverts, const WORD *idx, DWORD nidx, DWORD flags) {
-  DWORD n = idx ? nidx : nverts, i, prims = 0;
-  int lit, flat;
-  if (vt < D3DVT_VERTEX || vt > D3DVT_TLVERTEX)
-    return D3DERR_INVALIDVERTEXTYPE;
+/* Draws a primitive of the vertices src. idx is NULL for vertices that
+ * are not indexed. */
+HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
+                            const WORD *idx, DWORD nidx, DWORD flags) {
+  DWORD n = idx ? nidx : src->count, i, prims = 0;
+  draw_ctx dc;
+  int flat;
   if (pt < D3DPT_POINTLIST || pt > D3DPT_TRIANGLEFAN)
     return D3DERR_INVALIDPRIMITIVETYPE;
-  if (!verts || (idx == NULL && nidx))
-    return DDERR_INVALIDPARAMS;
   if (idx) {
     for (i = 0; i < nidx; i++)
-      if (idx[i] >= nverts)
+      if (idx[i] >= src->count)
         return DDERR_INVALIDPARAMS;
   }
   if (!n)
     return D3D_OK;
-  if (vt != D3DVT_TLVERTEX && !dev->cur)
+  if (!src->rhw && !dev->cur)
     return D3DERR_NOCURRENTVIEWPORT;
   if (!d3d_device_prepare(dev))
     return D3DERR_INVALID_DEVICE;
-  lit = setup(dev, vt, flags);
+  memset(&dc, 0, sizeof(dc));
+  dc.src = src;
+  setup(dev, &dc, flags);
   flat = dev->rs[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT;
   switch (pt) {
   case D3DPT_POINTLIST:
     glBegin(GL_POINTS);
     for (i = 0; i < n; i++)
-      emit(vt, VTX(i), lit);
+      emit(&dc, VTX(i));
     glEnd();
     dev->stats.dwPointsDrawn += n;
     break;
@@ -790,18 +1222,10 @@ static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, cons
   case D3DPT_LINESTRIP:
     /* GL uses the last vertex of a flat line, D3D the first. */
     glBegin(GL_LINES);
-    if (pt == D3DPT_LINELIST) {
-      for (i = 0; i + 1 < n; i += 2) {
-        emit(vt, VTX(flat ? i + 1 : i), lit);
-        emit(vt, VTX(flat ? i : i + 1), lit);
-        prims++;
-      }
-    } else {
-      for (i = 0; i + 1 < n; i++) {
-        emit(vt, VTX(flat ? i + 1 : i), lit);
-        emit(vt, VTX(flat ? i : i + 1), lit);
-        prims++;
-      }
+    for (i = 0; i + 1 < n; i += pt == D3DPT_LINELIST ? 2 : 1) {
+      emit(&dc, VTX(flat ? i + 1 : i));
+      emit(&dc, VTX(flat ? i : i + 1));
+      prims++;
     }
     glEnd();
     dev->stats.dwLinesDrawn += prims;
@@ -814,28 +1238,28 @@ static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, cons
       glBegin(GL_TRIANGLES);
       if (pt == D3DPT_TRIANGLELIST) {
         for (i = 0; i + 2 < n; i += 3) {
-          emit(vt, VTX(i + 1), lit);
-          emit(vt, VTX(i + 2), lit);
-          emit(vt, VTX(i), lit);
+          emit(&dc, VTX(i + 1));
+          emit(&dc, VTX(i + 2));
+          emit(&dc, VTX(i));
           prims++;
         }
       } else if (pt == D3DPT_TRIANGLESTRIP) {
         for (i = 0; i + 2 < n; i++) {
           if (i & 1) {
-            emit(vt, VTX(i + 2), lit);
-            emit(vt, VTX(i + 1), lit);
+            emit(&dc, VTX(i + 2));
+            emit(&dc, VTX(i + 1));
           } else {
-            emit(vt, VTX(i + 1), lit);
-            emit(vt, VTX(i + 2), lit);
+            emit(&dc, VTX(i + 1));
+            emit(&dc, VTX(i + 2));
           }
-          emit(vt, VTX(i), lit);
+          emit(&dc, VTX(i));
           prims++;
         }
       } else {
         for (i = 1; i + 1 < n; i++) {
-          emit(vt, VTX(i + 1), lit);
-          emit(vt, VTX(0), lit);
-          emit(vt, VTX(i), lit);
+          emit(&dc, VTX(i + 1));
+          emit(&dc, VTX(0));
+          emit(&dc, VTX(i));
           prims++;
         }
       }
@@ -845,7 +1269,7 @@ static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, cons
                   ? GL_TRIANGLES
                   : (pt == D3DPT_TRIANGLESTRIP ? GL_TRIANGLE_STRIP : GL_TRIANGLE_FAN));
       for (i = 0; i < n; i++)
-        emit(vt, VTX(i), lit);
+        emit(&dc, VTX(i));
       glEnd();
       prims = pt == D3DPT_TRIANGLELIST ? n / 3 : (n >= 3 ? n - 2 : 0);
     }
@@ -857,6 +1281,24 @@ static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, cons
   dev->dirty = 1;
   return D3D_OK;
 }
+
+/* Draws a primitive of vertices of a type of DirectX 5. idx is NULL
+ * for vertices that are not indexed. */
+static HRESULT draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const BYTE *verts,
+                    DWORD nverts, const WORD *idx, DWORD nidx, DWORD flags) {
+  d3d_vsrc src;
+  DWORD fvf = d3d_fvf_of_type(vt);
+  if (!fvf)
+    return D3DERR_INVALIDVERTEXTYPE;
+  if (pt < D3DPT_POINTLIST || pt > D3DPT_TRIANGLEFAN)
+    return D3DERR_INVALIDPRIMITIVETYPE;
+  if (!verts || (idx == NULL && nidx))
+    return DDERR_INVALIDPARAMS;
+  d3d_vsrc_fvf(&src, fvf, verts, nverts);
+  return d3d_device_draw_src(dev, pt, &src, idx, nidx, flags);
+}
+
+static void default_stages(d3d_device *dev);
 
 /* Sets the default render states and light states of DirectX 5. */
 static void default_states(d3d_device *dev) {
@@ -887,6 +1329,13 @@ static void default_states(d3d_device *dev) {
   rs[D3DRENDERSTATE_FOGTABLESTART] = float_dw(0.0f);
   rs[D3DRENDERSTATE_FOGTABLEEND] = float_dw(1.0f);
   rs[D3DRENDERSTATE_FOGTABLEDENSITY] = float_dw(1.0f);
+  rs[D3DRENDERSTATE_STENCILFAIL] = D3DSTENCILOP_KEEP;
+  rs[D3DRENDERSTATE_STENCILZFAIL] = D3DSTENCILOP_KEEP;
+  rs[D3DRENDERSTATE_STENCILPASS] = D3DSTENCILOP_KEEP;
+  rs[D3DRENDERSTATE_STENCILFUNC] = D3DCMP_ALWAYS;
+  rs[D3DRENDERSTATE_STENCILMASK] = 0xFFFFFFFFUL;
+  rs[D3DRENDERSTATE_STENCILWRITEMASK] = 0xFFFFFFFFUL;
+  rs[D3DRENDERSTATE_TEXTUREFACTOR] = 0xFFFFFFFFUL;
   for (i = 0; i < D3D_NUM_LS; i++)
     dev->ls[i] = 0;
   dev->ls[D3DLIGHTSTATE_COLORMODEL] = D3DCOLOR_RGB;
@@ -894,6 +1343,8 @@ static void default_states(d3d_device *dev) {
   dev->ls[D3DLIGHTSTATE_FOGSTART] = float_dw(0.0f);
   dev->ls[D3DLIGHTSTATE_FOGEND] = float_dw(1.0f);
   dev->ls[D3DLIGHTSTATE_FOGDENSITY] = float_dw(1.0f);
+  dev->ls[D3DLIGHTSTATE_COLORVERTEX] = TRUE;
+  default_stages(dev);
 }
 
 /* The methods of IDirect3DDevice2. */
@@ -914,6 +1365,11 @@ static HRESULT STDMETHODCALLTYPE dev_QueryInterface(IDirect3DDevice2 FAR *This, 
     *ppv = &dev->iface1;
     return D3D_OK;
   }
+  if (d3d_guid_equal(g, &IID_IDirect3DDevice3)) {
+    dev->ref++;
+    *ppv = &dev->iface3;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
@@ -928,8 +1384,11 @@ static ULONG STDMETHODCALLTYPE dev_AddRef(IDirect3DDevice2 FAR *This) {
 static ULONG STDMETHODCALLTYPE dev_Release(IDirect3DDevice2 FAR *This) {
   d3d_device *dev = DEV(This);
   ULONG r = --dev->ref;
+  int i;
   if (r)
     return r;
+  for (i = 0; i < D3D_NUM_STAGES; i++)
+    d3d_device_set_texture(dev, (DWORD)i, NULL);
   while (dev->vps)
     d3d_viewport_detach(dev->vps);
   detach_rt(dev);
@@ -1191,59 +1650,42 @@ static int grow(void **p, DWORD *cap, DWORD n, size_t size) {
   return 1;
 }
 
-/* Starts a primitive of vertices that Vertex gives. */
-static HRESULT STDMETHODCALLTYPE dev_Begin(IDirect3DDevice2 FAR *This, D3DPRIMITIVETYPE pt,
-                                           D3DVERTEXTYPE vt, DWORD flags) {
-  d3d_device *dev = DEV(This);
+/* Begin and BeginIndexed (verts is NULL for Begin) with a vertex
+ * format. */
+HRESULT d3d_device_begin(d3d_device *dev, D3DPRIMITIVETYPE pt, DWORD fvf, const void *verts,
+                         DWORD n, DWORD flags) {
+  DWORD stride = d3d_fvf_size(fvf);
   if (dev->in_begin)
     return D3DERR_INBEGIN;
+  if (!stride)
+    return D3DERR_INVALIDVERTEXFORMAT;
   dev->in_begin = 1;
-  dev->begin_indexed = 0;
+  dev->begin_indexed = verts != NULL;
   dev->begin_pt = pt;
-  dev->begin_vt = vt;
-  dev->begin_flags = flags;
-  dev->begin_nverts = 0;
-  return D3D_OK;
-}
-
-/* Starts a primitive of the vertices verts and of indices that Index
- * gives. */
-static HRESULT STDMETHODCALLTYPE dev_BeginIndexed(IDirect3DDevice2 FAR *This, D3DPRIMITIVETYPE pt,
-                                                  D3DVERTEXTYPE vt, LPVOID verts, DWORD n,
-                                                  DWORD flags) {
-  d3d_device *dev = DEV(This);
-  if (dev->in_begin)
-    return D3DERR_INBEGIN;
-  if (!verts)
-    return DDERR_INVALIDPARAMS;
-  dev->in_begin = 1;
-  dev->begin_indexed = 1;
-  dev->begin_pt = pt;
-  dev->begin_vt = vt;
+  dev->begin_fvf = fvf;
+  dev->begin_stride = stride;
   dev->begin_flags = flags;
   dev->begin_ext = (const BYTE *)verts;
-  dev->begin_nverts = n;
+  dev->begin_nverts = verts ? n : 0;
   dev->begin_nidx = 0;
   return D3D_OK;
 }
 
 /* Adds a vertex to the primitive of Begin. */
-static HRESULT STDMETHODCALLTYPE dev_Vertex(IDirect3DDevice2 FAR *This, LPVOID v) {
-  d3d_device *dev = DEV(This);
+HRESULT d3d_device_vertex(d3d_device *dev, const void *v) {
   if (!dev->in_begin || dev->begin_indexed)
     return D3DERR_NOTINBEGIN;
   if (!v)
     return DDERR_INVALIDPARAMS;
-  if (!grow((void **)&dev->begin_verts, &dev->begin_cap, dev->begin_nverts, VERTEX_SIZE))
+  if (!grow((void **)&dev->begin_verts, &dev->begin_cap, dev->begin_nverts, dev->begin_stride))
     return E_OUTOFMEMORY;
-  memcpy(dev->begin_verts + (size_t)dev->begin_nverts * VERTEX_SIZE, v, VERTEX_SIZE);
+  memcpy(dev->begin_verts + (size_t)dev->begin_nverts * dev->begin_stride, v, dev->begin_stride);
   dev->begin_nverts++;
   return D3D_OK;
 }
 
 /* Adds an index to the primitive of BeginIndexed. */
-static HRESULT STDMETHODCALLTYPE dev_Index(IDirect3DDevice2 FAR *This, WORD i) {
-  d3d_device *dev = DEV(This);
+HRESULT d3d_device_index(d3d_device *dev, WORD i) {
   if (!dev->in_begin || !dev->begin_indexed)
     return D3DERR_NOTINBEGIN;
   if (!grow((void **)&dev->begin_idx, &dev->begin_idxcap, dev->begin_nidx, sizeof(WORD)))
@@ -1253,17 +1695,62 @@ static HRESULT STDMETHODCALLTYPE dev_Index(IDirect3DDevice2 FAR *This, WORD i) {
 }
 
 /* Draws the primitive of Begin or BeginIndexed. */
-static HRESULT STDMETHODCALLTYPE dev_End(IDirect3DDevice2 FAR *This, DWORD flags) {
-  d3d_device *dev = DEV(This);
-  (void)flags;
+HRESULT d3d_device_end(d3d_device *dev) {
+  d3d_vsrc src;
+  const BYTE *v;
   if (!dev->in_begin)
     return D3DERR_NOTINBEGIN;
   dev->in_begin = 0;
+  v = dev->begin_indexed ? dev->begin_ext : dev->begin_verts;
+  if (!v)
+    return D3D_OK; /* Begin without vertices */
+  d3d_vsrc_fvf(&src, dev->begin_fvf, v, dev->begin_nverts);
   if (dev->begin_indexed)
-    return draw(dev, dev->begin_pt, dev->begin_vt, dev->begin_ext, dev->begin_nverts,
-                dev->begin_idx, dev->begin_nidx, dev->begin_flags);
-  return draw(dev, dev->begin_pt, dev->begin_vt, dev->begin_verts, dev->begin_nverts, NULL, 0,
-              dev->begin_flags);
+    return d3d_device_draw_src(dev, dev->begin_pt, &src, dev->begin_idx, dev->begin_nidx,
+                               dev->begin_flags);
+  return d3d_device_draw_src(dev, dev->begin_pt, &src, NULL, 0, dev->begin_flags);
+}
+
+/* Starts a primitive of vertices that Vertex gives. */
+static HRESULT STDMETHODCALLTYPE dev_Begin(IDirect3DDevice2 FAR *This, D3DPRIMITIVETYPE pt,
+                                           D3DVERTEXTYPE vt, DWORD flags) {
+  DWORD fvf = d3d_fvf_of_type(vt);
+  if (DEV(This)->in_begin)
+    return D3DERR_INBEGIN;
+  if (!fvf)
+    return D3DERR_INVALIDVERTEXTYPE;
+  return d3d_device_begin(DEV(This), pt, fvf, NULL, 0, flags);
+}
+
+/* Starts a primitive of the vertices verts and of indices that Index
+ * gives. */
+static HRESULT STDMETHODCALLTYPE dev_BeginIndexed(IDirect3DDevice2 FAR *This, D3DPRIMITIVETYPE pt,
+                                                  D3DVERTEXTYPE vt, LPVOID verts, DWORD n,
+                                                  DWORD flags) {
+  DWORD fvf = d3d_fvf_of_type(vt);
+  if (DEV(This)->in_begin)
+    return D3DERR_INBEGIN;
+  if (!verts)
+    return DDERR_INVALIDPARAMS;
+  if (!fvf)
+    return D3DERR_INVALIDVERTEXTYPE;
+  return d3d_device_begin(DEV(This), pt, fvf, verts, n, flags);
+}
+
+/* Adds a vertex to the primitive of Begin. */
+static HRESULT STDMETHODCALLTYPE dev_Vertex(IDirect3DDevice2 FAR *This, LPVOID v) {
+  return d3d_device_vertex(DEV(This), v);
+}
+
+/* Adds an index to the primitive of BeginIndexed. */
+static HRESULT STDMETHODCALLTYPE dev_Index(IDirect3DDevice2 FAR *This, WORD i) {
+  return d3d_device_index(DEV(This), i);
+}
+
+/* Draws the primitive of Begin or BeginIndexed. */
+static HRESULT STDMETHODCALLTYPE dev_End(IDirect3DDevice2 FAR *This, DWORD flags) {
+  (void)flags;
+  return d3d_device_end(DEV(This));
 }
 
 /* Gives a render state. */
@@ -1285,6 +1772,73 @@ static HRESULT STDMETHODCALLTYPE dev_SetRenderState(IDirect3DDevice2 FAR *This,
   return D3D_OK;
 }
 
+/* Sets the operations of stage 0 for a D3DTBLEND value. */
+static void blend_to_stage(d3d_device *dev, DWORD blend) {
+  DWORD *t = dev->tss[0];
+  t[D3DTSS_COLORARG1] = D3DTA_TEXTURE;
+  t[D3DTSS_COLORARG2] = D3DTA_CURRENT;
+  t[D3DTSS_ALPHAARG1] = D3DTA_TEXTURE;
+  t[D3DTSS_ALPHAARG2] = D3DTA_CURRENT;
+  switch (blend) {
+  case D3DTBLEND_DECAL:
+  case D3DTBLEND_DECALMASK:
+  case D3DTBLEND_COPY:
+    t[D3DTSS_COLOROP] = D3DTOP_SELECTARG1;
+    t[D3DTSS_ALPHAOP] = D3DTOP_SELECTARG1;
+    break;
+  case D3DTBLEND_DECALALPHA:
+    t[D3DTSS_COLOROP] = D3DTOP_BLENDTEXTUREALPHA;
+    t[D3DTSS_ALPHAOP] = D3DTOP_SELECTARG2;
+    break;
+  case D3DTBLEND_ADD:
+    t[D3DTSS_COLOROP] = D3DTOP_ADD;
+    t[D3DTSS_ALPHAOP] = D3DTOP_SELECTARG2;
+    break;
+  default: /* MODULATE, MODULATEALPHA and MODULATEMASK */
+    t[D3DTSS_COLOROP] = D3DTOP_MODULATE;
+    t[D3DTSS_ALPHAOP] = D3DTOP_MODULATE;
+    break;
+  }
+}
+
+/* Gives the D3DTFG or D3DTFN value of a D3DFILTER value. */
+static DWORD filter_to_stage(DWORD f) {
+  return f == D3DFILTER_NEAREST || f == D3DFILTER_MIPNEAREST ? D3DTFG_POINT : D3DTFG_LINEAR;
+}
+
+/* Copies the texture render state t of DirectX 5 to stage 0. */
+static void rs_to_stage(d3d_device *dev, DWORD t, DWORD v) {
+  DWORD *s = dev->tss[0];
+  switch (t) {
+  case D3DRENDERSTATE_TEXTUREHANDLE:
+    d3d_device_set_texture(dev, 0, d3d_texture_get(v));
+    break;
+  case D3DRENDERSTATE_TEXTUREMAPBLEND:
+    blend_to_stage(dev, v);
+    break;
+  case D3DRENDERSTATE_TEXTUREADDRESS:
+    s[D3DTSS_ADDRESS] = s[D3DTSS_ADDRESSU] = s[D3DTSS_ADDRESSV] = v;
+    break;
+  case D3DRENDERSTATE_TEXTUREADDRESSU:
+    s[D3DTSS_ADDRESSU] = v;
+    break;
+  case D3DRENDERSTATE_TEXTUREADDRESSV:
+    s[D3DTSS_ADDRESSV] = v;
+    break;
+  case D3DRENDERSTATE_TEXTUREMAG:
+    s[D3DTSS_MAGFILTER] = filter_to_stage(v);
+    break;
+  case D3DRENDERSTATE_TEXTUREMIN:
+    s[D3DTSS_MINFILTER] = filter_to_stage(v);
+    break;
+  case D3DRENDERSTATE_BORDERCOLOR:
+    s[D3DTSS_BORDERCOLOR] = v;
+    break;
+  default:
+    break;
+  }
+}
+
 /* Changes a render state of dev. */
 void d3d_device_set_rs(d3d_device *dev, DWORD t, DWORD v) {
   if (t < 1 || t >= D3D_NUM_RS)
@@ -1294,6 +1848,107 @@ void d3d_device_set_rs(d3d_device *dev, DWORD t, DWORD v) {
     dev->rs[D3DRENDERSTATE_TEXTUREADDRESSU] = v;
     dev->rs[D3DRENDERSTATE_TEXTUREADDRESSV] = v;
   }
+  if (dev->stage_mode)
+    rs_to_stage(dev, t, v);
+}
+
+/* Sets the default states of the texture stages. */
+static void default_stages(d3d_device *dev) {
+  int i;
+  memset(dev->tss, 0, sizeof(dev->tss));
+  for (i = 0; i < D3D_NUM_STAGES; i++) {
+    DWORD *t = dev->tss[i];
+    t[D3DTSS_COLOROP] = i ? D3DTOP_DISABLE : D3DTOP_MODULATE;
+    t[D3DTSS_ALPHAOP] = i ? D3DTOP_DISABLE : D3DTOP_SELECTARG1;
+    t[D3DTSS_COLORARG1] = t[D3DTSS_ALPHAARG1] = D3DTA_TEXTURE;
+    t[D3DTSS_COLORARG2] = t[D3DTSS_ALPHAARG2] = D3DTA_CURRENT;
+    t[D3DTSS_TEXCOORDINDEX] = (DWORD)i;
+    t[D3DTSS_ADDRESS] = t[D3DTSS_ADDRESSU] = t[D3DTSS_ADDRESSV] = D3DTADDRESS_WRAP;
+    t[D3DTSS_MAGFILTER] = D3DTFG_POINT;
+    t[D3DTSS_MINFILTER] = D3DTFN_POINT;
+    t[D3DTSS_MIPFILTER] = D3DTFP_NONE;
+    t[D3DTSS_MAXANISOTROPY] = 1;
+  }
+}
+
+/* Starts to use the texture stages of DirectX 6. Copies the texture
+ * render states to stage 0. */
+void d3d_device_use_stages(d3d_device *dev) {
+  static const DWORD states[] = {
+      D3DRENDERSTATE_TEXTUREHANDLE,   D3DRENDERSTATE_TEXTUREADDRESSU,
+      D3DRENDERSTATE_TEXTUREADDRESSV, D3DRENDERSTATE_TEXTUREMAG,
+      D3DRENDERSTATE_TEXTUREMIN,      D3DRENDERSTATE_BORDERCOLOR};
+  size_t i;
+  if (dev->stage_mode)
+    return;
+  dev->stage_mode = 1;
+  for (i = 0; i < sizeof(states) / sizeof(states[0]); i++)
+    rs_to_stage(dev, states[i], dev->rs[states[i]]);
+  /* The default blend of DirectX 5 is the default operation of stage
+   * 0; a program that changed it gets its operations. */
+  if (dev->rs[D3DRENDERSTATE_TEXTUREMAPBLEND] != D3DTBLEND_MODULATE)
+    blend_to_stage(dev, dev->rs[D3DRENDERSTATE_TEXTUREMAPBLEND]);
+}
+
+/* Sets the texture of a stage. t can be NULL. */
+HRESULT d3d_device_set_texture(d3d_device *dev, DWORD stage, d3d_texture *t) {
+  d3d_texture *old;
+  if (stage >= D3D_NUM_STAGES)
+    return DDERR_INVALIDPARAMS;
+  old = dev->stage_tex[stage];
+  if (old == t)
+    return D3D_OK;
+  if (t)
+    t->iface.lpVtbl->AddRef(&t->iface);
+  dev->stage_tex[stage] = t;
+  if (old)
+    old->iface.lpVtbl->Release(&old->iface);
+  return D3D_OK;
+}
+
+/* Changes a state of a texture stage. */
+HRESULT d3d_device_set_tss(d3d_device *dev, DWORD stage, DWORD t, DWORD v) {
+  if (stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS)
+    return DDERR_INVALIDPARAMS;
+  dev->tss[stage][t] = v;
+  if (t == D3DTSS_ADDRESS)
+    dev->tss[stage][D3DTSS_ADDRESSU] = dev->tss[stage][D3DTSS_ADDRESSV] = v;
+  return D3D_OK;
+}
+
+/* Gives D3DERR_UNSUPPORTEDCOLORARG (or the alpha error, when alpha is
+ * 1) when softgfx cannot give the argument a to a stage. */
+static HRESULT check_arg(DWORD a, int alpha) {
+  if ((a & D3DTA_SELECTMASK) > D3DTA_TFACTOR ||
+      (a & ~(DWORD)(D3DTA_SELECTMASK | D3DTA_COMPLEMENT | D3DTA_ALPHAREPLICATE)))
+    return alpha ? D3DERR_UNSUPPORTEDALPHAARG : D3DERR_UNSUPPORTEDCOLORARG;
+  return D3D_OK;
+}
+
+/* Gives D3D_OK when softgfx can draw with the texture stages of dev. */
+HRESULT d3d_device_validate(d3d_device *dev) {
+  int n, u;
+  if (!dev->stage_mode)
+    return D3D_OK;
+  n = stage_count(dev);
+  if (n > D3D_GL_STAGES)
+    return D3DERR_TOOMANYOPERATIONS;
+  for (u = 0; u < n; u++) {
+    const DWORD *t = dev->tss[u];
+    HRESULT hr;
+    if (t[D3DTSS_COLOROP] < D3DTOP_DISABLE || t[D3DTSS_COLOROP] > D3DTOP_DOTPRODUCT3 ||
+        t[D3DTSS_COLOROP] == D3DTOP_BUMPENVMAP || t[D3DTSS_COLOROP] == D3DTOP_BUMPENVMAPLUMINANCE)
+      return D3DERR_UNSUPPORTEDCOLOROPERATION;
+    if (t[D3DTSS_ALPHAOP] < D3DTOP_DISABLE || t[D3DTSS_ALPHAOP] > D3DTOP_DOTPRODUCT3 ||
+        t[D3DTSS_ALPHAOP] == D3DTOP_BUMPENVMAP || t[D3DTSS_ALPHAOP] == D3DTOP_BUMPENVMAPLUMINANCE)
+      return D3DERR_UNSUPPORTEDALPHAOPERATION;
+    if ((hr = check_arg(t[D3DTSS_COLORARG1], 0)) != D3D_OK ||
+        (hr = check_arg(t[D3DTSS_COLORARG2], 0)) != D3D_OK ||
+        (hr = check_arg(t[D3DTSS_ALPHAARG1], 1)) != D3D_OK ||
+        (hr = check_arg(t[D3DTSS_ALPHAARG2], 1)) != D3D_OK)
+      return hr;
+  }
+  return D3D_OK;
 }
 
 /* Gives a light state. */
@@ -1399,7 +2054,7 @@ static HRESULT STDMETHODCALLTYPE dev_GetClipStatus(IDirect3DDevice2 FAR *This, L
   return D3D_OK;
 }
 
-static const IDirect3DDevice2Vtbl dev_vtbl = {
+const IDirect3DDevice2Vtbl d3d_dev2_vtbl = {
     dev_QueryInterface,     dev_AddRef,           dev_Release,
     dev_GetCaps,            dev_SwapTextureHandles, dev_GetStats,
     dev_AddViewport,        dev_DeleteViewport,   dev_NextViewport,
@@ -1690,7 +2345,8 @@ HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
     free(dev);
     return E_OUTOFMEMORY;
   }
-  dev->iface.lpVtbl = (void *)&dev_vtbl;   /* const in some headers only */
+  dev->iface.lpVtbl = (void *)&d3d_dev2_vtbl; /* const in some headers only */
+  dev->iface3.lpVtbl = (void *)&d3d_dev3_vtbl;
   dev->iface1.lpVtbl = (void *)&dev1_vtbl; /* const in some headers only */
   dev->ref = 1;
   dev->d3d = d3d;
