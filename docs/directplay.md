@@ -36,11 +36,17 @@ DirectX 7 has no new DirectPlay interfaces. DirectX 8 DirectPlay
 
 | Provider | GUID | Systems |
 | --- | --- | --- |
-| TCP/IP | `DPSPGUID_TCPIP` | Linux and other Unix systems, Mac OS X, Win32 |
+| TCP/IP | `DPSPGUID_TCPIP` | Linux and other Unix systems, Mac OS X, Win32, Windows 3.x |
 | Loopback | `DPSPGUID_SGFXLOOPBACK` | All systems |
 
 The TCP/IP provider sends UDP datagrams. It uses BSD sockets, or
-Winsock 1.1 on Win32. Link Win32 programs with `-lwsock32`.
+Winsock 1.1 on Windows. Link Win32 programs with `-lwsock32`.
+
+On Windows 3.x, `WINSOCK.DLL` comes with the network software of the
+computer. softgfx loads the DLL when the provider opens. Thus the
+program starts on a computer without the DLL. On such a computer, `Open`
+and `EnumSessions` on TCP/IP give an error, and the loopback provider
+operates.
 
 - The host receives at the port of the session. The default port is
   47624. Set an other port with `DPAID_INetPort` in the address of
@@ -56,8 +62,7 @@ The loopback provider connects all the DirectPlay objects of one
 process. The tests and the `dpchat` example use it. A program can also
 use it for two or more players on one computer.
 
-DOS and Windows 3.x have only the loopback provider now. Refer to
-[Limits](#limits).
+DOS has only the loopback provider now. Refer to [Limits](#limits).
 
 ## How to play
 
@@ -184,9 +189,8 @@ give `DPERR_NOTLOBBIED`. `RunApplication` gives
 
 ## Limits
 
-- The DOS provider (a TCP/IP stack on a packet driver) and the
-  Windows 3.x provider (Winsock 1.1) are not done. These systems have
-  only the loopback provider.
+- The DOS provider (a TCP/IP stack on a packet driver) is not done.
+  DOS has only the loopback provider.
 - `EnumPlayers` and `EnumGroups` with `DPENUMPLAYERS_SESSION` (the
   players of a session that the program did not join) give
   `DPERR_UNSUPPORTED`.

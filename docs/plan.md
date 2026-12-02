@@ -146,11 +146,11 @@ Part 1 is done: `IDirectPlay2`, `IDirectPlay3` and `IDirectPlay4` (A
 and Unicode), the lobby interfaces with the DirectPlay addresses, a
 session protocol with the host as the name server, a reliable link
 layer, the TCP/IP provider on BSD sockets and Winsock (Linux, Mac OS X,
-Win32), and the loopback provider. Refer to
+Win32, Windows 3.x), and the loopback provider. Refer to
 [directplay.md](directplay.md).
 
 Part 2: the TCP/IP provider for DOS (a small IP and UDP stack on a
-packet driver) and for Windows 3.x (Winsock 1.1).
+packet driver).
 
 ## Limits of milestone 1
 

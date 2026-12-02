@@ -17,6 +17,13 @@
 #include "dplay/dplay_int.h"
 #include "harness.h"
 
+/* 1 when the system has event objects (Windows 3.x has none). */
+#if defined(_WIN32) || !defined(SGFX_WINDOWS)
+#define DP_HAVE_EVENTS 1
+#else
+#define DP_HAVE_EVENTS 0
+#endif
+
 /* The application GUID of the test sessions. */
 static const GUID app_guid = {0x1A2B3C4D, 0x5E6F, 0x4711, {1, 2, 3, 4, 5, 6, 7, 8}};
 
@@ -330,14 +337,18 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   make_desc(&sd, "test session", NULL, 3);
   CHECK(IDirectPlay4_Open(host, &sd, DPOPEN_CREATE) == DP_OK);
   CHECK(IDirectPlay4_Open(host, &sd, DPOPEN_CREATE) == DPERR_ALREADYINITIALIZED);
-  hp = make_player(host, "host", NULL, 0);
+  hp = make_player(host, "host", 0, 0);
   /* The client finds the session and joins it. */
   f = find_sessions(cli, NULL, 0);
   CHECK(f.n == 1);
   CHECK(strcmp(f.name, "test session") == 0);
   CHECK(f.current == 1);
   CHECK(join(cli, &f.instance, NULL) == DP_OK);
+#if DP_HAVE_EVENTS
   ev = CreateEvent(NULL, FALSE, FALSE, NULL);
+#else
+  ev = 0;
+#endif
   cp = make_player(cli, "client", ev, 0);
   CHECK(cp != hp && cp != 0);
   /* The host receives the new player. */
@@ -369,11 +380,16 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   CHECK(from == cp && size == 6 && memcmp(buf, "hello", 6) == 0);
   /* Data from the host to the client: the event of the player. */
   CHECK(IDirectPlay4_Send(host, hp, cp, 0, (LPVOID) "world", 6) == DP_OK);
+#if DP_HAVE_EVENTS
   for (i = 0; i < 100 && WaitForSingleObject(ev, 0) != WAIT_OBJECT_0; i++) {
     pump();
     dp_sleep();
   }
   CHECK(i < 100);
+#else
+  for (i = 0; i < 100 && IDirectPlay4_GetMessageCount(cli, cp, &count) == DP_OK && count == 0; i++)
+    dp_sleep();
+#endif
   CHECK(IDirectPlay4_GetMessageCount(cli, cp, &count) == DP_OK);
   CHECK(count == 1);
   size = 1;
@@ -499,10 +515,10 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
     drain(host);
   }
   /* The session is full at 3 players. */
-  cp2 = make_player(cli, "second", NULL, 0);
+  cp2 = make_player(cli, "second", 0, 0);
   {
     DPID x = 0;
-    CHECK(IDirectPlay4_CreatePlayer(cli, &x, NULL, NULL, NULL, 0, 0) == DPERR_CANTADDPLAYER);
+    CHECK(IDirectPlay4_CreatePlayer(cli, &x, NULL, 0, NULL, 0, 0) == DPERR_CANTADDPLAYER);
   }
   CHECK(recv_sys(host, hp, buf, sizeof(buf)) == DPSYS_CREATEPLAYERORGROUP);
   /* The client destroys a player. */
@@ -515,7 +531,9 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
   CHECK(IDirectPlay4_Release(cli) == 0);
   CHECK(recv_sys(host, hp, buf, sizeof(buf)) == DPSYS_DESTROYPLAYERORGROUP);
   CHECK(((DPMSG_DESTROYPLAYERORGROUP *)buf)->dpId == cp2);
+#if DP_HAVE_EVENTS
   CloseHandle(ev);
+#endif
   CHECK(IDirectPlay4_Close(host) == DP_OK);
   CHECK(IDirectPlay4_Release(host) == 0);
 }
@@ -538,7 +556,7 @@ static void test_rules(const GUID *sp) {
   CHECK(f.n == 1 && (f.flags & DPSESSION_PASSWORDREQUIRED));
   CHECK(join(cli, &f.instance, "bad") == DPERR_INVALIDPASSWORD);
   CHECK(join(cli, &f.instance, "pw") == DP_OK);
-  cp = make_player(cli, "c", NULL, 0);
+  cp = make_player(cli, "c", 0, 0);
   /* The host closes: the client loses the session. */
   CHECK(IDirectPlay4_Close(host) == DP_OK);
   CHECK(recv_sys(cli, cp, buf, sizeof(buf)) == DPSYS_SESSIONLOST);
@@ -563,13 +581,27 @@ static void test_rules(const GUID *sp) {
 }
 
 /* Runs the tests. */
+/* Gives 1 when the TCP/IP provider can open a socket. On Windows 3.x,
+ * the provider requires WINSOCK.DLL of the network software. */
+static int tcpip_available(void) {
+  dp_sp sp;
+  memset(&sp, 0, sizeof(sp));
+  sp.ops = dp_sp_find(&DPSPGUID_TCPIP);
+  if (!sp.ops || sp.ops->open(&sp, 0) != DP_OK) {
+    printf("dplay: TCP/IP is not available, test skipped\n");
+    return 0;
+  }
+  sp.ops->close(&sp);
+  return 1;
+}
+
 int main(void) {
   test_lobby();
   test_create();
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 0);
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 20);
   test_rules(&DPSPGUID_SGFXLOOPBACK);
-  if (dp_sp_find(&DPSPGUID_TCPIP)) {
+  if (tcpip_available()) {
     /* TCP/IP on 127.0.0.1 with a port of the test. */
     LPDIRECTPLAYLOBBYA lob = NULL;
     unsigned char addr[128];

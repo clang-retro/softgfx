@@ -128,7 +128,7 @@ struct dp_sp {
 
 /* The service providers of this system. */
 extern const dp_sp_ops dp_sp_loop;
-#if !defined(__MSDOS__) && (!defined(SGFX_WINDOWS) || defined(_WIN32))
+#if !defined(__MSDOS__) || defined(SGFX_WINDOWS)
 #define DP_HAVE_UDP 1
 extern const dp_sp_ops dp_sp_udp;
 #endif

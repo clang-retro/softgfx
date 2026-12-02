@@ -226,7 +226,16 @@ jobs:
           # Direct3D and Glide need 32 bits: no Direct3D and no Glide for
           # Windows 3.x (D3D=0 also sets GLIDE=0).
           make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" D3D=0 \
-            CC="$CLANG_RETRO/bin/clang --config=win16.cfg -mcmodel=large" CFLAGS="-Os -Werror" all examples
+            CC="$CLANG_RETRO/bin/clang --config=win16.cfg -mcmodel=large" CFLAGS="-Os -Werror" \
+            all examples build-win16/tests/dplay_test.exe
+          # The programs must start without WINSOCK.DLL: softgfx loads it
+          # when the TCP/IP provider opens.
+          for f in build-win16/examples/dpchat.exe build-win16/tests/dplay_test.exe; do
+            if strings "$f" | grep -qx WINSOCK; then
+              echo "::error::$f imports WINSOCK.DLL"
+              exit 1
+            fi
+          done
           # wingdemo must use the WinG of softgfx, not WING.DLL.
           if strings build-win16/examples/wingdemo.exe | grep -qx WING; then
             echo "::error::wingdemo.exe imports WING.DLL"
@@ -265,9 +274,10 @@ jobs:
               sh tools/run-wine.sh build-$v/examples/dsplay.exe "dsplay: 600 frames" 600 | tee ds.txt
             grep -q "^dsplay: cursors moved" ds.txt
           done
-          # DirectPlay: the loopback provider on Windows 3.x; on Windows
-          # 95 also the test, which uses Winsock on 127.0.0.1.
+          # DirectPlay: the example uses the loopback provider. The tests
+          # also use Winsock on 127.0.0.1.
           sh tools/run-wine.sh build-win16/examples/dpchat.exe "dpchat: done"
+          sh tools/run-wine.sh build-win16/tests/dplay_test.exe "PASS dplay"
           sh tools/run-wine.sh build-win95/examples/dpchat.exe "dpchat: done"
           sh tools/run-wine.sh build-win95/tests/dplay_test.exe "PASS dplay"
       - uses: actions/upload-artifact@v4
