@@ -26,6 +26,13 @@ cc -Isoftgfx/include game.c softgfx/build/libsgfx-glide.a softgfx/build/libsgfx.
   softgl/build/libsoftgl.a -lX11 -lm
 ```
 
+A DirectPlay program links `libsgfx-dplay.a` and `libsgfx.a`. On Win32,
+it also links `-lwsock32`:
+
+```sh
+cc -Isoftgfx/include game.c softgfx/build/libsgfx-dplay.a softgfx/build/libsgfx.a -lX11
+```
+
 ## The window
 
 On systems other than Windows, there is no `CreateWindow`. Use the

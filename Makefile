@@ -18,6 +18,9 @@
 #             default when $(SOFTGL)/include/softgl.h is present.
 #   GLIDE=0   does not build libsgfx-glide.a (Glide 2.x). The default is
 #             the value of D3D: Glide also uses softgl.
+#   DPLAY=0   does not build libsgfx-dplay.a (DirectPlay)
+#   DPLAY_LIBS the system libraries of a DirectPlay program (for
+#             example -lwsock32 on Win32)
 #   SOFTGL    the softgl source tree (default ../softgl). Build softgl
 #             first: its library is $(SOFTGL_LIB).
 #   CC, AR, CFLAGS, LDFLAGS, LDLIBS, EXE, OUT
@@ -38,6 +41,7 @@ WING ?= 1
 DDRAW ?= 1
 DINPUT ?= 1
 DSOUND ?= 1
+DPLAY ?= 1
 SOFTGL ?= ../softgl
 SOFTGL_LIB ?= $(SOFTGL)/build/libsoftgl.a
 D3D ?= $(if $(wildcard $(SOFTGL)/include/softgl.h),1,0)
@@ -82,6 +86,11 @@ D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c 
   src/d3d/vbuf.c src/d3d/guids.c
 GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
   src/glide/gu.c
+DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
+  src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/lobby.c src/dplay/guids.c
+
+# The system libraries of a DirectPlay program.
+DPLAY_LIBS ?=
 
 # The libraries and the system libraries of a Direct3D program.
 D3D_LINK = $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
@@ -109,6 +118,9 @@ endif
 ifeq ($(GLIDE),1)
 LIBS += $(OUT)/libsgfx-glide.a
 endif
+ifeq ($(DPLAY),1)
+LIBS += $(OUT)/libsgfx-dplay.a
+endif
 
 EXAMPLES :=
 ifeq ($(DDRAW),1)
@@ -128,6 +140,9 @@ EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/e
 endif
 ifeq ($(GLIDE),1)
 EXAMPLES += $(OUT)/examples/grdemo$(EXE)
+endif
+ifeq ($(DPLAY),1)
+EXAMPLES += $(OUT)/examples/dpchat$(EXE)
 endif
 
 HEADERS := $(wildcard include/*.h src/*.h src/*/*.h)
@@ -161,6 +176,15 @@ $(OUT)/libsgfx-dinput.a: $(call obj,$(DINPUT_SRCS))
 $(OUT)/libsgfx-dsound.a: $(call obj,$(DSOUND_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
+
+$(OUT)/libsgfx-dplay.a: $(call obj,$(DPLAY_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/dpchat$(EXE): examples/dpchat.c $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) \
+	  $(BACKEND_LIBS) $(DPLAY_LIBS) $(LDLIBS) -o $@
 
 # Direct3D uses the headers of softgl.
 $(call obj,$(D3D_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
@@ -220,10 +244,13 @@ endif
 ifeq ($(GLIDE),1)
 TESTS += glide_test
 endif
+ifeq ($(DPLAY),1)
+TESTS += dplay_test
+endif
 
 check:
 	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) GLIDE=$(GLIDE) \
-	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) tests
+	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) DPLAY=$(DPLAY) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
 tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
@@ -235,6 +262,10 @@ $(OUT)/tests/d3d_test$(EXE): tests/d3d_test.c tests/harness.h $(OUT)/libsgfx-d3d
 $(OUT)/tests/glide_test$(EXE): tests/glide_test.c tests/harness.h $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(GLIDE_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
+
+$(OUT)/tests/dplay_test$(EXE): tests/dplay_test.c tests/harness.h $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) $(DPLAY_LIBS) -o $@
 
 $(OUT)/tests/dinput_test$(EXE): tests/dinput_test.c tests/harness.h $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
