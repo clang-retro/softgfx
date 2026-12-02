@@ -11,6 +11,8 @@
 #   AUTOTYPE  when set, the arguments of the AUTOTYPE command of
 #             DOSBox-X, which types keys while the program runs
 #             (for example "-w 2 -p 0.5 a")
+#   SB        when set, DOSBox-X has a Sound Blaster 16 (it sets the
+#             BLASTER variable); else it has no sound card
 #
 # Part of clang-retro softgfx.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -23,6 +25,7 @@ TIMEOUT=${TIMEOUT:-120}
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 cp "$EXE" "$D/RUN.EXE" || exit 1
+if [ -n "${SB:-}" ]; then SBTYPE=sb16; else SBTYPE=none; fi
 cat >"$D/run.conf" <<EOF2
 [sdl]
 output=surface
@@ -37,7 +40,7 @@ nosound=true
 [speaker]
 pcspeaker=false
 [sblaster]
-sbtype=none
+sbtype=$SBTYPE
 [autoexec]
 mount c "$D"
 c:

@@ -9,8 +9,9 @@ for a different folder).
 | `libsgfx-wing.a` | WinG. Set `WING=0` to not build it. |
 | `libsgfx-ddraw.a` | DirectDraw. Set `DDRAW=0` to not build it. |
 | `libsgfx-dinput.a` | DirectInput. Set `DINPUT=0` to not build it. |
+| `libsgfx-dsound.a` | DirectSound. Set `DSOUND=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput` | The examples (`make examples`) |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay` | The examples (`make examples`) |
 
 ## Variables
 
@@ -76,7 +77,8 @@ make BACKEND=gdi EXE=.exe AR=llvm-ar BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" \
   CC="clang --config=win95.cfg" all examples
 ```
 
-DirectInput reads the joysticks through `winmm.dll`: link `-lwinmm`.
+DirectInput reads the joysticks and DirectSound plays the sound through
+`winmm.dll`: link `-lwinmm`.
 
 On Win32 a program can also use the real DirectX of the system.
 

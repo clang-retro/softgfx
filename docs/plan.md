@@ -25,7 +25,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | WinG 1.0 | `wing.h` | `libsgfx-wing.a` | Milestone 1 |
 | DirectDraw (DirectX 3 to 7) | `ddraw.h` | `libsgfx-ddraw.a` | Milestone 1 |
 | Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (done) |
-| DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
+| DirectSound (DirectX 3 to 7) | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 (done) |
 | DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
 | Glide 2.x | `glide.h` | `libsgfx-glide.a` | Milestone 4 |
@@ -120,7 +120,12 @@ Part 1 is done: DirectInput of DirectX 3, 5 and 7 (`IDirectInput`,
 input core, and the input of each back end. Refer to
 [directinput.md](directinput.md).
 
-Part 2: DirectSound.
+Part 2 is done: DirectSound of DirectX 3, 5 and 7 (`IDirectSound`,
+`IDirectSoundBuffer`, the 3D listener and 3D buffers, and
+`IDirectSoundNotify`), the software mixer, and the sound device of
+each back end. Refer to [directsound.md](directsound.md).
+
+Milestone 3 is done.
 
 ## Milestone 4
 

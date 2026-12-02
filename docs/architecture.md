@@ -82,6 +82,13 @@ of the keyboard, the mouse and the joysticks to it, and the input core
 sends each change to DirectInput. `src/dinput/` implements `dinput.h`
 on the input core. Refer to [directinput.md](directinput.md).
 
+## Sound
+
+`src/dsound/` implements `dsound.h`. It is a software mixer. It writes
+the mixed sound to the sound device of the back end
+(`src/platform/sound_*.c`, in `libsgfx.a`). Refer to
+[directsound.md](directsound.md).
+
 `src/core/event.c` implements the event objects of `sgfx_win.h` on the
 systems that are not Windows.
 
@@ -92,7 +99,8 @@ systems that are not Windows.
 | `include/sgfx_win.h` | The Windows types and the GDI subset for systems other than Windows |
 | `include/softgfx.h` | The window and event functions for portable programs |
 | `include/wing.h` | WinG 1.0 |
-| `include/ddraw.h` | DirectDraw of DirectX 3 and 5 |
+| `include/ddraw.h` | DirectDraw of DirectX 3 to 7 |
 | `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
+| `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

@@ -13,6 +13,7 @@
 #   WING=0    does not build libsgfx-wing.a
 #   DDRAW=0   does not build libsgfx-ddraw.a
 #   DINPUT=0  does not build libsgfx-dinput.a (DirectInput)
+#   DSOUND=0  does not build libsgfx-dsound.a (DirectSound)
 #   D3D=0     does not build libsgfx-d3d.a (Direct3D). D3D=1 is the
 #             default when $(SOFTGL)/include/softgl.h is present.
 #   SOFTGL    the softgl source tree (default ../softgl). Build softgl
@@ -34,6 +35,7 @@ EXE ?=
 WING ?= 1
 DDRAW ?= 1
 DINPUT ?= 1
+DSOUND ?= 1
 SOFTGL ?= ../softgl
 SOFTGL_LIB ?= $(SOFTGL)/build/libsoftgl.a
 D3D ?= $(if $(wildcard $(SOFTGL)/include/softgl.h),1,0)
@@ -48,7 +50,11 @@ endif
 SGFX_CFLAGS := -std=gnu99 -Wall -Wextra -Iinclude
 
 ifeq ($(BACKEND),x11)
+ifeq ($(UNAME),Linux)
+BACKEND_LIBS ?= -lX11 -ldl
+else
 BACKEND_LIBS ?= -lX11
+endif
 endif
 ifeq ($(BACKEND),carbon)
 BACKEND_LIBS ?= -framework Carbon
@@ -64,10 +70,11 @@ GDI_SRC := src/wing/minigdi.c
 endif
 
 CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c src/core/input.c \
-  src/core/event.c src/platform/$(BACKEND).c
+  src/core/event.c src/platform/$(BACKEND).c src/platform/sound_$(BACKEND).c
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/formats.c src/dinput/guids.c
+DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c
 
@@ -85,6 +92,9 @@ endif
 ifeq ($(DINPUT),1)
 LIBS += $(OUT)/libsgfx-dinput.a
 endif
+ifeq ($(DSOUND),1)
+LIBS += $(OUT)/libsgfx-dsound.a
+endif
 ifeq ($(D3D),1)
 LIBS += $(OUT)/libsgfx-d3d.a
 endif
@@ -98,6 +108,9 @@ EXAMPLES += $(OUT)/examples/wingdemo$(EXE)
 endif
 ifeq ($(DDRAW)$(DINPUT),11)
 EXAMPLES += $(OUT)/examples/diinput$(EXE)
+endif
+ifeq ($(DDRAW)$(DSOUND),11)
+EXAMPLES += $(OUT)/examples/dsplay$(EXE)
 endif
 ifeq ($(D3D),1)
 EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/examples/d3dstage$(EXE) $(OUT)/examples/d3dtnl$(EXE)
@@ -131,6 +144,10 @@ $(OUT)/libsgfx-dinput.a: $(call obj,$(DINPUT_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
+$(OUT)/libsgfx-dsound.a: $(call obj,$(DSOUND_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
 # Direct3D uses the headers of softgl.
 $(call obj,$(D3D_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
 
@@ -152,6 +169,11 @@ $(OUT)/examples/diinput$(EXE): examples/diinput.c $(OUT)/libsgfx-dinput.a $(OUT)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(LDFLAGS) \
 	  $(BACKEND_LIBS) $(LDLIBS) -o $@
 
+$(OUT)/examples/dsplay$(EXE): examples/dsplay.c $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(LDFLAGS) \
+	  $(BACKEND_LIBS) $(LDLIBS) -o $@
+
 # wingdemo links the WinG objects, not libsgfx-wing.a. On Win16 the
 # import list of the toolchain has the functions of WING.DLL, and the
 # linker uses an import before it searches a library. See docs/wing.md.
@@ -164,13 +186,16 @@ TESTS := core_test ddraw_test wing_test
 ifeq ($(DINPUT),1)
 TESTS += dinput_test
 endif
+ifeq ($(DSOUND),1)
+TESTS += dsound_test
+endif
 ifeq ($(D3D),1)
 TESTS += d3d_test
 endif
 
 check:
 	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) \
-	  DINPUT=$(DINPUT) tests
+	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
 tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
@@ -182,6 +207,10 @@ $(OUT)/tests/d3d_test$(EXE): tests/d3d_test.c tests/harness.h $(OUT)/libsgfx-d3d
 $(OUT)/tests/dinput_test$(EXE): tests/dinput_test.c tests/harness.h $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx.a $(LDFLAGS) -o $@
+
+$(OUT)/tests/dsound_test$(EXE): tests/dsound_test.c tests/harness.h $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a $(LDFLAGS) -o $@
 
 $(OUT)/tests/%$(EXE): tests/%.c tests/harness.h $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)

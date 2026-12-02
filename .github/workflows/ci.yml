@@ -81,6 +81,13 @@ jobs:
           grep -q "^diinput: key 0x1e down" di.txt
           grep -q "^diinput: key 0x1e up" di.txt
           grep -q "^diinput: 300 frames" di.txt
+      - name: Run the DirectSound example
+        run: |
+          # The runner has no sound card: DirectSound uses its clock
+          # device, and the play cursors must move.
+          xvfb-run -a build/examples/dsplay 200 | tee ds.txt
+          grep -q "^dsplay: cursors moved" ds.txt
+          grep -q "^dsplay: 200 frames" ds.txt
 
   macos:
     runs-on: macos-latest
@@ -123,7 +130,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput d3d; do
+          for t in core ddraw wing dinput dsound d3d; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
@@ -146,6 +153,12 @@ jobs:
           SHOT=shots/dos-diinput.png SHOT_DELAY=5 AUTOTYPE="-w 2 -p 0.5 a" \
             sh tools/run-dosbox.sh build-dos32/examples/diinput.exe "diinput: 400 frames" 400 | tee di.txt
           grep -q "^diinput: key 0x1e down" di.txt
+          # SB=1 gives DOSBox-X a Sound Blaster 16: the DMA position of
+          # the card moves the play cursors.
+          SHOT=shots/dos-dsplay.png SHOT_DELAY=6 SB=1 \
+            sh tools/run-dosbox.sh build-dos32/examples/dsplay.exe "dsplay: 300 frames" 300 | tee ds.txt
+          grep -q "^dsplay: device \"softgfx: Sound Blaster 16\"" ds.txt
+          grep -q "^dsplay: cursors moved" ds.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -217,6 +230,9 @@ jobs:
             SHOT=shots/$v-diinput.png SHOT_DELAY=6 INPUT="xdotool mousemove 100 100 click 1 sleep 0.3 key a" \
               sh tools/run-wine.sh build-$v/examples/diinput.exe "diinput: 600 frames" 600 | tee di.txt
             grep -q "^diinput: key 0x1e down" di.txt
+            SHOT=shots/$v-dsplay.png SHOT_DELAY=6 \
+              sh tools/run-wine.sh build-$v/examples/dsplay.exe "dsplay: 600 frames" 600 | tee ds.txt
+            grep -q "^dsplay: cursors moved" ds.txt
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -250,7 +266,7 @@ jobs:
             make -j"$(nproc)" OUT=build-$t BACKEND=carbon AR="$CLANG_RETRO/bin/llvm-ar" \
               SOFTGL=softgl SOFTGL_LIB=softgl/build-$t/libsoftgl.a \
               CC="$CLANG_RETRO/bin/clang --target=$t -isysroot $PWD/headers-10.4" CFLAGS="-O2 -Werror" all
-            for e in ddplasma wingdemo diinput d3dcube d3dexec d3dstage d3dtnl; do
+            for e in ddplasma wingdemo diinput dsplay d3dcube d3dexec d3dstage d3dtnl; do
               "$CLANG_RETRO/bin/clang" --target=$t -isysroot "$PWD/headers-10.4" -O2 -Werror \
                 -std=gnu99 -Wall -Wextra -Iinclude -c examples/$e.c -o build-$t/$e.o
             done

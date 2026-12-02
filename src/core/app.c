@@ -20,6 +20,7 @@ void SgfxDestroyWindow(HWND hwnd) {
 /* Processes the events of the window system. Gives 0 when the window is
  * closed. */
 int SgfxPumpEvents(HWND hwnd) {
+  sgfx_idle();
   return sgfx_plat_pump(hwnd);
 }
 
