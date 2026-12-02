@@ -934,34 +934,6 @@ HRESULT rm_frame_GetTraversalOptions(rm_frame *f, LPDWORD opt) {
 
 /* ---- The parts of a later part of the milestone ---- */
 
-/* IDirect3DRMFrame::Load: .x files come in a later part. */
-HRESULT rm_frame_Load(rm_frame *f, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
-                      D3DRMLOADTEXTURECALLBACK cb, LPVOID arg) {
-  (void)f;
-  (void)src;
-  (void)name;
-  (void)opt;
-  (void)cb;
-  (void)arg;
-  return E_NOTIMPL;
-}
-
-/* IDirect3DRMFrame3::Load: .x files come in a later part. */
-HRESULT rm_frame_Load3(rm_frame *f, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
-                       D3DRMLOADTEXTURE3CALLBACK cb, LPVOID arg) {
-  (void)cb;
-  return rm_frame_Load(f, src, name, opt, NULL, arg);
-}
-
-/* IDirect3DRMFrame2::Save: .x files come in a later part. */
-HRESULT rm_frame_Save(rm_frame *f, LPCSTR name, D3DRMXOFFORMAT fmt, D3DRMSAVEOPTIONS opt) {
-  (void)f;
-  (void)name;
-  (void)fmt;
-  (void)opt;
-  return E_NOTIMPL;
-}
-
 /* IDirect3DRMFrame2::RayPick: picking comes in a later part. */
 HRESULT rm_frame_RayPick(rm_frame *f, rm_frame *ref, LPD3DRMRAY ray, DWORD flags,
                          rm_array **out) {

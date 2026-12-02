@@ -5,18 +5,18 @@ and 7 (`d3drm.h`, `d3drmobj.h`, `d3drmdef.h` and `d3drmwin.h`). It
 draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
-This is part 1 of milestone 6. Part 2 adds DirectX files (`.x`),
+Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
 animations, picking, shadows, user visuals and progressive meshes.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `Load`, `CreateAnimation`, `CreateAnimationSet`, `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateAnimation`, `CreateAnimationSet`, `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented, but `Clone` |
-| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `Load`, `Save`, `RayPick` and `SetSceneBackgroundDepth` |
+| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `RayPick` and `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
-| `IDirect3DRMMeshBuilder`, `IDirect3DRMMeshBuilder2`, `IDirect3DRMMeshBuilder3` | Implemented, but `Load` and `Save` |
+| `IDirect3DRMMeshBuilder`, `IDirect3DRMMeshBuilder2`, `IDirect3DRMMeshBuilder3` | Implemented |
 | `IDirect3DRMFace`, `IDirect3DRMFace2` | Implemented |
 | `IDirect3DRMLight` | Implemented |
 | `IDirect3DRMMaterial`, `IDirect3DRMMaterial2` | Implemented |
@@ -140,6 +140,61 @@ Link `libsgfx-d3drm.a` first, then the Direct3D libraries:
   and draws the background image when there is one.
 - `Transform` and `InverseTransform` change points between world
   space and screen space.
+
+## DirectX files
+
+The `Load` methods read DirectX files (`.x`) in the text format and in
+the binary format, with 32-bit or 64-bit floats. The compressed formats
+(`tzip` and `bzip`) give `D3DRMERR_BADFILE`.
+
+The loaders use these standard templates: `Mesh`, `MeshNormals`,
+`MeshTextureCoords`, `MeshVertexColors`, `MeshMaterialList`,
+`Material`, `TextureFilename`, `Frame` and `FrameTransformMatrix`. They
+ignore the other data objects and all template definitions. A
+reference to a data object (`{ Name }`) uses that data object.
+
+| Method | What it loads |
+| --- | --- |
+| `IDirect3DRM::Load` | Each top level `Frame` and `Mesh`. A frame goes to the callback with the first frame interface of the IID list, and a mesh with the first mesh builder interface. A frame becomes a child of the parent frame, when there is a parent frame. |
+| `IDirect3DRMFrame::Load` | Each top level `Frame` becomes a child frame, and each top level `Mesh` becomes a visual. |
+| `IDirect3DRMMeshBuilder::Load` | The first `Mesh` of the file. The loader also looks in the frames. The method removes the old contents of the mesh builder first. |
+
+- The sources are `D3DRMLOAD_FROMFILE` (a file name, also in the search
+  path) and `D3DRMLOAD_FROMMEMORY` (a `D3DRMLOADMEMORY`).
+  `D3DRMLOAD_FROMRESOURCE` gives `D3DRMERR_FILENOTFOUND`. The other
+  sources give `E_NOTIMPL`.
+- `D3DRMLOAD_BYNAME`, `D3DRMLOAD_BYPOSITION` and `D3DRMLOAD_BYGUID`
+  select one object. The position counts the objects of the same kind
+  (frames or meshes). `D3DRMLOAD_FIRST` loads only the first object.
+- With `D3DRMLOAD_INSTANCEBYREFERENCE`, a mesh uses an existing mesh
+  builder with the same name.
+- When no object is found, the methods give `D3DRMERR_NOTFOUND`.
+- For each texture file name, the loader calls the texture callback.
+  When there is no callback, or the callback fails, the loader reads
+  the file. It looks in the folder of the `.x` file too. A texture that
+  is not found does not stop the load. A loaded texture gets the file
+  name as its name.
+- A `Material` gives the face color, a material (power, specular color
+  and emissive color) and the texture of the faces.
+- `MeshVertexColors` sets the color source of the mesh builder to
+  `D3DRMCOLOR_FROMVERTEX`.
+
+`IDirect3DRMMeshBuilder::Save` and `IDirect3DRMFrame2::Save` write the
+text format (`D3DRMXOF_TEXT`) or the binary format (`D3DRMXOF_BINARY`).
+`D3DRMXOF_COMPRESSED` gives `E_NOTIMPL`.
+
+- A frame writes its transform, its mesh builders, its meshes and its
+  child frames. It does not write lights.
+- `D3DRMXOFSAVE_NORMALS` writes the normals. A face vertex without a
+  normal gets the normal of its face.
+- `D3DRMXOFSAVE_TEXTURECOORDINATES` writes the texture coordinates.
+- `D3DRMXOFSAVE_MATERIALS` writes one material for each set of face
+  color, material and texture. `D3DRMXOFSAVE_TEXTURENAMES` writes the
+  name of the texture.
+- The library always writes the vertex colors of a mesh builder with
+  the color source `D3DRMCOLOR_FROMVERTEX`.
+- The library does not write template definitions.
+  `D3DRMXOFSAVE_TEMPLATES` has no effect.
 
 ## Fog
 

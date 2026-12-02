@@ -308,10 +308,11 @@ static HRESULT load_ppm(rm_tex *t, const unsigned char *d, long n) {
   return own_image(t, (int)w, (int)h, px);
 }
 
-/* Opens a file by name, or in each directory of the search path. */
-static unsigned char *find_file(rm_tex *t, const char *name, long *size) {
+/* Reads a whole file, by its name or from each directory of the search
+ * path of rm (rm can be NULL). Gives NULL when it cannot. */
+unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size) {
   unsigned char *d = read_file(name, size);
-  const char *s = t->hdr.rm ? t->hdr.rm->search : NULL;
+  const char *s = rm ? rm->search : NULL;
   while (!d && s && *s) {
     const char *e = s;
     char path[512];
@@ -337,7 +338,7 @@ HRESULT rm_tex_InitFromFile(rm_tex *t, const char FAR *name) {
   HRESULT hr;
   if (!name)
     return D3DRMERR_BADVALUE;
-  d = find_file(t, name, &n);
+  d = rm_read_file(t->hdr.rm, name, &n);
   if (!d)
     return D3DRMERR_FILENOTFOUND;
   if (n >= 2 && d[0] == 'B' && d[1] == 'M')

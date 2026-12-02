@@ -515,6 +515,260 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
   s->lpVtbl->Release(s);
 }
 
+/* A DirectX file in the text format: two materials, a mesh with
+ * normals, texture coordinates and vertex colors, and two frames. */
+static const char xtext[] =
+    "xof 0302txt 0032\n"
+    "// A comment.\n"
+    "template Unknown {\n <01234567-89ab-cdef-0123-456789abcdef>\n DWORD a;\n [...]\n}\n"
+    "Header { 1; 0; 1; }\n"
+    "Material Red { 1.0;0.0;0.0;1.0;; 8.0; 1.0;1.0;1.0;; 0.0;0.0;0.0;; }\n"
+    "Mesh Quad {\n"
+    " 4;\n"
+    " -1.0;-1.0;0.0;, -1.0;1.0;0.0;, 1.0;1.0;0.0;, 1.0;-1.0;0.0;;\n"
+    " 2;\n"
+    " 3;0,1,2;, 3;0,2,3;;\n"
+    " MeshNormals { 1; 0.0;0.0;-1.0;; 2; 3;0,0,0;, 3;0,0,0;; }\n"
+    " MeshTextureCoords { 4; 0.0;1.0;, 0.0;0.0;, 1.0;0.0;, 1.0;1.0;; }\n"
+    " MeshMaterialList {\n"
+    "  2; 2; 0, 1;;\n"
+    "  { Red }\n"
+    "  Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;;\n"
+    "   TextureFilename { \"stone.bmp\"; } }\n"
+    " }\n"
+    "}\n"
+    "Frame Top {\n"
+    " FrameTransformMatrix { 1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0,"
+    " 2.0,3.0,4.0,1.0;; }\n"
+    " { Quad }\n"
+    " Frame Child { Mesh Tri { 3; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;; 1; 3;0,1,2;;\n"
+    "  MeshVertexColors { 1; 2; 0.0;1.0;0.0;1.0;;; } } }\n"
+    "}\n";
+
+/* The names that the texture callback received. */
+static char tex_name[64];
+
+/* A texture callback: makes a texture of one green pixel. */
+static HRESULT CDECL on_texture(char *name, void *arg, LPDIRECT3DRMTEXTURE *out) {
+  static uint32_t texel = 0x0000FF00UL;
+  D3DRMIMAGE img;
+  memset(&img, 0, sizeof(img));
+  strncpy(tex_name, name, sizeof(tex_name) - 1);
+  img.width = img.height = 1;
+  img.aspectx = img.aspecty = 1;
+  img.depth = 32;
+  img.rgb = TRUE;
+  img.bytes_per_line = 4;
+  img.buffer1 = &texel;
+  img.red_mask = 0xFF0000UL;
+  img.green_mask = 0xFF00UL;
+  img.blue_mask = 0xFFUL;
+  return IDirect3DRM_CreateTexture((LPDIRECT3DRM)arg, &img, out);
+}
+
+/* The count of objects that the load callback received. */
+static int loaded_frames, loaded_meshes;
+
+/* A load callback: counts the frames and the mesh builders. */
+static void CDECL on_load(LPDIRECT3DRMOBJECT o, REFIID iid, LPVOID arg) {
+  (void)o;
+  CHECK(arg == (void *)&loaded_frames);
+  if (memcmp(iid, &IID_IDirect3DRMFrame, sizeof(GUID)) == 0)
+    loaded_frames++;
+  else if (memcmp(iid, &IID_IDirect3DRMMeshBuilder, sizeof(GUID)) == 0)
+    loaded_meshes++;
+}
+
+/* Checks the mesh "Quad" of xtext in a mesh builder. */
+static void check_quad(LPDIRECT3DRMMESHBUILDER mb, int textured) {
+  LPDIRECT3DRMFACEARRAY faces = NULL;
+  LPDIRECT3DRMFACE f = NULL;
+  LPDIRECT3DRMTEXTURE t = NULL;
+  LPDIRECT3DRMMATERIAL m = NULL;
+  D3DVECTOR v, n;
+  D3DVALUE u = 0.0f, tv = 0.0f;
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb) == 4);
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb) == 2);
+  CHECK(IDirect3DRMMeshBuilder_GetTextureCoordinates(mb, 1, &u, &tv) == D3DRM_OK);
+  CHECK(near(u, 0.0f) && near(tv, 0.0f));
+  CHECK(IDirect3DRMMeshBuilder_GetTextureCoordinates(mb, 3, &u, &tv) == D3DRM_OK);
+  CHECK(near(u, 1.0f) && near(tv, 1.0f));
+  CHECK(IDirect3DRMMeshBuilder_GetFaces(mb, &faces) == D3DRM_OK);
+  if (!faces)
+    return;
+  CHECK(IDirect3DRMFaceArray_GetSize(faces) == 2);
+  if (IDirect3DRMFaceArray_GetSize(faces) != 2) {
+    IDirect3DRMFaceArray_Release(faces);
+    return;
+  }
+  CHECK(IDirect3DRMFaceArray_GetElement(faces, 0, &f) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_GetColor(f) == 0xFFFF0000UL);
+  CHECK(IDirect3DRMFace_GetMaterial(f, &m) == D3DRM_OK && m);
+  if (m) {
+    CHECK(near(IDirect3DRMMaterial_GetPower(m), 8.0f));
+    IDirect3DRMMaterial_Release(m);
+  }
+  CHECK(IDirect3DRMFace_GetVertex(f, 2, &v, &n) == D3DRM_OK);
+  CHECK(vnear(&v, 1.0f, 1.0f, 0.0f) && vnear(&n, 0.0f, 0.0f, -1.0f));
+  IDirect3DRMFace_Release(f);
+  CHECK(IDirect3DRMFaceArray_GetElement(faces, 1, &f) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_GetColor(f) == 0xFF0000FFUL);
+  CHECK(IDirect3DRMFace_GetTexture(f, &t) == D3DRM_OK);
+  CHECK((t != NULL) == textured);
+  if (t)
+    IDirect3DRMTexture_Release(t);
+  IDirect3DRMFace_Release(f);
+  IDirect3DRMFaceArray_Release(faces);
+}
+
+/* Tests the Load and the Save methods with DirectX files. */
+static void test_xfile(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMMESHBUILDER mb = NULL, mb2 = NULL;
+  LPDIRECT3DRMMESHBUILDER3 mb3 = NULL;
+  LPDIRECT3DRMFRAME root = NULL, top = NULL, child = NULL;
+  LPDIRECT3DRMFRAME2 root2 = NULL;
+  LPDIRECT3DRMFRAMEARRAY kids = NULL;
+  LPDIRECT3DRMVISUALARRAY vis = NULL;
+  D3DRMLOADMEMORY mem;
+  D3DVECTOR p;
+  LPIID iids[2];
+  DWORD pos = 0;
+  char bad[] = "xof 0302txt 0032\nMesh { 3; 1.0;";
+  char zip[] = "xof 0302bzip0032 ";
+  int b;
+
+  mem.lpMemory = (LPVOID)xtext;
+  mem.dSize = sizeof(xtext) - 1;
+  CHECK(IDirect3DRM_CreateMeshBuilder(rm, &mb) == D3DRM_OK);
+  if (!mb)
+    return;
+  /* The first mesh of the file, with the texture of the callback. */
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, NULL, D3DRMLOAD_FROMMEMORY, on_texture, rm) ==
+        D3DRM_OK);
+  CHECK(strcmp(tex_name, "stone.bmp") == 0);
+  check_quad(mb, 1);
+  /* By name, and by position: the second mesh is in a frame. */
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, (LPVOID) "Tri",
+                                    D3DRMLOAD_FROMMEMORY | D3DRMLOAD_BYNAME, NULL, NULL) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb) == 3);
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb) == 1);
+  CHECK(IDirect3DRMMeshBuilder_GetColorSource(mb) == D3DRMCOLOR_FROMVERTEX);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexColor(mb, 2) == 0xFF00FF00UL);
+  pos = 1;
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, &pos, D3DRMLOAD_FROMMEMORY | D3DRMLOAD_BYPOSITION,
+                                    NULL, NULL) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb) == 3);
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, (LPVOID) "None",
+                                    D3DRMLOAD_FROMMEMORY | D3DRMLOAD_BYNAME, NULL, NULL) ==
+        D3DRMERR_NOTFOUND);
+  /* Files that are not correct. */
+  mem.lpMemory = bad;
+  mem.dSize = sizeof(bad) - 1;
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, NULL, D3DRMLOAD_FROMMEMORY, NULL, NULL) ==
+        D3DRMERR_BADFILE);
+  mem.lpMemory = zip;
+  mem.dSize = sizeof(zip) - 1;
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, NULL, D3DRMLOAD_FROMMEMORY, NULL, NULL) ==
+        D3DRMERR_BADFILE);
+  CHECK(IDirect3DRMMeshBuilder_Load(mb, (LPVOID) "nofile.x", NULL, D3DRMLOAD_FROMFILE, NULL,
+                                    NULL) == D3DRMERR_FILENOTFOUND);
+  mem.lpMemory = (LPVOID)xtext;
+  mem.dSize = sizeof(xtext) - 1;
+
+  /* A frame: the frame Top, its transform, its mesh and its child. */
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &root) == D3DRM_OK);
+  if (!root)
+    return;
+  CHECK(IDirect3DRMFrame_Load(root, &mem, NULL, D3DRMLOAD_FROMMEMORY, on_texture, rm) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetChildren(root, &kids) == D3DRM_OK);
+  CHECK(kids && IDirect3DRMFrameArray_GetSize(kids) == 1);
+  if (kids) {
+    CHECK(IDirect3DRMFrameArray_GetElement(kids, 0, &top) == D3DRM_OK);
+    IDirect3DRMFrameArray_Release(kids);
+  }
+  if (top) {
+    char name[16];
+    DWORD size = sizeof(name);
+    CHECK(IDirect3DRMFrame_GetName(top, &size, name) == D3DRM_OK && strcmp(name, "Top") == 0);
+    CHECK(IDirect3DRMFrame_GetPosition(top, root, &p) == D3DRM_OK && vnear(&p, 2.0f, 3.0f, 4.0f));
+    CHECK(IDirect3DRMFrame_GetVisuals(top, &vis) == D3DRM_OK);
+    CHECK(vis && IDirect3DRMVisualArray_GetSize(vis) == 1);
+    if (vis)
+      IDirect3DRMVisualArray_Release(vis);
+    CHECK(IDirect3DRMFrame_GetChildren(top, &kids) == D3DRM_OK);
+    CHECK(kids && IDirect3DRMFrameArray_GetSize(kids) == 1);
+    if (kids) {
+      CHECK(IDirect3DRMFrameArray_GetElement(kids, 0, &child) == D3DRM_OK);
+      IDirect3DRMFrameArray_Release(kids);
+    }
+    if (child)
+      IDirect3DRMFrame_Release(child);
+  }
+
+  /* IDirect3DRM::Load gives each frame and each mesh to the callback. */
+  iids[0] = (LPIID)&IID_IDirect3DRMFrame;
+  iids[1] = (LPIID)&IID_IDirect3DRMMeshBuilder;
+  CHECK(IDirect3DRM_Load(rm, &mem, NULL, iids, 2, D3DRMLOAD_FROMMEMORY, on_load, &loaded_frames,
+                         NULL, NULL, root) == D3DRM_OK);
+  CHECK(loaded_frames == 1 && loaded_meshes == 1);
+  CHECK(IDirect3DRM_Load(rm, &mem, NULL, iids, 1, D3DRMLOAD_FROMMEMORY | D3DRMLOAD_FIRST,
+                         on_load, &loaded_frames, NULL, NULL, NULL) == D3DRM_OK);
+  CHECK(loaded_frames == 2 && loaded_meshes == 1);
+
+  /* Save and load again, in the text format and the binary format. */
+  CHECK(IDirect3DRMMeshBuilder_QueryInterface(mb, &IID_IDirect3DRMMeshBuilder3, (void **)&mb3) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(root, &IID_IDirect3DRMFrame2, (void **)&root2) ==
+        D3DRM_OK);
+  for (b = 0; b < 2 && mb3 && root2 && top; b++) {
+    D3DRMXOFFORMAT fmt = b ? D3DRMXOF_BINARY : D3DRMXOF_TEXT;
+    LPDIRECT3DRMFRAME again = NULL;
+    CHECK(IDirect3DRMMeshBuilder_Load(mb, &mem, NULL, D3DRMLOAD_FROMMEMORY, on_texture, rm) ==
+          D3DRM_OK);
+    CHECK(IDirect3DRMMeshBuilder3_Save(mb3, "rmtest.x", fmt, D3DRMXOFSAVE_ALL) == D3DRM_OK);
+    CHECK(IDirect3DRM_CreateMeshBuilder(rm, &mb2) == D3DRM_OK);
+    if (mb2) {
+      CHECK(IDirect3DRMMeshBuilder_Load(mb2, (LPVOID) "rmtest.x", NULL, D3DRMLOAD_FROMFILE,
+                                        on_texture, rm) == D3DRM_OK);
+      check_quad(mb2, 1);
+      IDirect3DRMMeshBuilder_Release(mb2);
+    }
+    CHECK(IDirect3DRMFrame2_Save(root2, "rmtest.x", fmt, D3DRMXOFSAVE_ALL) == D3DRM_OK);
+    CHECK(IDirect3DRM_CreateFrame(rm, NULL, &again) == D3DRM_OK);
+    if (again) {
+      CHECK(IDirect3DRMFrame_Load(again, (LPVOID) "rmtest.x", NULL, D3DRMLOAD_FROMFILE, NULL,
+                                  NULL) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_GetChildren(again, &kids) == D3DRM_OK);
+      if (kids) {
+        LPDIRECT3DRMFRAME r = NULL;
+        CHECK(IDirect3DRMFrameArray_GetSize(kids) == 1);
+        CHECK(IDirect3DRMFrameArray_GetElement(kids, 0, &r) == D3DRM_OK);
+        IDirect3DRMFrameArray_Release(kids);
+        /* The saved root frame has the frame Top and its loaded copy. */
+        if (r) {
+          CHECK(IDirect3DRMFrame_GetChildren(r, &kids) == D3DRM_OK);
+          CHECK(kids && IDirect3DRMFrameArray_GetSize(kids) == 2);
+          if (kids)
+            IDirect3DRMFrameArray_Release(kids);
+          IDirect3DRMFrame_Release(r);
+        }
+      }
+      IDirect3DRMFrame_Release(again);
+    }
+  }
+  remove("rmtest.x");
+  if (mb3)
+    IDirect3DRMMeshBuilder3_Release(mb3);
+  if (root2)
+    IDirect3DRMFrame2_Release(root2);
+  if (top)
+    IDirect3DRMFrame_Release(top);
+  CHECK(IDirect3DRMFrame_Release(root) == 0);
+  CHECK(IDirect3DRMMeshBuilder_Release(mb) == 0);
+}
+
 /* Runs all retained mode tests and prints PASS d3drm when they pass. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
@@ -527,6 +781,7 @@ int main(void) {
     test_objects(rm);
     test_frames(rm);
     test_meshes(rm);
+    test_xfile(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);

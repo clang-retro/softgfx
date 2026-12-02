@@ -171,6 +171,9 @@ Part 2: DirectX files (`.x`, the text format and the binary format)
 for the `Load` methods, animations and animation sets, interpolators,
 picking, shadows, user visuals, decals and progressive meshes.
 
+The first step of part 2 is done: DirectX files in the text format and
+the binary format, for the `Load` and `Save` methods.
+
 ## Limits of milestone 1
 
 - Win16 has no huge model. A surface or a DIB is at most 64 KiB in
