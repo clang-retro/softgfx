@@ -24,7 +24,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | --- | --- | --- | --- |
 | WinG 1.0 | `wing.h` | `libsgfx-wing.a` | Milestone 1 |
 | DirectDraw (DirectX 3 to 7) | `ddraw.h` | `libsgfx-ddraw.a` | Milestone 1 |
-| Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (DirectX 3, 5 and 6 done) |
+| Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (done) |
 | DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
 | DirectInput | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
@@ -102,7 +102,11 @@ Refer to [directdraw.md](directdraw.md). Its second step is done:
 Direct3D of DirectX 6 (`IDirect3D3`, `IDirect3DDevice3`,
 `IDirect3DViewport3`, `IDirect3DMaterial3`, `IDirect3DVertexBuffer`),
 flexible vertices, texture stages and stencil buffers. Its last step
-is Direct3D of DirectX 7.
+is done: Direct3D of DirectX 7 (`IDirect3D7`, `IDirect3DDevice7`,
+`IDirect3DVertexBuffer7`), with the lights of the device, vertex
+blending, texture transforms, user clip planes and state blocks.
+
+Milestone 2 is done.
 
 ## Milestone 3
 

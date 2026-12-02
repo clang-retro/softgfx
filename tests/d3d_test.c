@@ -1250,6 +1250,450 @@ static void test_dx6(LPDIRECTDRAW dd) {
 }
 
 /* Runs the tests. */
+static int dev7_count;
+
+/* Counts the devices of DirectX 7 and checks their descriptions. */
+static HRESULT WINAPI count_devices7(LPSTR desc, LPSTR name, LPD3DDEVICEDESC7 d, LPVOID ctx) {
+  (void)desc;
+  (void)name;
+  (void)ctx;
+  CHECK(d->dwMaxActiveLights == 8 && d->wMaxUserClipPlanes == 6);
+  CHECK(d->wMaxTextureBlendStages == 2);
+  if (same_guid(&d->deviceGUID, &IID_IDirect3DTnLHalDevice))
+    CHECK(d->dwDevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT);
+  dev7_count++;
+  return D3DENUMRET_OK;
+}
+
+/* A vertex with a position and a color. */
+typedef struct {
+  float x, y, z;
+  DWORD c;
+} pc_vertex;
+
+/* A vertex with a position, a normal and a color. */
+typedef struct {
+  float x, y, z;
+  float nx, ny, nz;
+  DWORD c;
+} pnc_vertex;
+
+/* A vertex with a position, one blend weight and a color. */
+typedef struct {
+  float x, y, z, b;
+  DWORD c;
+} pbc_vertex;
+
+/* A vertex with a position, a color and texture coordinates. */
+typedef struct {
+  float x, y, z;
+  DWORD c;
+  float u, v;
+} pct_vertex;
+
+/* Gives the x and y of the corner i of the full clip rectangle, in the
+ * order of a triangle strip that is clockwise on the screen. */
+static void corner(int i, float *x, float *y) {
+  *x = (i & 1) ? 1.0f : -1.0f;
+  *y = (i & 2) ? -1.0f : 1.0f;
+}
+
+/* Draws the full clip rectangle at z 0.5 with the color c (no normal). */
+static HRESULT quad7(LPDIRECT3DDEVICE7 dev, DWORD c) {
+  pc_vertex v[4];
+  int i;
+  for (i = 0; i < 4; i++) {
+    corner(i, &v[i].x, &v[i].y);
+    v[i].z = 0.5f;
+    v[i].c = c;
+  }
+  return dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_XYZ | D3DFVF_DIFFUSE, v, 4,
+                                    0);
+}
+
+/* Draws the full clip rectangle with normals to the camera. With
+ * color 0, the vertices have no color. */
+static HRESULT quad7n(LPDIRECT3DDEVICE7 dev, DWORD c) {
+  pnc_vertex v[4];
+  int i;
+  for (i = 0; i < 4; i++) {
+    corner(i, &v[i].x, &v[i].y);
+    v[i].z = 0.5f;
+    v[i].nx = v[i].ny = 0.0f;
+    v[i].nz = -1.0f;
+    v[i].c = c;
+  }
+  if (c)
+    return dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP,
+                                      D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_DIFFUSE, v, 4, 0);
+  {
+    struct {
+      float x, y, z, nx, ny, nz;
+    } w[4];
+    for (i = 0; i < 4; i++) {
+      w[i].x = v[i].x;
+      w[i].y = v[i].y;
+      w[i].z = v[i].z;
+      w[i].nx = w[i].ny = 0.0f;
+      w[i].nz = -1.0f;
+    }
+    return dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_XYZ | D3DFVF_NORMAL, w, 4,
+                                      0);
+  }
+}
+
+/* Draws the full clip rectangle with the texture coordinates (u, v) at
+ * all the corners. */
+static HRESULT quad7t(LPDIRECT3DDEVICE7 dev, float u, float t) {
+  pct_vertex v[4];
+  int i;
+  for (i = 0; i < 4; i++) {
+    corner(i, &v[i].x, &v[i].y);
+    v[i].z = 0.5f;
+    v[i].c = 0xFFFFFFFFUL;
+    v[i].u = u;
+    v[i].v = t;
+  }
+  return dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP,
+                                    D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1, v, 4, 0);
+}
+
+/* Clears the full viewport of dev to the color c. */
+static void clear7(LPDIRECT3DDEVICE7 dev, DWORD c) {
+  CHECK(dev->lpVtbl->Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, c, 1.0f, 0) ==
+        D3D_OK);
+}
+
+/* Sets m to the identity. */
+static void ident(D3DMATRIX *m) {
+  memset(m, 0, sizeof(*m));
+  m->_11 = m->_22 = m->_33 = m->_44 = 1.0f;
+}
+
+/* Tests IDirect3D7, IDirect3DDevice7 (lights, material, viewport, clip
+ * planes, vertex blending, texture transforms, state blocks) and
+ * IDirect3DVertexBuffer7. */
+static void test_dx7(LPDIRECTDRAW dd) {
+  LPDIRECTDRAW7 dd7 = NULL;
+  LPDIRECT3D7 d3d = NULL, d3d_got = NULL;
+  LPDIRECT3DDEVICE7 dev = NULL;
+  LPDIRECTDRAWSURFACE rt, z, ts, ts2;
+  LPDIRECTDRAWSURFACE7 rt7 = NULL, ts7 = NULL, ts27 = NULL, got7 = NULL;
+  LPDIRECT3DVERTEXBUFFER7 vb = NULL, tvb = NULL;
+  D3DDEVICEDESC7 desc;
+  D3DVIEWPORT7 v;
+  D3DMATERIAL7 m;
+  D3DLIGHT7 l, lg;
+  D3DMATRIX mx;
+  D3DVERTEXBUFFERDESC vbd;
+  D3DDRAWPRIMITIVESTRIDEDDATA sd;
+  D3DVALUE plane[4] = {1.0f, 0.0f, 0.0f, 0.0f}, pg[4];
+  DWORD val, h, h2, h3, info[4];
+  BOOL on;
+  pbc_vertex bv[4];
+  pc_vertex *pv;
+  WORD idx[6] = {0, 1, 2, 1, 3, 2};
+  void *p;
+  int i;
+
+  CHECK(dd->lpVtbl->QueryInterface(dd, &IID_IDirectDraw7, (void **)&dd7) == DD_OK);
+  if (!dd7)
+    return;
+  CHECK(dd7->lpVtbl->QueryInterface(dd7, &IID_IDirect3D7, (void **)&d3d) == DD_OK);
+  if (!d3d) {
+    dd7->lpVtbl->Release(dd7);
+    return;
+  }
+  dev7_count = 0;
+  CHECK(d3d->lpVtbl->EnumDevices(d3d, count_devices7, NULL) == D3D_OK);
+  CHECK(dev7_count == 3);
+
+  rt = surface(dd, RT, RT, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE, NULL);
+  z = surface(dd, RT, RT, DDSCAPS_ZBUFFER, NULL);
+  CHECK(rt->lpVtbl->AddAttachedSurface(rt, z) == DD_OK);
+  CHECK(rt->lpVtbl->QueryInterface(rt, &IID_IDirectDrawSurface7, (void **)&rt7) == DD_OK);
+  CHECK(d3d->lpVtbl->CreateDevice(d3d, &IID_IDirect3DTnLHalDevice, rt7, &dev) == D3D_OK);
+  if (!dev)
+    goto done;
+  CHECK(dev->lpVtbl->GetCaps(dev, &desc) == D3D_OK);
+  CHECK(same_guid(&desc.deviceGUID, &IID_IDirect3DTnLHalDevice));
+  CHECK(dev->lpVtbl->GetDirect3D(dev, &d3d_got) == D3D_OK && d3d_got == d3d);
+  if (d3d_got)
+    d3d_got->lpVtbl->Release(d3d_got);
+  CHECK(dev->lpVtbl->GetRenderTarget(dev, &got7) == D3D_OK && got7 == rt7);
+  if (got7)
+    got7->lpVtbl->Release(got7);
+  CHECK(dev->lpVtbl->GetInfo(dev, D3DDEVINFOID_TEXTUREMANAGER, info, sizeof(info)) == S_FALSE);
+
+  /* The default states and the default viewport. */
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_LIGHTING, &val) == D3D_OK && val);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_SPECULARENABLE, &val) == D3D_OK &&
+        !val);
+  CHECK(dev->lpVtbl->GetViewport(dev, &v) == D3D_OK);
+  CHECK(v.dwX == 0 && v.dwWidth == RT && v.dwHeight == RT && v.dvMaxZ == 1.0f);
+
+  CHECK(dev->lpVtbl->BeginScene(dev) == D3D_OK);
+  /* Clear, and unlit vertices without a viewport object. */
+  clear7(dev, 0xFF0000FFUL);
+  CHECK(pixel(rt, 5, 5) == 0x001F);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, FALSE);
+  CHECK(quad7(dev, 0xFFFF0000UL) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0xF800 && pixel(rt, 60, 60) == 0xF800);
+
+  /* Lights and the material of the device. */
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, TRUE);
+  memset(&m, 0, sizeof(m));
+  m.diffuse.g = 1.0f;
+  m.diffuse.a = 1.0f;
+  CHECK(dev->lpVtbl->SetMaterial(dev, &m) == D3D_OK);
+  memset(&l, 0, sizeof(l));
+  l.dltType = D3DLIGHT_DIRECTIONAL;
+  l.dcvDiffuse.r = l.dcvDiffuse.g = l.dcvDiffuse.b = 1.0f;
+  l.dvDirection.z = 1.0f;
+  CHECK(dev->lpVtbl->SetLight(dev, 0, &l) == D3D_OK);
+  CHECK(dev->lpVtbl->GetLight(dev, 0, &lg) == D3D_OK && lg.dltType == D3DLIGHT_DIRECTIONAL);
+  CHECK(dev->lpVtbl->GetLight(dev, 5, &lg) == DDERR_INVALIDPARAMS);
+  CHECK(dev->lpVtbl->GetLightEnable(dev, 0, &on) == D3D_OK && !on);
+  l.dltType = D3DLIGHT_PARALLELPOINT;
+  CHECK(dev->lpVtbl->SetLight(dev, 1, &l) == DDERR_INVALIDPARAMS);
+  clear7(dev, 0);
+  CHECK(quad7n(dev, 0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x0000); /* the light is off */
+  CHECK(dev->lpVtbl->LightEnable(dev, 0, TRUE) == D3D_OK);
+  CHECK(dev->lpVtbl->GetLightEnable(dev, 0, &on) == D3D_OK && on);
+  CHECK(quad7n(dev, 0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x07E0);
+  /* The color of the vertices replaces the diffuse color of the
+   * material (D3DRENDERSTATE_COLORVERTEX). */
+  CHECK(quad7n(dev, 0xFF0000FFUL) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x001F);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_COLORVERTEX, FALSE);
+  CHECK(quad7n(dev, 0xFF0000FFUL) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x07E0);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_COLORVERTEX, TRUE);
+  /* LightEnable makes a light that does not exist: a white directional
+   * light along z. */
+  CHECK(dev->lpVtbl->LightEnable(dev, 0, FALSE) == D3D_OK);
+  CHECK(dev->lpVtbl->LightEnable(dev, 7, TRUE) == D3D_OK);
+  clear7(dev, 0);
+  CHECK(quad7n(dev, 0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x07E0);
+  CHECK(dev->lpVtbl->LightEnable(dev, 7, FALSE) == D3D_OK);
+  /* The ambient light and the ambient color of the material. A vertex
+   * without a normal is lit too. */
+  m.ambient.r = 1.0f;
+  dev->lpVtbl->SetMaterial(dev, &m);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_AMBIENT, 0xFFFFFFFFUL);
+  CHECK(quad7(dev, 0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0xF800);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_AMBIENT, 0);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, FALSE);
+
+  /* The viewport. */
+  clear7(dev, 0);
+  v.dwX = 0;
+  v.dwY = 0;
+  v.dwWidth = RT / 2;
+  v.dwHeight = RT;
+  v.dvMinZ = 0.0f;
+  v.dvMaxZ = 1.0f;
+  CHECK(dev->lpVtbl->SetViewport(dev, &v) == D3D_OK);
+  clear7(dev, 0xFF0000FFUL);
+  v.dwWidth = RT;
+  CHECK(dev->lpVtbl->SetViewport(dev, &v) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x001F && pixel(rt, 60, 5) == 0x0000);
+  v.dwWidth = RT / 2;
+  dev->lpVtbl->SetViewport(dev, &v);
+  CHECK(quad7(dev, 0xFFFF0000UL) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0xF800 && pixel(rt, 60, 5) == 0x0000);
+  v.dwWidth = RT + 1;
+  CHECK(dev->lpVtbl->SetViewport(dev, &v) == DDERR_INVALIDPARAMS);
+  v.dwWidth = RT;
+  dev->lpVtbl->SetViewport(dev, &v);
+
+  /* A user clip plane: x >= 0 in world space. */
+  CHECK(dev->lpVtbl->SetClipPlane(dev, 0, plane) == D3D_OK);
+  CHECK(dev->lpVtbl->GetClipPlane(dev, 0, pg) == D3D_OK && pg[0] == 1.0f);
+  CHECK(dev->lpVtbl->SetClipPlane(dev, 6, plane) == DDERR_INVALIDPARAMS);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_CLIPPLANEENABLE, D3DCLIPPLANE0);
+  clear7(dev, 0);
+  CHECK(quad7(dev, 0xFFFF0000UL) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x0000 && pixel(rt, 60, 5) == 0xF800);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_CLIPPLANEENABLE, 0);
+
+  /* Vertex blending: weight 1 uses the world matrix, weight 0 uses
+   * WORLD1, which moves the vertices out of the view. */
+  ident(&mx);
+  mx._41 = 10.0f;
+  CHECK(dev->lpVtbl->SetTransform(dev, D3DTRANSFORMSTATE_WORLD1, &mx) == D3D_OK);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_VERTEXBLEND, D3DVBLEND_1WEIGHT);
+  for (i = 0; i < 4; i++) {
+    corner(i, &bv[i].x, &bv[i].y);
+    bv[i].z = 0.5f;
+    bv[i].b = 1.0f;
+    bv[i].c = 0xFF00FF00UL;
+  }
+  clear7(dev, 0);
+  CHECK(dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_XYZB1 | D3DFVF_DIFFUSE, bv, 4,
+                                   0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x07E0);
+  for (i = 0; i < 4; i++)
+    bv[i].b = 0.0f;
+  clear7(dev, 0);
+  CHECK(dev->lpVtbl->DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_XYZB1 | D3DFVF_DIFFUSE, bv, 4,
+                                   0) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x0000);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_VERTEXBLEND, D3DVBLEND_DISABLE);
+
+  /* Textures are surfaces. The texture has a red and a blue texel. */
+  ts = surface(dd, 2, 1, DDSCAPS_TEXTURE, NULL);
+  set_pixel(ts, 0, 0, 0xF800);
+  set_pixel(ts, 1, 0, 0x001F);
+  CHECK(ts->lpVtbl->QueryInterface(ts, &IID_IDirectDrawSurface7, (void **)&ts7) == DD_OK);
+  CHECK(dev->lpVtbl->SetTexture(dev, 0, ts7) == D3D_OK);
+  CHECK(dev->lpVtbl->GetTexture(dev, 0, &got7) == D3D_OK && got7 == ts7);
+  if (got7)
+    got7->lpVtbl->Release(got7);
+  CHECK(quad7t(dev, 0.25f, 0.5f) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0xF800);
+  /* A texture transform of 2D coordinates: the third row moves u. */
+  ident(&mx);
+  mx._31 = 0.5f;
+  CHECK(dev->lpVtbl->SetTransform(dev, D3DTRANSFORMSTATE_TEXTURE0, &mx) == D3D_OK);
+  dev->lpVtbl->SetTextureStageState(dev, 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+  CHECK(quad7t(dev, 0.25f, 0.5f) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0x001F);
+  /* Coordinates from the camera-space position: u = x / 2 + 0.5. */
+  ident(&mx);
+  mx._11 = 0.5f;
+  mx._41 = 0.5f;
+  dev->lpVtbl->SetTransform(dev, D3DTRANSFORMSTATE_TEXTURE0, &mx);
+  dev->lpVtbl->SetTextureStageState(dev, 0, D3DTSS_TEXCOORDINDEX,
+                                    D3DTSS_TCI_CAMERASPACEPOSITION);
+  CHECK(quad7t(dev, 0.0f, 0.0f) == D3D_OK);
+  CHECK(pixel(rt, 5, 5) == 0xF800 && pixel(rt, 60, 5) == 0x001F);
+  dev->lpVtbl->SetTextureStageState(dev, 0, D3DTSS_TEXCOORDINDEX, 0);
+  dev->lpVtbl->SetTextureStageState(dev, 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+  /* Load copies the pixels of a texture. */
+  ts2 = surface(dd, 2, 1, DDSCAPS_TEXTURE, NULL);
+  CHECK(ts2->lpVtbl->QueryInterface(ts2, &IID_IDirectDrawSurface7, (void **)&ts27) == DD_OK);
+  CHECK(dev->lpVtbl->Load(dev, ts27, NULL, ts7, NULL, 0) == D3D_OK);
+  CHECK(pixel(ts2, 0, 0) == 0xF800 && pixel(ts2, 1, 0) == 0x001F);
+  CHECK(dev->lpVtbl->SetTexture(dev, 0, NULL) == D3D_OK);
+
+  /* State blocks. */
+  CHECK(dev->lpVtbl->CreateStateBlock(dev, D3DSBT_ALL, &h) == D3D_OK);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, TRUE);
+  CHECK(dev->lpVtbl->ApplyStateBlock(dev, h) == D3D_OK);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_LIGHTING, &val) == D3D_OK && !val);
+  CHECK(dev->lpVtbl->EndStateBlock(dev, &h2) == D3DERR_NOTINBEGINSTATEBLOCK);
+  CHECK(dev->lpVtbl->BeginStateBlock(dev) == D3D_OK);
+  CHECK(dev->lpVtbl->BeginStateBlock(dev) == D3DERR_INBEGINSTATEBLOCK);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+  CHECK(dev->lpVtbl->ApplyStateBlock(dev, h) == D3DERR_INBEGINSTATEBLOCK);
+  CHECK(dev->lpVtbl->EndStateBlock(dev, &h2) == D3D_OK);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_CULLMODE, &val) == D3D_OK &&
+        val == D3DCULL_CCW); /* recorded, not set */
+  CHECK(dev->lpVtbl->ApplyStateBlock(dev, h2) == D3D_OK);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_CULLMODE, &val) == D3D_OK &&
+        val == D3DCULL_NONE);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_CULLMODE, D3DCULL_CW);
+  CHECK(dev->lpVtbl->CaptureStateBlock(dev, h2) == D3D_OK);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_CULLMODE, D3DCULL_CCW);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, TRUE);
+  dev->lpVtbl->ApplyStateBlock(dev, h2);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_CULLMODE, &val) == D3D_OK &&
+        val == D3DCULL_CW);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_LIGHTING, &val) == D3D_OK && val);
+  CHECK(dev->lpVtbl->DeleteStateBlock(dev, h2) == D3D_OK);
+  CHECK(dev->lpVtbl->ApplyStateBlock(dev, h2) == D3DERR_INVALIDSTATEBLOCK);
+  /* A pixel block keeps ZENABLE, but not LIGHTING. A vertex block
+   * keeps the lights. */
+  CHECK(dev->lpVtbl->CreateStateBlock(dev, D3DSBT_PIXELSTATE, &h2) == D3D_OK);
+  dev->lpVtbl->LightEnable(dev, 0, TRUE);
+  CHECK(dev->lpVtbl->CreateStateBlock(dev, D3DSBT_VERTEXSTATE, &h3) == D3D_OK);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_ZENABLE, FALSE);
+  dev->lpVtbl->SetRenderState(dev, D3DRENDERSTATE_LIGHTING, FALSE);
+  dev->lpVtbl->LightEnable(dev, 0, FALSE);
+  dev->lpVtbl->ApplyStateBlock(dev, h2);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_ZENABLE, &val) == D3D_OK && val);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_LIGHTING, &val) == D3D_OK && !val);
+  dev->lpVtbl->ApplyStateBlock(dev, h3);
+  CHECK(dev->lpVtbl->GetLightEnable(dev, 0, &on) == D3D_OK && on);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_LIGHTING, &val) == D3D_OK && val);
+  dev->lpVtbl->ApplyStateBlock(dev, h); /* all the states of the start */
+  CHECK(dev->lpVtbl->GetLightEnable(dev, 0, &on) == D3D_OK && !on);
+  CHECK(dev->lpVtbl->GetRenderState(dev, D3DRENDERSTATE_CULLMODE, &val) == D3D_OK &&
+        val == D3DCULL_CCW);
+
+  /* IDirect3DVertexBuffer7. */
+  memset(&vbd, 0, sizeof(vbd));
+  vbd.dwSize = sizeof(vbd);
+  vbd.dwFVF = D3DFVF_XYZ | D3DFVF_DIFFUSE;
+  vbd.dwNumVertices = 8;
+  CHECK(d3d->lpVtbl->CreateVertexBuffer(d3d, &vbd, &vb, 0) == D3D_OK);
+  if (vb) {
+    CHECK(vb->lpVtbl->Lock(vb, DDLOCK_WAIT, &p, NULL) == D3D_OK);
+    pv = (pc_vertex *)p;
+    for (i = 0; i < 8; i++) {
+      corner(i & 3, &pv[i].x, &pv[i].y);
+      pv[i].z = 0.5f;
+      pv[i].c = i < 4 ? 0xFFFF0000UL : 0xFF00FF00UL;
+    }
+    pv[0].x = pv[0].y = 0.0f; /* for ProcessVertices */
+    CHECK(vb->lpVtbl->Unlock(vb) == D3D_OK);
+    clear7(dev, 0);
+    CHECK(dev->lpVtbl->DrawPrimitiveVB(dev, D3DPT_TRIANGLESTRIP, vb, 4, 4, 0) == D3D_OK);
+    CHECK(pixel(rt, 5, 5) == 0x07E0);
+    CHECK(dev->lpVtbl->DrawPrimitiveVB(dev, D3DPT_TRIANGLESTRIP, vb, 6, 4, 0) ==
+          DDERR_INVALIDPARAMS);
+    clear7(dev, 0);
+    CHECK(dev->lpVtbl->DrawIndexedPrimitiveVB(dev, D3DPT_TRIANGLELIST, vb, 4, 4, idx, 6, 0) ==
+          D3D_OK);
+    CHECK(pixel(rt, 5, 5) == 0x07E0 && pixel(rt, 60, 60) == 0x07E0);
+    vbd.dwFVF = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
+    CHECK(d3d->lpVtbl->CreateVertexBuffer(d3d, &vbd, &tvb, 0) == D3D_OK);
+  }
+  if (tvb) {
+    tc_vertex *o;
+    CHECK(tvb->lpVtbl->ProcessVertices(tvb, D3DVOP_TRANSFORM, 0, 4, vb, 0, dev, 0) == D3D_OK);
+    CHECK(tvb->lpVtbl->Lock(tvb, DDLOCK_WAIT, &p, NULL) == D3D_OK);
+    o = (tc_vertex *)p;
+    CHECK(o[0].x == RT / 2 && o[0].y == RT / 2 && o[0].z == 0.5f && o[0].c == 0xFFFF0000UL);
+    tvb->lpVtbl->Unlock(tvb);
+    memset(&sd, 0, sizeof(sd));
+    sd.position.lpvData = &bv[0].x;
+    sd.position.dwStride = sizeof(bv[0]);
+    sd.diffuse.lpvData = &bv[0].c;
+    sd.diffuse.dwStride = sizeof(bv[0]);
+    bv[0].x = 1.0f;
+    bv[0].y = -1.0f;
+    CHECK(tvb->lpVtbl->ProcessVerticesStrided(tvb, D3DVOP_TRANSFORM, 1, 1, &sd,
+                                              D3DFVF_XYZ | D3DFVF_DIFFUSE, dev, 0) == D3D_OK);
+    CHECK(tvb->lpVtbl->Lock(tvb, DDLOCK_WAIT, &p, NULL) == D3D_OK);
+    o = (tc_vertex *)p;
+    CHECK(o[1].x == RT && o[1].y == RT && o[1].c == 0xFF00FF00UL);
+    tvb->lpVtbl->Unlock(tvb);
+    CHECK(tvb->lpVtbl->Release(tvb) == 0);
+  }
+  if (vb)
+    CHECK(vb->lpVtbl->Release(vb) == 0);
+  CHECK(dev->lpVtbl->EndScene(dev) == D3D_OK);
+
+  CHECK(dev->lpVtbl->Release(dev) == 0);
+  ts27->lpVtbl->Release(ts27);
+  ts2->lpVtbl->Release(ts2);
+  ts7->lpVtbl->Release(ts7);
+  ts->lpVtbl->Release(ts);
+done:
+  if (rt7)
+    rt7->lpVtbl->Release(rt7);
+  z->lpVtbl->Release(z);
+  rt->lpVtbl->Release(rt);
+  d3d->lpVtbl->Release(d3d);
+  dd7->lpVtbl->Release(dd7);
+}
+
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3d test", 320, 200);
   LPDIRECTDRAW dd = NULL;
@@ -1262,6 +1706,7 @@ int main(void) {
     test_pipeline(dd);
     test_execute(dd);
     test_dx6(dd);
+    test_dx7(dd);
     CHECK(dd->lpVtbl->Release(dd) == 0);
     SgfxDestroyWindow(hwnd);
   }

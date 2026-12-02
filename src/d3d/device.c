@@ -399,124 +399,223 @@ static GLenum gl_fog(DWORD m) {
   }
 }
 
-/* Sets the GL lights of the current viewport. The modelview matrix is
- * the view matrix, because D3D gives the lights in world space. */
+/* Copies the color c to f (3 values). */
+static void rgb_of(float *f, const D3DCOLORVALUE *c) {
+  f[0] = c->r;
+  f[1] = c->g;
+  f[2] = c->b;
+}
+
+/* Copies the vector v to f. */
+static void vec_of(float *f, const D3DVECTOR *v) {
+  f[0] = v->x;
+  f[1] = v->y;
+  f[2] = v->z;
+}
+
+/* Fills out with the lights that are on (at most D3D_MAX_LIGHTS): the
+ * lights of the device in DirectX 7, else the active lights of the
+ * current viewport. Gives their number. */
+int d3d_device_lights(const d3d_device *dev, d3d_lightinfo *out) {
+  int n = 0;
+  if (dev->dx7) {
+    DWORD i;
+    for (i = 0; i < dev->nlights7 && n < D3D_MAX_LIGHTS; i++) {
+      const d3d_light7 *e = &dev->lights7[i];
+      d3d_lightinfo *o = &out[n];
+      if (!e->set || !e->on)
+        continue;
+      o->type = e->l.dltType == D3DLIGHT_PARALLELPOINT ? D3DLIGHT_POINT : (DWORD)e->l.dltType;
+      if (o->type != D3DLIGHT_POINT && o->type != D3DLIGHT_SPOT &&
+          o->type != D3DLIGHT_DIRECTIONAL)
+        continue;
+      rgb_of(o->diffuse, &e->l.dcvDiffuse);
+      rgb_of(o->specular, &e->l.dcvSpecular);
+      rgb_of(o->ambient, &e->l.dcvAmbient);
+      vec_of(o->pos, &e->l.dvPosition);
+      vec_of(o->dir, &e->l.dvDirection);
+      o->range = e->l.dvRange;
+      o->falloff = e->l.dvFalloff;
+      o->att[0] = e->l.dvAttenuation0;
+      o->att[1] = e->l.dvAttenuation1;
+      o->att[2] = e->l.dvAttenuation2;
+      o->theta = e->l.dvTheta;
+      o->phi = e->l.dvPhi;
+      n++;
+    }
+  } else {
+    const d3d_light *l;
+    for (l = dev->cur ? dev->cur->lights : NULL; l && n < D3D_MAX_LIGHTS; l = l->next) {
+      const D3DLIGHT2 *d = &l->l;
+      d3d_lightinfo *o = &out[n];
+      if (!(d->dwFlags & D3DLIGHT_ACTIVE) || !d->dltType)
+        continue;
+      o->type = (d->dltType == D3DLIGHT_PARALLELPOINT) ? D3DLIGHT_POINT
+                : (d->dltType == D3DLIGHT_GLSPOT)      ? D3DLIGHT_SPOT
+                                                       : (DWORD)d->dltType;
+      rgb_of(o->diffuse, &d->dcvColor);
+      if (d->dwFlags & D3DLIGHT_NO_SPECULAR)
+        o->specular[0] = o->specular[1] = o->specular[2] = 0.0f;
+      else
+        rgb_of(o->specular, &d->dcvColor);
+      o->ambient[0] = o->ambient[1] = o->ambient[2] = 0.0f;
+      vec_of(o->pos, &d->dvPosition);
+      vec_of(o->dir, &d->dvDirection);
+      o->range = d->dvRange;
+      o->falloff = d->dvFalloff;
+      o->att[0] = d->dvAttenuation0;
+      o->att[1] = d->dvAttenuation1;
+      o->att[2] = d->dvAttenuation2;
+      o->theta = d->dvTheta;
+      o->phi = d->dvPhi;
+      n++;
+    }
+  }
+  return n;
+}
+
+/* Fills m with the material of the lights: the material of the device
+ * in DirectX 7, else the material of the light state. Gives 0 when the
+ * device has no material. */
+int d3d_device_material(const d3d_device *dev, D3DMATERIAL7 *m) {
+  const d3d_material *mat;
+  if (dev->dx7) {
+    *m = dev->mat7;
+    return 1;
+  }
+  mat = d3d_material_get(dev->ls[D3DLIGHTSTATE_MATERIAL]);
+  if (!mat)
+    return 0;
+  m->diffuse = mat->m.diffuse;
+  m->ambient = mat->m.ambient;
+  m->specular = mat->m.specular;
+  m->emissive = mat->m.emissive;
+  m->power = mat->m.power;
+  return 1;
+}
+
+/* Gives the ambient light: the render state in DirectX 7, else the
+ * light state. */
+DWORD d3d_device_ambient(const d3d_device *dev) {
+  return dev->dx7 ? dev->rs[D3DRENDERSTATE_AMBIENT] : dev->ls[D3DLIGHTSTATE_AMBIENT];
+}
+
+/* Sets the GL lights. The modelview matrix is the view matrix, because
+ * D3D gives the lights in world space. */
 static void set_lights(d3d_device *dev) {
-  d3d_light *l;
-  int n = 0, i;
-  GLfloat zero[4] = {0, 0, 0, 1};
-  for (l = dev->cur ? dev->cur->lights : NULL; l && n < D3D_MAX_LIGHTS; l = l->next) {
-    const D3DLIGHT2 *d = &l->l;
-    GLenum id = (GLenum)(GL_LIGHT0 + n);
+  d3d_lightinfo li[D3D_MAX_LIGHTS];
+  int n = d3d_device_lights(dev, li), i;
+  for (i = 0; i < n; i++) {
+    const d3d_lightinfo *d = &li[i];
+    GLenum id = (GLenum)(GL_LIGHT0 + i);
     GLfloat col[4], pos[4];
-    if (!(d->dwFlags & D3DLIGHT_ACTIVE) || !d->dltType)
-      continue;
-    col[0] = d->dcvColor.r;
-    col[1] = d->dcvColor.g;
-    col[2] = d->dcvColor.b;
     col[3] = 1.0f;
     glEnable(id);
-    glLightfv(id, GL_AMBIENT, zero);
+    memcpy(col, d->ambient, sizeof(d->ambient));
+    glLightfv(id, GL_AMBIENT, col);
+    memcpy(col, d->diffuse, sizeof(d->diffuse));
     glLightfv(id, GL_DIFFUSE, col);
-    glLightfv(id, GL_SPECULAR, (d->dwFlags & D3DLIGHT_NO_SPECULAR) ? zero : col);
-    if (d->dltType == D3DLIGHT_DIRECTIONAL) {
-      pos[0] = -d->dvDirection.x;
-      pos[1] = -d->dvDirection.y;
-      pos[2] = -d->dvDirection.z;
+    memcpy(col, d->specular, sizeof(d->specular));
+    glLightfv(id, GL_SPECULAR, col);
+    if (d->type == D3DLIGHT_DIRECTIONAL) {
+      pos[0] = -d->dir[0];
+      pos[1] = -d->dir[1];
+      pos[2] = -d->dir[2];
       pos[3] = 0.0f;
     } else {
-      pos[0] = d->dvPosition.x;
-      pos[1] = d->dvPosition.y;
-      pos[2] = d->dvPosition.z;
+      memcpy(pos, d->pos, sizeof(d->pos));
       pos[3] = 1.0f;
     }
     glLightfv(id, GL_POSITION, pos);
-    if (d->dltType == D3DLIGHT_SPOT || d->dltType == D3DLIGHT_GLSPOT) {
-      GLfloat dir[3];
-      GLfloat cut = d->dvPhi * 0.5f * 57.29578f;
-      dir[0] = d->dvDirection.x;
-      dir[1] = d->dvDirection.y;
-      dir[2] = d->dvDirection.z;
-      glLightfv(id, GL_SPOT_DIRECTION, dir);
+    if (d->type == D3DLIGHT_SPOT) {
+      GLfloat cut = d->phi * 0.5f * 57.29578f;
+      glLightfv(id, GL_SPOT_DIRECTION, d->dir);
       glLightf(id, GL_SPOT_CUTOFF, cut > 90.0f ? 90.0f : (cut < 0.0f ? 0.0f : cut));
-      glLightf(id, GL_SPOT_EXPONENT, d->dvFalloff > 0.0f ? 1.0f : 0.0f);
+      glLightf(id, GL_SPOT_EXPONENT, d->falloff > 0.0f ? 1.0f : 0.0f);
     } else {
       glLightf(id, GL_SPOT_CUTOFF, 180.0f);
     }
-    if (d->dltType == D3DLIGHT_DIRECTIONAL ||
-        (d->dvAttenuation0 == 0.0f && d->dvAttenuation1 == 0.0f && d->dvAttenuation2 == 0.0f)) {
+    if (d->type == D3DLIGHT_DIRECTIONAL ||
+        (d->att[0] == 0.0f && d->att[1] == 0.0f && d->att[2] == 0.0f)) {
       glLightf(id, GL_CONSTANT_ATTENUATION, 1.0f);
       glLightf(id, GL_LINEAR_ATTENUATION, 0.0f);
       glLightf(id, GL_QUADRATIC_ATTENUATION, 0.0f);
     } else {
-      glLightf(id, GL_CONSTANT_ATTENUATION, d->dvAttenuation0);
-      glLightf(id, GL_LINEAR_ATTENUATION, d->dvAttenuation1);
-      glLightf(id, GL_QUADRATIC_ATTENUATION, d->dvAttenuation2);
+      glLightf(id, GL_CONSTANT_ATTENUATION, d->att[0]);
+      glLightf(id, GL_LINEAR_ATTENUATION, d->att[1]);
+      glLightf(id, GL_QUADRATIC_ATTENUATION, d->att[2]);
     }
-    n++;
   }
   for (i = n; i < D3D_MAX_LIGHTS; i++)
     glDisable((GLenum)(GL_LIGHT0 + i));
 }
 
-/* Sets the GL material from the material of the light state. Gives 0
- * when the device has no material. */
+/* Copies the color c to the 4 floats f. */
+static void rgba_of(GLfloat *f, const D3DCOLORVALUE *c) {
+  f[0] = c->r;
+  f[1] = c->g;
+  f[2] = c->b;
+  f[3] = c->a;
+}
+
+/* Sets the GL material. Gives 0 when the device has no material. */
 static int set_material(d3d_device *dev) {
-  d3d_material *m = d3d_material_get(dev->ls[D3DLIGHTSTATE_MATERIAL]);
+  D3DMATERIAL7 d;
   GLfloat c[4], amb[4];
-  const D3DMATERIAL *d;
-  if (!m)
+  if (!d3d_device_material(dev, &d))
     return 0;
-  d = &m->m;
-  c[0] = d->diffuse.r;
-  c[1] = d->diffuse.g;
-  c[2] = d->diffuse.b;
-  c[3] = d->diffuse.a;
+  rgba_of(c, &d.diffuse);
   glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, c);
-  c[0] = d->ambient.r;
-  c[1] = d->ambient.g;
-  c[2] = d->ambient.b;
-  c[3] = d->ambient.a;
+  rgba_of(c, &d.ambient);
   glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, c);
-  c[0] = d->emissive.r;
-  c[1] = d->emissive.g;
-  c[2] = d->emissive.b;
-  c[3] = d->emissive.a;
+  rgba_of(c, &d.emissive);
   glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, c);
   if (dev->rs[D3DRENDERSTATE_SPECULARENABLE]) {
-    c[0] = d->specular.r;
-    c[1] = d->specular.g;
-    c[2] = d->specular.b;
+    c[0] = d.specular.r;
+    c[1] = d.specular.g;
+    c[2] = d.specular.b;
   } else {
     c[0] = c[1] = c[2] = 0.0f;
   }
   c[3] = 1.0f;
   glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, c);
   glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS,
-              d->power < 0.0f ? 0.0f : (d->power > 128.0f ? 128.0f : d->power));
-  color_floats(amb, dev->ls[D3DLIGHTSTATE_AMBIENT]);
+              d.power < 0.0f ? 0.0f : (d.power > 128.0f ? 128.0f : d.power));
+  color_floats(amb, d3d_device_ambient(dev));
   amb[3] = 1.0f;
   glLightModelfv(GL_LIGHT_MODEL_AMBIENT, amb);
   return 1;
 }
 
-/* Gives the viewport of dev for drawing: the current viewport, or the
- * full render target. */
-static void draw_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp) {
-  if (dev->cur && dev->cur->set) {
-    *vp = dev->cur->vp;
-    return;
-  }
+/* Gives the viewport of dev for drawing: the viewport of DirectX 7, the
+ * current viewport, or the full render target. Gives 0 when the device
+ * has no viewport for 3D vertices. */
+int d3d_device_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp) {
+  int ok = 1;
   memset(vp, 0, sizeof(*vp));
   vp->dwSize = sizeof(*vp);
-  vp->dwWidth = (DWORD)dev->sw;
-  vp->dwHeight = (DWORD)dev->sh;
+  if (dev->dx7) {
+    vp->dwX = dev->vp7.dwX;
+    vp->dwY = dev->vp7.dwY;
+    vp->dwWidth = dev->vp7.dwWidth;
+    vp->dwHeight = dev->vp7.dwHeight;
+    vp->dvMinZ = dev->vp7.dvMinZ;
+    vp->dvMaxZ = dev->vp7.dvMaxZ;
+  } else if (dev->cur && dev->cur->set) {
+    *vp = dev->cur->vp;
+    return 1;
+  } else {
+    ok = dev->cur != NULL;
+    vp->dwWidth = (DWORD)dev->sw;
+    vp->dwHeight = (DWORD)dev->sh;
+    vp->dvMinZ = 0.0f;
+    vp->dvMaxZ = 1.0f;
+  }
   vp->dvClipX = -1.0f;
   vp->dvClipY = 1.0f;
   vp->dvClipWidth = 2.0f;
   vp->dvClipHeight = 2.0f;
-  vp->dvMinZ = 0.0f;
-  vp->dvMaxZ = 1.0f;
+  return ok;
 }
 
 /* ---- Vertex formats ---- */
@@ -528,6 +627,7 @@ typedef struct fvf_layout {
   long tex[D3DDP_MAXTEXCOORD];
   int tex_dim[D3DDP_MAXTEXCOORD];
   int ntex;
+  int nblend; /* the number of blend weights after the position */
   DWORD size;
 } fvf_layout;
 
@@ -543,12 +643,15 @@ static int layout_of(DWORD fvf, fvf_layout *l) {
   if (l->ntex > D3DDP_MAXTEXCOORD)
     return 0;
   l->pos = 0;
-  if (pos == D3DFVF_XYZ)
+  l->nblend = 0;
+  if (pos == D3DFVF_XYZ) {
     off = 12;
-  else if (pos == D3DFVF_XYZRHW)
+  } else if (pos == D3DFVF_XYZRHW) {
     off = 16;
-  else
-    off = 12 + 4 * (long)((pos - D3DFVF_XYZB1) / 2 + 1); /* the blend weights */
+  } else {
+    l->nblend = (int)((pos - D3DFVF_XYZB1) / 2 + 1); /* the blend weights */
+    off = 12 + 4 * (long)l->nblend;
+  }
   l->normal = -1;
   if (fvf & D3DFVF_NORMAL) {
     l->normal = off;
@@ -625,6 +728,7 @@ HRESULT d3d_vsrc_fvf(d3d_vsrc *src, DWORD fvf, const void *data, DWORD count) {
   src->diffuse = at(b, l.diffuse);
   src->specular = at(b, l.specular);
   src->pos_stride = src->normal_stride = src->diffuse_stride = src->specular_stride = l.size;
+  src->nblend = l.nblend;
   for (i = 0; i < l.ntex; i++) {
     src->tex[i] = at(b, l.tex[i]);
     src->tex_stride[i] = l.size;
@@ -634,7 +738,7 @@ HRESULT d3d_vsrc_fvf(d3d_vsrc *src, DWORD fvf, const void *data, DWORD count) {
 }
 
 /* Fills src for count vertices of the format fvf in the arrays of
- * DrawPrimitiveStrided. The blend weights are not used. */
+ * DrawPrimitiveStrided. The blend weights follow the position. */
 HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDEDDATA *d,
                          DWORD count) {
   fvf_layout l;
@@ -650,6 +754,7 @@ HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDED
   src->ntex = l.ntex;
   src->pos = (const BYTE *)d->position.lpvData;
   src->pos_stride = d->position.dwStride;
+  src->nblend = l.nblend;
   if (fvf & D3DFVF_NORMAL) {
     src->normal = (const BYTE *)d->normal.lpvData;
     src->normal_stride = d->normal.dwStride;
@@ -676,6 +781,20 @@ HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDED
 }
 
 /* ---- Texture stages ---- */
+
+/* The state of one draw. */
+typedef struct draw_ctx {
+  const d3d_vsrc *src;
+  int lit;          /* softgl lights the vertices */
+  int color_vertex; /* lit, and the diffuse color of the vertex is the
+                       diffuse color of the material */
+  int nunits;       /* the texture units that are on */
+  int unit_set[D3D_GL_STAGES]; /* the texture coordinates of each unit */
+  int unit_all[D3D_GL_STAGES]; /* send all the values of the coordinates (a
+                                  texture transform uses them) */
+  int blend;        /* the number of blend weights that the draw uses */
+  const D3DMATRIX *bm[4]; /* the matrices of vertex blending */
+} draw_ctx;
 
 /* The softgl texture that is white: the texture of a stage that has no
  * texture. */
@@ -806,6 +925,86 @@ static GLenum stage_filter(DWORD f) {
   return f == D3DTFG_POINT || f == 0 ? GL_NEAREST : GL_LINEAR;
 }
 
+/* Turns off the texture coordinate generation and the texture matrix
+ * of all the softgl texture units. */
+static void reset_texcoords(void) {
+  static const GLenum gen[3] = {GL_TEXTURE_GEN_S, GL_TEXTURE_GEN_T, GL_TEXTURE_GEN_R};
+  int u, i;
+  for (u = 0; u < D3D_GL_STAGES; u++) {
+    glActiveTextureARB((GLenum)(GL_TEXTURE0_ARB + u));
+    for (i = 0; i < 3; i++)
+      glDisable(gen[i]);
+    glMatrixMode(GL_TEXTURE);
+    glLoadIdentity();
+  }
+  glMatrixMode(GL_MODELVIEW);
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+}
+
+/* Sets the texture coordinate generation (D3DTSS_TCI_ values of
+ * D3DTSS_TEXCOORDINDEX) and the texture transform of the texture unit
+ * u (the current unit), which is the stage u. set is the coordinate set
+ * of the stage. Gives 1 when the transform uses all the values of the
+ * coordinates of the vertices. */
+static int setup_texcoords(d3d_device *dev, int u, const d3d_vsrc *src, int set) {
+  static const GLenum coord[3] = {GL_S, GL_T, GL_R};
+  static const GLenum gen[3] = {GL_TEXTURE_GEN_S, GL_TEXTURE_GEN_T, GL_TEXTURE_GEN_R};
+  const DWORD *t = dev->tss[u];
+  DWORD tci = t[D3DTSS_TEXCOORDINDEX] & 0xFFFF0000UL;
+  DWORD ttf = t[D3DTSS_TEXTURETRANSFORMFLAGS];
+  int count = (int)(ttf & 0xFF), dim, i, j;
+  GLfloat a[16];
+  const float *m;
+  if (tci == D3DTSS_TCI_CAMERASPACENORMAL || tci == D3DTSS_TCI_CAMERASPACEPOSITION ||
+      tci == D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR) {
+    GLint mode = tci == D3DTSS_TCI_CAMERASPACENORMAL     ? GL_NORMAL_MAP
+                 : tci == D3DTSS_TCI_CAMERASPACEPOSITION ? GL_EYE_LINEAR
+                                                         : GL_REFLECTION_MAP;
+    if (mode == GL_EYE_LINEAR) {
+      /* The eye planes are the axes of camera space: the modelview
+       * matrix must be the identity when they are set. */
+      glMatrixMode(GL_MODELVIEW);
+      glPushMatrix();
+      glLoadIdentity();
+    }
+    for (i = 0; i < 3; i++) {
+      glTexGeni(coord[i], GL_TEXTURE_GEN_MODE, mode);
+      if (mode == GL_EYE_LINEAR) {
+        GLfloat pl[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        pl[i] = 1.0f;
+        glTexGenfv(coord[i], GL_EYE_PLANE, pl);
+      }
+      glEnable(gen[i]);
+    }
+    if (mode == GL_EYE_LINEAR)
+      glPopMatrix();
+    dim = 3;
+  } else {
+    dim = set < src->ntex ? src->tex_dim[set] : 2;
+  }
+  if (count < 1 || count > 4 || src->rhw)
+    return 0;
+  /* D3D multiplies the row vector (c0 .. c(dim-1), 1, 0 ..) by the
+   * matrix. softgl gets (s, t, r, q) with q = 1 after the coordinates.
+   * Move the rows so that the 1 of q meets the row of the 1 of D3D. */
+  m = &dev->texm[u]._11;
+  memset(a, 0, sizeof(a));
+  if (dim >= 3) {
+    memcpy(a, m, sizeof(a));
+  } else {
+    for (j = 0; j < dim; j++)
+      memcpy(a + 4 * j, m + 4 * j, 4 * sizeof(float));
+    memcpy(a + 12, m + 4 * dim, 4 * sizeof(float));
+  }
+  /* q: the last value with D3DTTFF_PROJECTED, else 1. */
+  for (i = 0; i < 4; i++)
+    a[4 * i + 3] = (ttf & D3DTTFF_PROJECTED) ? a[4 * i + count - 1] : (i == 3 ? 1.0f : 0.0f);
+  glMatrixMode(GL_TEXTURE);
+  glLoadMatrixf(a);
+  glMatrixMode(GL_MODELVIEW);
+  return !tci;
+}
+
 /* Gives the number of texture stages that are on: the stages before
  * the first stage with D3DTOP_DISABLE. */
 static int stage_count(const d3d_device *dev) {
@@ -817,7 +1016,7 @@ static int stage_count(const d3d_device *dev) {
 
 /* Sets the softgl texture units from the texture stages. Gives 1 when
  * the color key of the texture of stage 0 is transparent. */
-static int setup_stages(d3d_device *dev, int *nunits, int *unit_set) {
+static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
   int n = stage_count(dev), u, keyed = 0;
   GLfloat factor[4];
   color_floats(factor, dev->rs[D3DRENDERSTATE_TEXTUREFACTOR]);
@@ -855,10 +1054,11 @@ static int setup_stages(d3d_device *dev, int *nunits, int *unit_set) {
     stage_combine(u, 1,
                   t[D3DTSS_ALPHAOP] == D3DTOP_DISABLE ? D3DTOP_SELECTARG2 : t[D3DTSS_ALPHAOP],
                   t[D3DTSS_ALPHAARG1], t[D3DTSS_ALPHAARG2]);
-    unit_set[u] = (int)(t[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
+    dc->unit_set[u] = (int)(t[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
+    dc->unit_all[u] = setup_texcoords(dev, u, src, dc->unit_set[u]);
   }
   glActiveTextureARB(GL_TEXTURE0_ARB);
-  *nunits = n;
+  dc->nunits = n;
   return keyed;
 }
 
@@ -886,15 +1086,56 @@ static GLenum gl_stencil_op(DWORD op) {
 
 /* ---- Drawing ---- */
 
-/* The state of one draw. */
-typedef struct draw_ctx {
-  const d3d_vsrc *src;
-  int lit;          /* softgl lights the vertices */
-  int color_vertex; /* lit, and the diffuse color of the vertex is the
-                       diffuse color of the material */
-  int nunits;       /* the texture units that are on */
-  int unit_set[D3D_GL_STAGES]; /* the texture coordinates of each unit */
-} draw_ctx;
+/* Sets the user clip planes of DirectX 7 (on is 1), or turns them off.
+ * The modelview matrix must be the view matrix, because the planes are
+ * in world space. */
+static void set_clip_planes(d3d_device *dev, int on) {
+  int i;
+  for (i = 0; i < D3D_MAX_CLIP; i++) {
+    GLenum id = (GLenum)(GL_CLIP_PLANE0 + i);
+    if (on && dev->dx7 && (dev->rs[D3DRENDERSTATE_CLIPPLANEENABLE] & (1UL << i))) {
+      GLdouble eq[4];
+      int k;
+      for (k = 0; k < 4; k++)
+        eq[k] = dev->clip_plane[i][k];
+      glClipPlane(id, eq);
+      glEnable(id);
+    } else {
+      glDisable(id);
+    }
+  }
+}
+
+/* Gives the number of blend weights that a draw of src uses
+ * (D3DRENDERSTATE_VERTEXBLEND), or 0. */
+static int blend_count(const d3d_device *dev, const d3d_vsrc *src) {
+  int n = (int)dev->rs[D3DRENDERSTATE_VERTEXBLEND];
+  if (n < 1 || n > 3 || src->rhw)
+    return 0;
+  return n < src->nblend ? n : src->nblend;
+}
+
+/* Gives the GL material color that the color of the vertices replaces
+ * (the material source render states of DirectX 7), or 0. */
+static GLenum color_material(const d3d_device *dev) {
+  const DWORD *rs = dev->rs;
+  int d, a, e;
+  if (!rs[D3DRENDERSTATE_COLORVERTEX])
+    return 0;
+  d = rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE] == D3DMCS_COLOR1;
+  a = rs[D3DRENDERSTATE_AMBIENTMATERIALSOURCE] == D3DMCS_COLOR1;
+  e = rs[D3DRENDERSTATE_EMISSIVEMATERIALSOURCE] == D3DMCS_COLOR1;
+  if (d && a)
+    return GL_AMBIENT_AND_DIFFUSE;
+  if (d)
+    return GL_DIFFUSE;
+  if (a)
+    return GL_AMBIENT;
+  if (e)
+    return GL_EMISSION;
+  return 0;
+}
+
 
 /* Sets the GL state for a draw of the vertices of dc. Fills the other
  * fields of dc. */
@@ -903,9 +1144,12 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   const d3d_vsrc *src = dc->src;
   D3DVIEWPORT2 vp;
   int lit = 0, keyed = 0;
+  GLenum cm;
   GLint vy;
+  DWORD vfog;
+  float vfog_start, vfog_end, vfog_density;
 
-  draw_viewport(dev, &vp);
+  d3d_device_viewport(dev, &vp);
   vy = (GLint)(dev->sh - (long)vp.dwY - (long)vp.dwHeight);
   glEnable(GL_SCISSOR_TEST);
   glScissor((GLint)vp.dwX, vy, (GLsizei)vp.dwWidth, (GLsizei)vp.dwHeight);
@@ -945,24 +1189,48 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
     glMultMatrixf(&dev->proj._11);
     glMatrixMode(GL_MODELVIEW);
     glLoadMatrixf(&dev->view._11);
-    if (src->normal && !(flags & D3DDP_DONOTLIGHT) && set_material(dev)) {
+    set_clip_planes(dev, 1);
+    if ((dev->dx7 ? dev->rs[D3DRENDERSTATE_LIGHTING] != 0
+                  : (src->normal && !(flags & D3DDP_DONOTLIGHT))) &&
+        set_material(dev)) {
       lit = 1;
       set_lights(dev);
     }
-    glMultMatrixf(&dev->world._11);
+    dc->blend = blend_count(dev, src);
+    if (dc->blend) {
+      /* emit transforms the vertices to world space. */
+      dc->bm[0] = &dev->world;
+      dc->bm[1] = &dev->worldn[0];
+      dc->bm[2] = &dev->worldn[1];
+      dc->bm[3] = &dev->worldn[2];
+    } else {
+      glMultMatrixf(&dev->world._11);
+    }
   }
+  if (src->rhw)
+    set_clip_planes(dev, 0);
   dc->lit = lit;
-  dc->color_vertex = lit && src->diffuse && dev->ls[D3DLIGHTSTATE_COLORVERTEX];
+  cm = 0;
+  if (lit && src->diffuse) {
+    if (dev->dx7)
+      cm = color_material(dev);
+    else if (dev->ls[D3DLIGHTSTATE_COLORVERTEX])
+      cm = GL_DIFFUSE;
+  }
+  dc->color_vertex = cm != 0;
   if (lit) {
     glEnable(GL_LIGHTING);
     glEnable(GL_NORMALIZE);
-    glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_TRUE);
+    if (!src->normal)
+      glNormal3f(0.0f, 0.0f, 0.0f);
+    glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER,
+                  !dev->dx7 || rs[D3DRENDERSTATE_LOCALVIEWER] ? GL_TRUE : GL_FALSE);
     glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, rs[D3DRENDERSTATE_SPECULARENABLE]
                                                     ? GL_SEPARATE_SPECULAR_COLOR
                                                     : GL_SINGLE_COLOR);
     glDisable(GL_COLOR_SUM);
     if (dc->color_vertex) {
-      glColorMaterial(GL_FRONT_AND_BACK, GL_DIFFUSE);
+      glColorMaterial(GL_FRONT_AND_BACK, cm);
       glEnable(GL_COLOR_MATERIAL);
     } else {
       glDisable(GL_COLOR_MATERIAL);
@@ -1032,8 +1300,9 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   /* The textures. */
   dc->nunits = 1;
   dc->unit_set[0] = 0;
+  reset_texcoords();
   if (dev->stage_mode) {
-    keyed = setup_stages(dev, &dc->nunits, dc->unit_set);
+    keyed = setup_stages(dev, src, dc);
   } else {
     d3d_texture *tex = d3d_texture_get(rs[D3DRENDERSTATE_TEXTUREHANDLE]);
     if (tex) {
@@ -1102,7 +1371,19 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
     glDisable(GL_BLEND);
   }
 
-  /* Fog. */
+  /* Fog. DirectX 7 keeps the vertex fog in the render states, DirectX 5
+   * in the light states. */
+  if (dev->dx7) {
+    vfog = rs[D3DRENDERSTATE_FOGVERTEXMODE];
+    vfog_start = dw_float(rs[D3DRENDERSTATE_FOGSTART]);
+    vfog_end = dw_float(rs[D3DRENDERSTATE_FOGEND]);
+    vfog_density = dw_float(rs[D3DRENDERSTATE_FOGDENSITY]);
+  } else {
+    vfog = dev->ls[D3DLIGHTSTATE_FOGMODE];
+    vfog_start = dw_float(dev->ls[D3DLIGHTSTATE_FOGSTART]);
+    vfog_end = dw_float(dev->ls[D3DLIGHTSTATE_FOGEND]);
+    vfog_density = dw_float(dev->ls[D3DLIGHTSTATE_FOGDENSITY]);
+  }
   if (rs[D3DRENDERSTATE_FOGENABLE]) {
     GLfloat c[4];
     DWORD table = rs[D3DRENDERSTATE_FOGTABLEMODE];
@@ -1115,15 +1396,14 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
       glFogf(GL_FOG_START, dw_float(rs[D3DRENDERSTATE_FOGTABLESTART]));
       glFogf(GL_FOG_END, dw_float(rs[D3DRENDERSTATE_FOGTABLEEND]));
       glFogf(GL_FOG_DENSITY, dw_float(rs[D3DRENDERSTATE_FOGTABLEDENSITY]));
-    } else if (!src->rhw && dev->ls[D3DLIGHTSTATE_FOGMODE] != D3DFOG_NONE &&
-               (lit || !src->specular)) {
-      /* The fog of the light state: Direct3D calculates it when it
-       * lights the vertices. */
+    } else if (!src->rhw && vfog != D3DFOG_NONE && (dev->dx7 || lit || !src->specular)) {
+      /* Vertex fog: Direct3D calculates it when it transforms (and
+       * lights) the vertices. */
       glFogi(GL_FOG_COORD_SRC, GL_FRAGMENT_DEPTH);
-      glFogi(GL_FOG_MODE, (GLint)gl_fog(dev->ls[D3DLIGHTSTATE_FOGMODE]));
-      glFogf(GL_FOG_START, dw_float(dev->ls[D3DLIGHTSTATE_FOGSTART]));
-      glFogf(GL_FOG_END, dw_float(dev->ls[D3DLIGHTSTATE_FOGEND]));
-      glFogf(GL_FOG_DENSITY, dw_float(dev->ls[D3DLIGHTSTATE_FOGDENSITY]));
+      glFogi(GL_FOG_MODE, (GLint)gl_fog(vfog));
+      glFogf(GL_FOG_START, vfog_start);
+      glFogf(GL_FOG_END, vfog_end);
+      glFogf(GL_FOG_DENSITY, vfog_density);
     } else if (src->specular) {
       /* Vertex fog: the alpha of the specular color is the fog factor.
        * With start 1 and end 0, the linear fog factor is the fog
@@ -1140,16 +1420,59 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   }
 }
 
+/* Transforms the point p (w = 1) by m: the first 3 values. */
+static void mul_point(float *out, const D3DMATRIX *m, const float *p) {
+  const float *a = &m->_11;
+  int j;
+  for (j = 0; j < 3; j++)
+    out[j] = p[0] * a[j] + p[1] * a[4 + j] + p[2] * a[8 + j] + a[12 + j];
+}
+
+/* Transforms the direction d (w = 0) by m. */
+static void mul_dir(float *out, const D3DMATRIX *m, const float *d) {
+  const float *a = &m->_11;
+  int j;
+  for (j = 0; j < 3; j++)
+    out[j] = d[0] * a[j] + d[1] * a[4 + j] + d[2] * a[8 + j];
+}
+
+/* Blends the position p and the normal n (NULL when the vertex has no
+ * normal) of the vertex i with the world matrices of dc. */
+static void blend_vertex(const draw_ctx *dc, DWORD i, float *p, float *n) {
+  const d3d_vsrc *s = dc->src;
+  float w[4], sum = 0.0f, op[3] = {0, 0, 0}, on[3] = {0, 0, 0}, t[3];
+  int j, k;
+  memcpy(w, s->pos + (size_t)i * s->pos_stride + 12, (size_t)dc->blend * 4);
+  for (j = 0; j < dc->blend; j++)
+    sum += w[j];
+  w[dc->blend] = 1.0f - sum; /* the weight of the last matrix */
+  for (j = 0; j <= dc->blend; j++) {
+    mul_point(t, dc->bm[j], p);
+    for (k = 0; k < 3; k++)
+      op[k] += w[j] * t[k];
+    if (n) {
+      mul_dir(t, dc->bm[j], n);
+      for (k = 0; k < 3; k++)
+        on[k] += w[j] * t[k];
+    }
+  }
+  memcpy(p, op, sizeof(op));
+  if (n)
+    memcpy(n, on, sizeof(on));
+}
+
 /* Sends the vertex i of the draw dc to softgl. */
 static void emit(const draw_ctx *dc, DWORD i) {
   const d3d_vsrc *s = dc->src;
-  float p[4];
+  float p[4], n[3];
   int u;
-  if (s->normal) {
-    float n[3];
+  memcpy(p, s->pos + (size_t)i * s->pos_stride, s->rhw ? 16 : 12);
+  if (s->normal)
     memcpy(n, s->normal + (size_t)i * s->normal_stride, sizeof(n));
+  if (dc->blend)
+    blend_vertex(dc, i, p, s->normal ? n : NULL);
+  if (s->normal)
     glNormal3f(n[0], n[1], n[2]);
-  }
   if (s->diffuse) {
     DWORD c;
     memcpy(&c, s->diffuse + (size_t)i * s->diffuse_stride, sizeof(c));
@@ -1166,15 +1489,18 @@ static void emit(const draw_ctx *dc, DWORD i) {
   }
   for (u = 0; u < dc->nunits; u++) {
     int set = dc->unit_set[u];
-    float t[2] = {0.0f, 0.0f};
-    if (set < s->ntex)
-      memcpy(t, s->tex[set] + (size_t)i * s->tex_stride[set], s->tex_dim[set] >= 2 ? 8 : 4);
+    float t[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    if (set < s->ntex) {
+      int dim = s->tex_dim[set];
+      if (!dc->unit_all[u] && dim > 2)
+        dim = 2;
+      memcpy(t, s->tex[set] + (size_t)i * s->tex_stride[set], (size_t)dim * 4);
+    }
     if (u == 0)
-      glTexCoord2f(t[0], t[1]);
+      glTexCoord4f(t[0], t[1], t[2], t[3]);
     else
-      glMultiTexCoord2fARB((GLenum)(GL_TEXTURE0_ARB + u), t[0], t[1]);
+      glMultiTexCoord4fARB((GLenum)(GL_TEXTURE0_ARB + u), t[0], t[1], t[2], t[3]);
   }
-  memcpy(p, s->pos + (size_t)i * s->pos_stride, s->rhw ? 16 : 12);
   if (s->rhw) {
     float w = p[3] != 0.0f ? 1.0f / p[3] : 1.0f;
     glVertex4f(p[0] * w, p[1] * w, p[2] * w, w);
@@ -1202,7 +1528,7 @@ HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc
   }
   if (!n)
     return D3D_OK;
-  if (!src->rhw && !dev->cur)
+  if (!src->rhw && !dev->dx7 && !dev->cur)
     return D3DERR_NOCURRENTVIEWPORT;
   if (!d3d_device_prepare(dev))
     return D3DERR_INVALID_DEVICE;
@@ -1336,6 +1662,16 @@ static void default_states(d3d_device *dev) {
   rs[D3DRENDERSTATE_STENCILMASK] = 0xFFFFFFFFUL;
   rs[D3DRENDERSTATE_STENCILWRITEMASK] = 0xFFFFFFFFUL;
   rs[D3DRENDERSTATE_TEXTUREFACTOR] = 0xFFFFFFFFUL;
+  /* DirectX 7. */
+  rs[D3DRENDERSTATE_CLIPPING] = TRUE;
+  rs[D3DRENDERSTATE_LIGHTING] = TRUE;
+  rs[D3DRENDERSTATE_COLORVERTEX] = TRUE;
+  rs[D3DRENDERSTATE_LOCALVIEWER] = TRUE;
+  rs[D3DRENDERSTATE_FOGVERTEXMODE] = D3DFOG_NONE;
+  rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE] = D3DMCS_COLOR1;
+  rs[D3DRENDERSTATE_SPECULARMATERIALSOURCE] = D3DMCS_COLOR2;
+  rs[D3DRENDERSTATE_AMBIENTMATERIALSOURCE] = D3DMCS_MATERIAL;
+  rs[D3DRENDERSTATE_EMISSIVEMATERIALSOURCE] = D3DMCS_MATERIAL;
   for (i = 0; i < D3D_NUM_LS; i++)
     dev->ls[i] = 0;
   dev->ls[D3DLIGHTSTATE_COLORMODEL] = D3DCOLOR_RGB;
@@ -1370,6 +1706,11 @@ static HRESULT STDMETHODCALLTYPE dev_QueryInterface(IDirect3DDevice2 FAR *This, 
     *ppv = &dev->iface3;
     return D3D_OK;
   }
+  if (dev->dx7 && d3d_guid_equal(g, &IID_IDirect3DDevice7)) {
+    dev->ref++;
+    *ppv = &dev->iface7;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
@@ -1401,6 +1742,8 @@ static ULONG STDMETHODCALLTYPE dev_Release(IDirect3DDevice2 FAR *This) {
   free(dev->mats);
   free(dev->mat_used);
   free(dev->tlv);
+  d3d_sblock_free_all(dev);
+  free(dev->lights7);
   dev->d3d->iface.lpVtbl->Release(&dev->d3d->iface);
   free(dev);
   return 0;
@@ -1971,8 +2314,8 @@ static HRESULT STDMETHODCALLTYPE dev_SetLightState(IDirect3DDevice2 FAR *This,
   return D3D_OK;
 }
 
-/* Gives the matrix of a transform state. */
-static D3DMATRIX *xform(d3d_device *dev, D3DTRANSFORMSTATETYPE t) {
+/* Gives the matrix of a transform state, or NULL. */
+D3DMATRIX *d3d_device_xform(d3d_device *dev, DWORD t) {
   switch (t) {
   case D3DTRANSFORMSTATE_WORLD:
     return &dev->world;
@@ -1980,9 +2323,20 @@ static D3DMATRIX *xform(d3d_device *dev, D3DTRANSFORMSTATETYPE t) {
     return &dev->view;
   case D3DTRANSFORMSTATE_PROJECTION:
     return &dev->proj;
+  case D3DTRANSFORMSTATE_WORLD1:
+  case D3DTRANSFORMSTATE_WORLD2:
+  case D3DTRANSFORMSTATE_WORLD3:
+    return &dev->worldn[t - D3DTRANSFORMSTATE_WORLD1];
   default:
+    if (t >= D3DTRANSFORMSTATE_TEXTURE0 && t <= D3DTRANSFORMSTATE_TEXTURE7)
+      return &dev->texm[t - D3DTRANSFORMSTATE_TEXTURE0];
     return NULL;
   }
+}
+
+/* Gives the matrix of a transform state. */
+static D3DMATRIX *xform(d3d_device *dev, D3DTRANSFORMSTATETYPE t) {
+  return d3d_device_xform(dev, (DWORD)t);
 }
 
 /* Changes a transform. */
@@ -2330,6 +2684,7 @@ HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
                           LPDIRECT3DDEVICE2 FAR *out) {
   d3d_device *dev;
   sgl_context *root;
+  int i;
   if (!guid || !d3d_is_device_guid(guid))
     return D3DERR_INVALID_DEVICE;
   if (rt->bits.fmt.bpp < 16)
@@ -2347,6 +2702,7 @@ HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
   }
   dev->iface.lpVtbl = (void *)&d3d_dev2_vtbl; /* const in some headers only */
   dev->iface3.lpVtbl = (void *)&d3d_dev3_vtbl;
+  dev->iface7.lpVtbl = (void *)&d3d_dev7_vtbl;
   dev->iface1.lpVtbl = (void *)&dev1_vtbl; /* const in some headers only */
   dev->ref = 1;
   dev->d3d = d3d;
@@ -2356,6 +2712,13 @@ HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
   identity(&dev->world);
   identity(&dev->view);
   identity(&dev->proj);
+  for (i = 0; i < 3; i++)
+    identity(&dev->worldn[i]);
+  for (i = 0; i < D3D_NUM_STAGES; i++)
+    identity(&dev->texm[i]);
+  dev->vp7.dwWidth = (DWORD)rt->bits.width;
+  dev->vp7.dwHeight = (DWORD)rt->bits.height;
+  dev->vp7.dvMaxZ = 1.0f;
   if (!size_shadow(dev)) {
     dev_Release(&dev->iface);
     return E_OUTOFMEMORY;

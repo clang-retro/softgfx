@@ -268,6 +268,11 @@ static HRESULT STDMETHODCALLTYPE d3d_QueryInterface(IDirect3D2 FAR *This, REFIID
     *ppv = &d->iface3;
     return D3D_OK;
   }
+  if (d3d_guid_equal(g, &IID_IDirect3D7)) {
+    d->ref++;
+    *ppv = &d->iface7;
+    return D3D_OK;
+  }
   return d->dd->iface1.lpVtbl->QueryInterface(&d->dd->iface1, riid, ppv);
 }
 
@@ -366,6 +371,7 @@ int d3d_is_device_guid(const GUID *guid) {
          d3d_guid_equal(guid, &IID_IDirect3DMMXDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DRefDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DNullDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DTnLHalDevice) ||
          d3d_guid_equal(guid, &IID_IDirect3DRampDevice);
 }
 
@@ -396,6 +402,7 @@ HRESULT d3d_create(dd_object *dd, int ver, void **ppv) {
     return E_OUTOFMEMORY;
   d->iface.lpVtbl = (void *)&d3d_obj2_vtbl; /* const in some headers only */
   d->iface3.lpVtbl = (void *)&d3d_obj3_vtbl;
+  d->iface7.lpVtbl = (void *)&d3d_obj7_vtbl;
   d->iface1.lpVtbl = (void *)&d3d1_vtbl; /* const in some headers only */
   d->ref = 1;
   d->dd = dd;
@@ -404,6 +411,8 @@ HRESULT d3d_create(dd_object *dd, int ver, void **ppv) {
     *ppv = &d->iface1;
   else if (ver == 3)
     *ppv = &d->iface3;
+  else if (ver == 7)
+    *ppv = &d->iface7;
   else
     *ppv = &d->iface;
   return D3D_OK;

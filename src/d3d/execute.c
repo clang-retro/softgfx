@@ -184,10 +184,10 @@ typedef struct pv_state {
   int lit;
   int nlights;
   struct {
-    const D3DLIGHT2 *l;
+    d3d_lightinfo l;
     float pos[3], dir[3]; /* dir points from the light */
   } lights[D3D_MAX_LIGHTS];
-  const D3DMATERIAL *mat;
+  D3DMATERIAL7 mat;
   float ambient[3];
   /* Vertex fog. */
   DWORD fog_mode;
@@ -247,64 +247,66 @@ static DWORD byte_of(float c) {
 }
 
 /* Prepares the transforms, the lights and the fog for a
- * D3DOP_PROCESSVERTICES instruction. */
-static void pv_prepare(pv_state *ps, d3d_device *dev, d3d_viewport *vp) {
-  d3d_material *m = d3d_material_get(dev->ls[D3DLIGHTSTATE_MATERIAL]);
-  d3d_light *l;
-  DWORD amb = dev->ls[D3DLIGHTSTATE_AMBIENT];
+ * D3DOP_PROCESSVERTICES instruction or ProcessVertices, with the
+ * viewport vp. */
+static void pv_prepare(pv_state *ps, d3d_device *dev, const D3DVIEWPORT2 *vp) {
+  d3d_lightinfo li[D3D_MAX_LIGHTS];
+  DWORD amb = d3d_device_ambient(dev);
+  int n, i;
   d3d_mat_mul(&ps->wv, &dev->world, &dev->view);
   d3d_mat_mul(&ps->wvp, &ps->wv, &dev->proj);
-  ps->vp = vp->vp;
+  ps->vp = *vp;
   if (ps->vp.dvClipWidth == 0.0f)
     ps->vp.dvClipWidth = 2.0f;
   if (ps->vp.dvClipHeight == 0.0f)
     ps->vp.dvClipHeight = 2.0f;
-  ps->mat = m ? &m->m : NULL;
-  ps->lit = m != NULL;
+  ps->lit = d3d_device_material(dev, &ps->mat);
+  if (dev->dx7 && !dev->rs[D3DRENDERSTATE_LIGHTING])
+    ps->lit = 0;
   ps->ambient[0] = (float)((amb >> 16) & 0xFF) / 255.0f;
   ps->ambient[1] = (float)((amb >> 8) & 0xFF) / 255.0f;
   ps->ambient[2] = (float)(amb & 0xFF) / 255.0f;
-  ps->nlights = 0;
-  for (l = vp->lights; l && ps->nlights < D3D_MAX_LIGHTS; l = l->next) {
-    float p[3], d[3], t[4];
-    if (!(l->l.dwFlags & D3DLIGHT_ACTIVE) || !l->l.dltType)
-      continue;
-    p[0] = l->l.dvPosition.x;
-    p[1] = l->l.dvPosition.y;
-    p[2] = l->l.dvPosition.z;
-    d[0] = l->l.dvDirection.x;
-    d[1] = l->l.dvDirection.y;
-    d[2] = l->l.dvDirection.z;
-    xform_point(t, &dev->view, p);
-    ps->lights[ps->nlights].pos[0] = t[0];
-    ps->lights[ps->nlights].pos[1] = t[1];
-    ps->lights[ps->nlights].pos[2] = t[2];
-    xform_dir(ps->lights[ps->nlights].dir, &dev->view, d);
-    normalize(ps->lights[ps->nlights].dir);
-    ps->lights[ps->nlights].l = &l->l;
-    ps->nlights++;
+  n = d3d_device_lights(dev, li);
+  for (i = 0; i < n; i++) {
+    float t[4];
+    ps->lights[i].l = li[i];
+    xform_point(t, &dev->view, li[i].pos);
+    ps->lights[i].pos[0] = t[0];
+    ps->lights[i].pos[1] = t[1];
+    ps->lights[i].pos[2] = t[2];
+    xform_dir(ps->lights[i].dir, &dev->view, li[i].dir);
+    normalize(ps->lights[i].dir);
   }
-  ps->fog_mode = dev->ls[D3DLIGHTSTATE_FOGMODE];
-  ps->fog_start = dw_float(dev->ls[D3DLIGHTSTATE_FOGSTART]);
-  ps->fog_end = dw_float(dev->ls[D3DLIGHTSTATE_FOGEND]);
-  ps->fog_density = dw_float(dev->ls[D3DLIGHTSTATE_FOGDENSITY]);
+  ps->nlights = n;
+  if (dev->dx7) {
+    ps->fog_mode = dev->rs[D3DRENDERSTATE_FOGVERTEXMODE];
+    ps->fog_start = dw_float(dev->rs[D3DRENDERSTATE_FOGSTART]);
+    ps->fog_end = dw_float(dev->rs[D3DRENDERSTATE_FOGEND]);
+    ps->fog_density = dw_float(dev->rs[D3DRENDERSTATE_FOGDENSITY]);
+  } else {
+    ps->fog_mode = dev->ls[D3DLIGHTSTATE_FOGMODE];
+    ps->fog_start = dw_float(dev->ls[D3DLIGHTSTATE_FOGSTART]);
+    ps->fog_end = dw_float(dev->ls[D3DLIGHTSTATE_FOGEND]);
+    ps->fog_density = dw_float(dev->ls[D3DLIGHTSTATE_FOGDENSITY]);
+  }
 }
 
 /* Lights a vertex at the view-space position p with the view-space unit
  * normal n. Gives the color and the specular color (without alpha). */
 static void pv_light(const pv_state *ps, const float p[3], const float n[3], DWORD *color,
                      DWORD *spec) {
-  const D3DMATERIAL *m = ps->mat;
-  float diff[3] = {0, 0, 0}, sp[3] = {0, 0, 0}, v[3];
+  const D3DMATERIAL7 *m = &ps->mat;
+  float diff[3] = {0, 0, 0}, sp[3] = {0, 0, 0}, amb[3], v[3];
   int i, k;
+  memcpy(amb, ps->ambient, sizeof(amb));
   v[0] = -p[0];
   v[1] = -p[1];
   v[2] = -p[2];
   normalize(v);
   for (i = 0; i < ps->nlights; i++) {
-    const D3DLIGHT2 *l = ps->lights[i].l;
+    const d3d_lightinfo *l = &ps->lights[i].l;
     float L[3], atten = 1.0f, nl;
-    if (l->dltType == D3DLIGHT_DIRECTIONAL) {
+    if (l->type == D3DLIGHT_DIRECTIONAL) {
       L[0] = -ps->lights[i].dir[0];
       L[1] = -ps->lights[i].dir[1];
       L[2] = -ps->lights[i].dir[2];
@@ -314,36 +316,38 @@ static void pv_light(const pv_state *ps, const float p[3], const float n[3], DWO
       L[1] = ps->lights[i].pos[1] - p[1];
       L[2] = ps->lights[i].pos[2] - p[2];
       d = (float)sqrt(dot(L, L));
-      if (l->dvRange > 0.0f && d > l->dvRange)
+      if (l->range > 0.0f && d > l->range)
         continue;
       if (d > 0.0f) {
         L[0] /= d;
         L[1] /= d;
         L[2] /= d;
       }
-      if (l->dvAttenuation0 != 0.0f || l->dvAttenuation1 != 0.0f || l->dvAttenuation2 != 0.0f) {
-        float a = l->dvAttenuation0 + l->dvAttenuation1 * d + l->dvAttenuation2 * d * d;
+      if (l->att[0] != 0.0f || l->att[1] != 0.0f || l->att[2] != 0.0f) {
+        float a = l->att[0] + l->att[1] * d + l->att[2] * d * d;
         atten = a > 0.0f ? 1.0f / a : 1.0f;
       }
-      if (l->dltType == D3DLIGHT_SPOT || l->dltType == D3DLIGHT_GLSPOT) {
+      if (l->type == D3DLIGHT_SPOT) {
         float c = -dot(L, ps->lights[i].dir);
-        float cphi = (float)cos(l->dvPhi * 0.5f), ctheta = (float)cos(l->dvTheta * 0.5f);
+        float cphi = (float)cos(l->phi * 0.5f), ctheta = (float)cos(l->theta * 0.5f);
         if (c <= cphi)
           continue;
         if (c < ctheta && ctheta > cphi) {
           float f = (c - cphi) / (ctheta - cphi);
-          if (l->dvFalloff > 0.0f && l->dvFalloff != 1.0f)
-            f = (float)pow(f, l->dvFalloff);
+          if (l->falloff > 0.0f && l->falloff != 1.0f)
+            f = (float)pow(f, l->falloff);
           atten *= f;
         }
       }
     }
+    for (k = 0; k < 3; k++)
+      amb[k] += l->ambient[k] * atten;
     nl = dot(n, L);
     if (nl <= 0.0f)
       continue;
     for (k = 0; k < 3; k++)
-      diff[k] += (&l->dcvColor.r)[k] * nl * atten;
-    if (m->power > 0.0f && !(l->dwFlags & D3DLIGHT_NO_SPECULAR)) {
+      diff[k] += l->diffuse[k] * nl * atten;
+    if (m->power > 0.0f) {
       float h[3], nh;
       h[0] = L[0] + v[0];
       h[1] = L[1] + v[1];
@@ -353,14 +357,14 @@ static void pv_light(const pv_state *ps, const float p[3], const float n[3], DWO
       if (nh > 0.0f) {
         float s = (float)pow(nh, m->power) * atten;
         for (k = 0; k < 3; k++)
-          sp[k] += (&l->dcvColor.r)[k] * s;
+          sp[k] += l->specular[k] * s;
       }
     }
   }
   *color = (byte_of(m->diffuse.a) << 24) |
-           (byte_of(m->emissive.r + ps->ambient[0] * m->ambient.r + diff[0] * m->diffuse.r) << 16) |
-           (byte_of(m->emissive.g + ps->ambient[1] * m->ambient.g + diff[1] * m->diffuse.g) << 8) |
-           byte_of(m->emissive.b + ps->ambient[2] * m->ambient.b + diff[2] * m->diffuse.b);
+           (byte_of(m->emissive.r + amb[0] * m->ambient.r + diff[0] * m->diffuse.r) << 16) |
+           (byte_of(m->emissive.g + amb[1] * m->ambient.g + diff[1] * m->diffuse.g) << 8) |
+           byte_of(m->emissive.b + amb[2] * m->ambient.b + diff[2] * m->diffuse.b);
   *spec = (byte_of(sp[0] * m->specular.r) << 16) | (byte_of(sp[1] * m->specular.g) << 8) |
           byte_of(sp[2] * m->specular.b);
 }
@@ -476,6 +480,7 @@ static void pv_vertex(pv_state *ps, const BYTE *in, D3DTLVERTEX *out, int light)
 HRESULT d3d_process_vertices(d3d_device *dev, const d3d_vsrc *src, DWORD first, DWORD count,
                              DWORD op, BYTE *dst, DWORD dst_fvf, DWORD dst_first, DWORD flags) {
   pv_state ps;
+  D3DVIEWPORT2 vp;
   d3d_vsrc out;
   BYTE *base;
   DWORD i, stride = d3d_fvf_size(dst_fvf);
@@ -484,14 +489,15 @@ HRESULT d3d_process_vertices(d3d_device *dev, const d3d_vsrc *src, DWORD first, 
     return D3DERR_INVALIDVERTEXFORMAT;
   if (src->rhw || (dst_fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZRHW)
     return DDERR_INVALIDPARAMS;
-  if (!dev->cur)
+  if (!dev->dx7 && !dev->cur)
     return D3DERR_NOCURRENTVIEWPORT;
-  if (!dev->cur->set)
+  if (!dev->dx7 && !dev->cur->set)
     return D3DERR_VIEWPORTDATANOTSET;
+  d3d_device_viewport(dev, &vp);
   base = dst + (size_t)dst_first * stride;
   d3d_vsrc_fvf(&out, dst_fvf, base, count);
   memset(&ps, 0, sizeof(ps));
-  pv_prepare(&ps, dev, dev->cur);
+  pv_prepare(&ps, dev, &vp);
   ps.clip_and = 0xFFFFFFFFUL;
   ps.minx = ps.miny = 1e30f;
   ps.maxx = ps.maxy = -1e30f;
@@ -568,7 +574,7 @@ static HRESULT op_process(d3d_device *dev, d3d_exec *eb, d3d_viewport *vp,
     return D3D_OK;
   }
   memset(&ps, 0, sizeof(ps));
-  pv_prepare(&ps, dev, vp);
+  pv_prepare(&ps, dev, &vp->vp);
   ps.clip_and = 0xFFFFFFFFUL;
   ps.minx = ps.miny = 1e30f;
   ps.maxx = ps.maxy = -1e30f;
