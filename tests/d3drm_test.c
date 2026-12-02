@@ -768,6 +768,100 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
     }
   }
 
+  /* A background depth: the left half is nearer than the square, the
+   * right half is far. */
+  {
+    LPDIRECTDRAWSURFACE zs = NULL, got = NULL;
+    DDSURFACEDESC zd;
+    int x, y;
+    memset(&zd, 0, sizeof(zd));
+    zd.dwSize = sizeof(zd);
+    zd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_ZBUFFERBITDEPTH;
+    zd.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_SYSTEMMEMORY;
+    zd.dwWidth = 8;
+    zd.dwHeight = 4;
+    zd.dwZBufferBitDepth = 16;
+    CHECK(dd->lpVtbl->CreateSurface(dd, &zd, &zs, NULL) == DD_OK);
+    if (zs && zs->lpVtbl->Lock(zs, NULL, &zd, DDLOCK_WAIT, NULL) == DD_OK) {
+      for (y = 0; y < 4; y++)
+        for (x = 0; x < 8; x++)
+          ((uint16_t *)((char *)zd.lpSurface + y * zd.lPitch))[x] = x < 4 ? 0 : 0xFFFF;
+      zs->lpVtbl->Unlock(zs, NULL);
+      CHECK(IDirect3DRMFrame_SetSceneBackgroundDepth(scene, zs) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_GetSceneBackgroundDepth(scene, &got) == D3DRM_OK && got == zs);
+      if (got)
+        got->lpVtbl->Release(got);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) == 0xF800);
+      CHECK(pixel(s, W / 2 + 6, H / 2) != 0xF800);
+      CHECK(IDirect3DRMFrame_SetSceneBackgroundDepth(scene, NULL) == D3DRM_OK);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) != 0xF800);
+    }
+    if (zs)
+      CHECK(zs->lpVtbl->Release(zs) == 0);
+  }
+
+  /* Copies of a texture, a viewport and a device. */
+  {
+    static uint32_t px4[4] = {0x00FF0000UL, 0x0000FF00UL, 0x000000FFUL, 0x00FFFFFFUL};
+    LPDIRECT3DRMTEXTURE t1 = NULL, t2 = NULL;
+    LPDIRECT3DRMVIEWPORT vp2 = NULL;
+    LPDIRECT3DRMDEVICE dev2 = NULL, vd = NULL;
+    LPDIRECT3DRMFRAME cam = NULL;
+    D3DRMIMAGE im, *gi;
+    D3DVALUE dw = 0.0f, dh = 0.0f;
+    memset(&im, 0, sizeof(im));
+    im.width = 2;
+    im.height = 2;
+    im.aspectx = im.aspecty = 1;
+    im.depth = 32;
+    im.rgb = TRUE;
+    im.bytes_per_line = 8;
+    im.buffer1 = px4;
+    im.red_mask = 0xFF0000UL;
+    im.green_mask = 0xFF00UL;
+    im.blue_mask = 0xFFUL;
+    CHECK(IDirect3DRM_CreateTexture(rm, &im, &t1) == D3DRM_OK);
+    if (t1) {
+      CHECK(IDirect3DRMTexture_SetDecalSize(t1, 3.0f, 4.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMTexture_SetName(t1, "Tex") == D3DRM_OK);
+      CHECK(IDirect3DRMTexture_Clone(t1, NULL, &IID_IDirect3DRMTexture, (void **)&t2) == D3DRM_OK);
+      if (t2) {
+        gi = IDirect3DRMTexture_GetImage(t2);
+        CHECK(gi && gi->width == 2 && gi->height == 2 && gi->buffer1 == px4);
+        CHECK(IDirect3DRMTexture_GetDecalSize(t2, &dw, &dh) == D3DRM_OK);
+        CHECK(near(dw, 3.0f) && near(dh, 4.0f));
+        IDirect3DRMTexture_Release(t2);
+      }
+      IDirect3DRMTexture_Release(t1);
+    }
+    CHECK(IDirect3DRMViewport_SetField(vp, 0.75f) == D3DRM_OK);
+    CHECK(IDirect3DRMViewport_Clone(vp, NULL, &IID_IDirect3DRMViewport, (void **)&vp2) ==
+          D3DRM_OK);
+    if (vp2) {
+      CHECK(near(IDirect3DRMViewport_GetField(vp2), 0.75f));
+      CHECK(IDirect3DRMViewport_GetWidth(vp2) == W && IDirect3DRMViewport_GetHeight(vp2) == H);
+      CHECK(IDirect3DRMViewport_GetDevice(vp2, &vd) == D3DRM_OK && vd == dev);
+      if (vd)
+        IDirect3DRMDevice_Release(vd);
+      CHECK(IDirect3DRMViewport_GetCamera(vp2, &cam) == D3DRM_OK && cam == camera);
+      if (cam)
+        IDirect3DRMFrame_Release(cam);
+      draw_scene(vp2, scene, dev);
+      IDirect3DRMViewport_Release(vp2);
+    }
+    CHECK(IDirect3DRMViewport_SetField(vp, 0.5f) == D3DRM_OK);
+    CHECK(IDirect3DRMDevice_SetQuality(dev, D3DRMRENDER_GOURAUD) == D3DRM_OK);
+    CHECK(IDirect3DRMDevice_Clone(dev, NULL, &IID_IDirect3DRMDevice, (void **)&dev2) == D3DRM_OK);
+    if (dev2) {
+      CHECK(IDirect3DRMDevice_GetWidth(dev2) == W && IDirect3DRMDevice_GetHeight(dev2) == H);
+      CHECK(IDirect3DRMDevice_GetQuality(dev2) == D3DRMRENDER_GOURAUD);
+      CHECK(IDirect3DRMDevice_Release(dev2) == 0);
+    }
+    CHECK(IDirect3DRMDevice_SetQuality(dev, D3DRMRENDER_FLAT) == D3DRM_OK);
+  }
+
   /* A progressive mesh at its least detail covers the center. */
   {
     LPDIRECT3DRMPROGRESSIVEMESH pm = bowl_pmesh(rm);

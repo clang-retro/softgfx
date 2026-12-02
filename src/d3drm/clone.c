@@ -188,6 +188,8 @@ static rm_frame *clone_frame(rm_frame *f, int depth, int *bad) {
   rm_ref(n->material);
   rm_ref(n->texture);
   rm_ref(n->bg_image);
+  if (n->bg_depth)
+    n->bg_depth->lpVtbl->AddRef(n->bg_depth);
   dup_list(&n->visuals, &f->visuals, bad);
   dup_list(&n->lights, &f->lights, bad);
   for (i = 0; i < f->children.n && !*bad; i++) {
@@ -358,6 +360,17 @@ HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   case RM_KIND_CLIP:
     n = (rm_obj *)clone_clip((rm_clip *)o, &bad);
     break;
+  case RM_KIND_TEX:
+    n = (rm_obj *)rm_tex_clone((rm_tex *)o);
+    break;
+  case RM_KIND_VP:
+    if (!((rm_vp *)o)->dev)
+      return D3DRMERR_BADOBJECT;
+    n = (rm_obj *)rm_vp_clone((rm_vp *)o);
+    break;
+  case RM_KIND_DEV:
+    n = (rm_obj *)rm_dev_clone((rm_dev *)o);
+    break;
   case RM_KIND_IK_VP:
   case RM_KIND_IK_FRAME:
   case RM_KIND_IK_MESH:
@@ -371,6 +384,14 @@ HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   }
   if (!n)
     return D3DRMERR_BADALLOC;
+  if (o->kind == RM_KIND_TEX || o->kind == RM_KIND_VP || o->kind == RM_KIND_DEV ||
+      (o->kind >= RM_KIND_IK_VP && o->kind <= RM_KIND_IK_TEX)) {
+    copy_name(n, o, &bad);
+    if (bad) {
+      rm_unref(n);
+      return D3DRMERR_BADALLOC;
+    }
+  }
   *out = n;
   return D3DRM_OK;
 }

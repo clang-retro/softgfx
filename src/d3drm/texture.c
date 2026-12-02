@@ -157,6 +157,65 @@ HRESULT rm_tex_InitFromImage(rm_tex *t, LPD3DRMIMAGE image) {
   return hr;
 }
 
+/* Makes a copy of a texture (Clone). The copy has its own pixels. A
+ * copy of a texture with an image of the program uses the same image
+ * memory. Gives NULL when there is no memory. */
+rm_tex *rm_tex_clone(rm_tex *t) {
+  rm_tex *n = rm_tex_new(t->hdr.rm);
+  size_t px = (size_t)t->w * (size_t)t->h * 4;
+  int bad = 0;
+  if (!n)
+    return NULL;
+  n->image = t->image;
+  n->own_image = t->own_image;
+  if (t->own_image) {
+    size_t bytes = (size_t)t->image.bytes_per_line * (size_t)t->image.height;
+    n->image.buffer1 = NULL;
+    n->image.palette = NULL;
+    if (t->image.buffer1 && bytes) {
+      n->image.buffer1 = malloc(bytes);
+      bad |= !n->image.buffer1;
+      if (n->image.buffer1)
+        memcpy(n->image.buffer1, t->image.buffer1, bytes);
+    }
+    if (t->image.palette && t->image.palette_size > 0) {
+      size_t pb = (size_t)t->image.palette_size * sizeof(D3DRMPALETTEENTRY);
+      n->image.palette = (D3DRMPALETTEENTRY *)malloc(pb);
+      bad |= !n->image.palette;
+      if (n->image.palette)
+        memcpy(n->image.palette, t->image.palette, pb);
+    }
+  }
+  if (t->argb && px) {
+    n->argb = (uint32_t *)malloc(px);
+    bad |= !n->argb;
+    if (n->argb)
+      memcpy(n->argb, t->argb, px);
+  }
+  n->w = t->w;
+  n->h = t->h;
+  n->alpha = t->alpha;
+  n->colors = t->colors;
+  n->shades = t->shades;
+  n->decal_scale = t->decal_scale;
+  n->decal_transparency = t->decal_transparency;
+  n->decal_color = t->decal_color;
+  n->decal_w = t->decal_w;
+  n->decal_h = t->decal_h;
+  n->decal_x = t->decal_x;
+  n->decal_y = t->decal_y;
+  n->cache_importance = t->cache_importance;
+  n->cache_flags = t->cache_flags;
+  n->src_surf = t->src_surf;
+  if (n->src_surf)
+    n->src_surf->lpVtbl->AddRef(n->src_surf);
+  if (bad) {
+    rm_unref(n);
+    return NULL;
+  }
+  return n;
+}
+
 /* Gives the image of 32-bit pixels that the library made for a
  * texture. */
 static HRESULT own_image(rm_tex *t, int w, int h, uint32_t *px) {
