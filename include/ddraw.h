@@ -128,22 +128,34 @@ typedef struct _DDPIXELFORMAT {
     DWORD dwYUVBitCount;
     DWORD dwZBufferBitDepth;
     DWORD dwAlphaBitDepth;
+    DWORD dwLuminanceBitCount; /* DirectX 6 */
+    DWORD dwBumpBitCount;      /* DirectX 6 */
   } SGFX_U1;
   union {
     DWORD dwRBitMask;
     DWORD dwYBitMask;
+    DWORD dwStencilBitDepth;  /* DirectX 6 */
+    DWORD dwLuminanceBitMask; /* DirectX 6 */
+    DWORD dwBumpDuBitMask;    /* DirectX 6 */
   } SGFX_U2;
   union {
     DWORD dwGBitMask;
     DWORD dwUBitMask;
+    DWORD dwZBitMask;       /* DirectX 6 */
+    DWORD dwBumpDvBitMask;  /* DirectX 6 */
   } SGFX_U3;
   union {
     DWORD dwBBitMask;
     DWORD dwVBitMask;
+    DWORD dwStencilBitMask;       /* DirectX 6 */
+    DWORD dwBumpLuminanceBitMask; /* DirectX 6 */
   } SGFX_U4;
   union {
     DWORD dwRGBAlphaBitMask;
     DWORD dwYUVAlphaBitMask;
+    DWORD dwLuminanceAlphaBitMask; /* DirectX 6 */
+    DWORD dwRGBZBitMask;           /* DirectX 6 */
+    DWORD dwYUVZBitMask;           /* DirectX 6 */
   } SGFX_U5;
 } DDPIXELFORMAT, FAR *LPDDPIXELFORMAT;
 
@@ -496,6 +508,11 @@ typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK7)(LPDIRECTDRAWSURFACE7 lpDD
 #define DDPF_PALETTEINDEXED1 0x00000800L
 #define DDPF_PALETTEINDEXED2 0x00001000L
 #define DDPF_ZPIXELS 0x00002000L
+#define DDPF_STENCILBUFFER 0x00004000L
+#define DDPF_ALPHAPREMULT 0x00008000L
+#define DDPF_LUMINANCE 0x00020000L
+#define DDPF_BUMPLUMINANCE 0x00040000L
+#define DDPF_BUMPDUDV 0x00080000L
 
 /* SetCooperativeLevel */
 #define DDSCL_FULLSCREEN 0x00000001L
@@ -554,6 +571,10 @@ typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK7)(LPDIRECTDRAWSURFACE7 lpDD
 #define DDLOCK_READONLY 0x00000010L
 #define DDLOCK_WRITEONLY 0x00000020L
 #define DDLOCK_NOSYSLOCK 0x00000800L
+#define DDLOCK_NOOVERWRITE 0x00001000L
+#define DDLOCK_DISCARDCONTENTS 0x00002000L
+#define DDLOCK_OKTOSWAP 0x00002000L
+#define DDLOCK_DONOTWAIT 0x00004000L
 
 /* SetColorKey and GetColorKey */
 #define DDCKEY_COLORSPACE 0x00000001L

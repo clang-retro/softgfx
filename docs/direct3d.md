@@ -1,6 +1,6 @@
 # Direct3D
 
-`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 3 and 5
+`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 3, 5 and 6
 (`d3d.h`, `d3dtypes.h` and `d3dcaps.h`). It draws with
 [softgl](https://github.com/clang-retro/softgl).
 
@@ -18,7 +18,11 @@
 | `IDirect3DDevice` (DirectX 3) | Implemented, but `Pick` |
 | `IDirect3DExecuteBuffer` | Implemented, but `Validate` |
 | `IDirect3DViewport`, `IDirect3DMaterial`, `IDirect3DTexture` (DirectX 3) | Implemented, as the DirectX 5 interfaces |
-| `IDirect3D3`, `IDirect3D7` and their devices (DirectX 6 and 7) | Not yet |
+| `IDirect3D3` (DirectX 6) | Implemented. `EnumZBufferFormats` gives 16, 32 and 24 bits with 8 stencil bits. |
+| `IDirect3DDevice3` (DirectX 6) | Implemented, with 2 texture stages |
+| `IDirect3DViewport3`, `IDirect3DMaterial3` (DirectX 6) | Implemented. `SetBackgroundDepth2` gives `DDERR_UNSUPPORTED`. |
+| `IDirect3DVertexBuffer` (DirectX 6) | Implemented. The vertices are in system memory. |
+| `IDirect3D7` and its interfaces (DirectX 7) | Not yet |
 
 ## How to get the interfaces
 
@@ -35,6 +39,17 @@
    viewport.
 7. For a texture, make a surface with `DDSCAPS_TEXTURE`. Call
    `QueryInterface` of the surface with `IID_IDirect3DTexture2`.
+
+DirectX 6 programs use the same steps with these changes:
+
+1. Call `QueryInterface` of `IDirectDraw4` with `IID_IDirect3D3`.
+2. To find the pixel format of a Z-buffer, call `EnumZBufferFormats`.
+   Make the Z-buffer with `DDSD_PIXELFORMAT` and that format.
+3. Call `CreateDevice` with the `IDirectDrawSurface4` of the render
+   target. `IID_IDirect3DRefDevice` and `IID_IDirect3DNullDevice` are
+   also the same device.
+4. For a texture, call `QueryInterface` of the surface with
+   `IID_IDirect3DTexture2`, and give it to `SetTexture`.
 
 DirectX 3 programs get the interfaces in a different way:
 
@@ -80,6 +95,65 @@ DirectDraw before `main` starts. The compiler must be GCC or Clang.
   values.
 - Direct3D is not available for Windows 3.x. Its programs have no
   32-bit pixels.
+
+## DirectX 6
+
+### Flexible vertices
+
+`DrawPrimitive`, `DrawIndexedPrimitive`, `Begin` and the vertex
+buffers of `IDirect3DDevice3` use a flexible vertex format (FVF).
+
+- Position: `D3DFVF_XYZ`, `D3DFVF_XYZRHW` (screen coordinates) or
+  `D3DFVF_XYZB1` to `D3DFVF_XYZB5`. softgfx does not use the blend
+  weights.
+- `D3DFVF_NORMAL`: the vertex is lit when a material is set and the
+  `D3DDP_DONOTLIGHT` flag is not set.
+- `D3DFVF_DIFFUSE`, `D3DFVF_SPECULAR`: a vertex without a diffuse color
+  is white. When a lit vertex has a diffuse color and the light state
+  `D3DLIGHTSTATE_COLORVERTEX` is TRUE, the diffuse color replaces the
+  diffuse color of the material.
+- `D3DFVF_TEX0` to `D3DFVF_TEX8`: the texture coordinate sets.
+  `D3DFVF_TEXCOORDSIZEn` gives 1 to 4 values for each set.
+- `DrawPrimitiveStrided` and `DrawIndexedPrimitiveStrided` take a
+  pointer and a stride for each component (`D3DDP_PTRSTRIDE`).
+
+### Texture stages
+
+- `SetTexture` and `SetTextureStageState` set 8 stages. softgfx draws
+  the first 2 stages. `ValidateDevice` gives
+  `D3DERR_TOOMANYOPERATIONS` when more stages are on.
+- The operations are all the `D3DTOP_` operations, but the bump
+  operations. `ValidateDevice` gives an error for a bump operation and
+  for the argument `D3DTA_SPECULAR`.
+- The arguments are `D3DTA_DIFFUSE`, `D3DTA_CURRENT`, `D3DTA_TEXTURE`
+  and `D3DTA_TFACTOR`, with `D3DTA_COMPLEMENT` and
+  `D3DTA_ALPHAREPLICATE`.
+- `D3DTSS_TEXCOORDINDEX`, `D3DTSS_ADDRESS`, `D3DTSS_ADDRESSU`,
+  `D3DTSS_ADDRESSV`, `D3DTSS_BORDERCOLOR`, `D3DTSS_MAGFILTER` and
+  `D3DTSS_MINFILTER` are used. The other stage states are kept.
+- Before the first call of `SetTexture` or `SetTextureStageState`, the
+  device uses `TEXTUREHANDLE` and `TEXTUREMAPBLEND`. After it, these
+  render states change stage 0. A device of `IDirect3D3` always uses
+  the stages.
+
+### Vertex buffers
+
+- `CreateVertexBuffer` of `IDirect3D3` makes a buffer of at most
+  1048576 vertices.
+- `Lock` gives the address of the vertices. The address does not
+  change. After `Optimize`, `Lock` gives
+  `D3DERR_VERTEXBUFFEROPTIMIZED`.
+- `ProcessVertices` transforms and lights the vertices on the CPU into
+  a buffer with `D3DFVF_XYZRHW`. It uses the current viewport of the
+  device. With `D3DVOP_CLIP`, it changes the clip status.
+
+### Other DirectX 6 functions
+
+- `Clear2` of `IDirect3DViewport3` clears the color, the depth and the
+  stencil values.
+- `ComputeSphereVisibility` gives `D3DCLIP_` flags for each sphere.
+- `GetRenderTarget` gives the `IDirectDrawSurface4` of the render
+  target.
 
 ## Vertices and transforms
 
@@ -171,7 +245,9 @@ current viewport of the device does not change.
 | `SPECULARENABLE` | Implemented |
 | `FOGENABLE`, `FOGCOLOR`, `FOGTABLEMODE`, `FOGTABLESTART`, `FOGTABLEEND`, `FOGTABLEDENSITY` | Implemented. Without table fog, the alpha of the specular color is the fog value of `LVERTEX` and `TLVERTEX` vertices. |
 | `TEXTUREPERSPECTIVE` | softgl always corrects the perspective |
-| `DITHERENABLE`, `ANTIALIAS`, `STIPPLE...`, `LINEPATTERN`, `ROP2`, `PLANEMASK`, `ZBIAS`, `WRAPU`, `WRAPV` | Kept, not used |
+| `STENCILENABLE`, `STENCILFAIL`, `STENCILZFAIL`, `STENCILPASS`, `STENCILFUNC`, `STENCILREF`, `STENCILMASK`, `STENCILWRITEMASK` | Implemented, with 8 stencil bits |
+| `TEXTUREFACTOR` | Implemented. It is the color of `D3DTA_TFACTOR`. |
+| `DITHERENABLE`, `ANTIALIAS`, `STIPPLE...`, `LINEPATTERN`, `ROP2`, `PLANEMASK`, `ZBIAS`, `WRAPU`, `WRAPV`, `WRAP0` to `WRAP7` | Kept, not used |
 
 ## Textures
 
@@ -191,3 +267,5 @@ current viewport of the device does not change.
   blending (DirectX 5).
 - `examples/d3dexec.c` draws a cube with a texture and a light with
   one execute buffer (DirectX 3).
+- `examples/d3dstage.c` draws a cube from a vertex buffer with 2
+  texture stages: a checker texture and a light map (DirectX 6).

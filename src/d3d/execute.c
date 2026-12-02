@@ -404,11 +404,38 @@ static DWORD pv_clip(const D3DVIEWPORT2 *vp, const float c[4]) {
   return code;
 }
 
+/* Converts the clip-space point c to the screen position out (x, y, z
+ * and 1/w) in the viewport of ps. Adds the clip code to ps. */
+static void pv_screen(pv_state *ps, const float c[4], float out[4]) {
+  DWORD code = pv_clip(&ps->vp, c);
+  float rhw = c[3] != 0.0f ? 1.0f / c[3] : 1.0f, sx, sy;
+  ps->clip_and &= code;
+  ps->clip_or |= code;
+  sx = (float)ps->vp.dwX + (c[0] * rhw - ps->vp.dvClipX) * (float)ps->vp.dwWidth / ps->vp.dvClipWidth;
+  sy = (float)ps->vp.dwY +
+       (ps->vp.dvClipY - c[1] * rhw) * (float)ps->vp.dwHeight / ps->vp.dvClipHeight;
+  out[0] = sx;
+  out[1] = sy;
+  out[2] = ps->vp.dvMinZ + c[2] * rhw * (ps->vp.dvMaxZ - ps->vp.dvMinZ);
+  out[3] = rhw;
+  if (!code) {
+    if (sx < ps->minx)
+      ps->minx = sx;
+    if (sx > ps->maxx)
+      ps->maxx = sx;
+    if (sy < ps->miny)
+      ps->miny = sy;
+    if (sy > ps->maxy)
+      ps->maxy = sy;
+    ps->extents = 1;
+  }
+}
+
 /* Transforms (and lights, when light is 1) one vertex of the buffer to
  * the screen vertex out. */
 static void pv_vertex(pv_state *ps, const BYTE *in, D3DTLVERTEX *out, int light) {
-  float f[8], c[4], rhw, sx, sy;
-  DWORD code, color = 0xFFFFFFFFUL, spec = 0;
+  float f[8], c[4], scr[4];
+  DWORD color = 0xFFFFFFFFUL, spec = 0;
   memcpy(f, in, sizeof(f));
   xform_point(c, &ps->wvp, f);
   if (light) {
@@ -428,32 +455,85 @@ static void pv_vertex(pv_state *ps, const BYTE *in, D3DTLVERTEX *out, int light)
     memcpy(&color, in + 16, sizeof(color));
     memcpy(&spec, in + 20, sizeof(spec));
   }
-  code = pv_clip(&ps->vp, c);
-  ps->clip_and &= code;
-  ps->clip_or |= code;
-  rhw = c[3] != 0.0f ? 1.0f / c[3] : 1.0f;
-  sx = (float)ps->vp.dwX + (c[0] * rhw - ps->vp.dvClipX) * (float)ps->vp.dwWidth / ps->vp.dvClipWidth;
-  sy = (float)ps->vp.dwY +
-       (ps->vp.dvClipY - c[1] * rhw) * (float)ps->vp.dwHeight / ps->vp.dvClipHeight;
-  out->sx = sx;
-  out->sy = sy;
-  out->sz = ps->vp.dvMinZ + c[2] * rhw * (ps->vp.dvMaxZ - ps->vp.dvMinZ);
-  out->rhw = rhw;
+  pv_screen(ps, c, scr);
+  out->sx = scr[0];
+  out->sy = scr[1];
+  out->sz = scr[2];
+  out->rhw = scr[3];
   out->color = color;
   out->specular = spec;
   out->tu = f[6];
   out->tv = f[7];
-  if (!code) {
-    if (sx < ps->minx)
-      ps->minx = sx;
-    if (sx > ps->maxx)
-      ps->maxx = sx;
-    if (sy < ps->miny)
-      ps->miny = sy;
-    if (sy > ps->maxy)
-      ps->maxy = sy;
-    ps->extents = 1;
+}
+
+/* Gives the writable address of the value p of the vertices at base. */
+#define W(p) (base + ((p) - (const BYTE *)base))
+
+/* Transforms (and lights when op has D3DVOP_LIGHT) count vertices of
+ * src, from the vertex first, with the transforms and the current
+ * viewport of dev. Writes them to dst (the format dst_fvf), from its
+ * vertex dst_first. */
+HRESULT d3d_process_vertices(d3d_device *dev, const d3d_vsrc *src, DWORD first, DWORD count,
+                             DWORD op, BYTE *dst, DWORD dst_fvf, DWORD dst_first, DWORD flags) {
+  pv_state ps;
+  d3d_vsrc out;
+  BYTE *base;
+  DWORD i, stride = d3d_fvf_size(dst_fvf);
+  int light, copy = !(flags & D3DPV_DONOTCOPYDATA), t;
+  if (!stride || !src->pos)
+    return D3DERR_INVALIDVERTEXFORMAT;
+  if (src->rhw || (dst_fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZRHW)
+    return DDERR_INVALIDPARAMS;
+  if (!dev->cur)
+    return D3DERR_NOCURRENTVIEWPORT;
+  if (!dev->cur->set)
+    return D3DERR_VIEWPORTDATANOTSET;
+  base = dst + (size_t)dst_first * stride;
+  d3d_vsrc_fvf(&out, dst_fvf, base, count);
+  memset(&ps, 0, sizeof(ps));
+  pv_prepare(&ps, dev, dev->cur);
+  ps.clip_and = 0xFFFFFFFFUL;
+  ps.minx = ps.miny = 1e30f;
+  ps.maxx = ps.maxy = -1e30f;
+  light = (op & D3DVOP_LIGHT) && src->normal && ps.lit;
+  for (i = 0; i < count; i++) {
+    DWORD k = first + i, color = 0xFFFFFFFFUL, spec = 0;
+    float f[3], c[4], scr[4];
+    memcpy(f, src->pos + (size_t)k * src->pos_stride, sizeof(f));
+    xform_point(c, &ps.wvp, f);
+    if (light) {
+      float ve[4], n[3], nn[3];
+      memcpy(nn, src->normal + (size_t)k * src->normal_stride, sizeof(nn));
+      xform_point(ve, &ps.wv, f);
+      xform_dir(n, &ps.wv, nn);
+      normalize(n);
+      pv_light(&ps, ve, n, &color, &spec);
+      spec |= pv_fog(&ps, ve[2]) << 24;
+    } else {
+      if (src->diffuse)
+        memcpy(&color, src->diffuse + (size_t)k * src->diffuse_stride, sizeof(color));
+      if (src->specular)
+        memcpy(&spec, src->specular + (size_t)k * src->specular_stride, sizeof(spec));
+    }
+    pv_screen(&ps, c, scr);
+    memcpy(W(out.pos) + (size_t)i * stride, scr, sizeof(scr));
+    if (out.diffuse && (light || (copy && src->diffuse)))
+      memcpy(W(out.diffuse) + (size_t)i * stride, &color, sizeof(color));
+    if (out.specular && (light || (copy && src->specular)))
+      memcpy(W(out.specular) + (size_t)i * stride, &spec, sizeof(spec));
+    for (t = 0; copy && t < out.ntex && t < src->ntex; t++) {
+      int dim = out.tex_dim[t] < src->tex_dim[t] ? out.tex_dim[t] : src->tex_dim[t];
+      memcpy(W(out.tex[t]) + (size_t)i * stride,
+             src->tex[t] + (size_t)k * src->tex_stride[t], (size_t)dim * 4);
+    }
   }
+  dev->stats.dwVerticesProcessed += count;
+  if (count && (op & D3DVOP_CLIP)) {
+    dev->clip.dwStatus |= ps.clip_or & D3DSTATUS_CLIPUNIONALL;
+    dev->clip.dwStatus = (dev->clip.dwStatus & ~D3DSTATUS_CLIPINTERSECTIONALL) |
+                         ((ps.clip_and & D3DSTATUS_CLIPUNIONALL) << 12);
+  }
+  return D3D_OK;
 }
 
 /* Makes the vertex array of dev hold n vertices. Gives 0 on failure. */

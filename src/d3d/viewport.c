@@ -65,6 +65,11 @@ static HRESULT STDMETHODCALLTYPE mat_QueryInterface(IDirect3DMaterial2 FAR *This
     *ppv = &MAT(This)->iface1;
     return D3D_OK;
   }
+  if (d3d_guid_equal(riid, &IID_IDirect3DMaterial3)) {
+    MAT(This)->ref++;
+    *ppv = &MAT(This)->iface3;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
@@ -120,7 +125,7 @@ static HRESULT STDMETHODCALLTYPE mat_GetHandle(IDirect3DMaterial2 FAR *This, LPD
   return D3D_OK;
 }
 
-static const IDirect3DMaterial2Vtbl mat_vtbl = {mat_QueryInterface, mat_AddRef,
+const IDirect3DMaterial2Vtbl d3d_mat2_vtbl = {mat_QueryInterface, mat_AddRef,
                                                 mat_Release,        mat_SetMaterial,
                                                 mat_GetMaterial,    mat_GetHandle};
 
@@ -194,7 +199,8 @@ HRESULT d3d_material_create(LPDIRECT3DMATERIAL2 FAR *out) {
   m = (d3d_material *)calloc(1, sizeof(*m));
   if (!m)
     return E_OUTOFMEMORY;
-  m->iface.lpVtbl = (void *)&mat_vtbl;   /* const in some headers only */
+  m->iface.lpVtbl = (void *)&d3d_mat2_vtbl; /* const in some headers only */
+  m->iface3.lpVtbl = (void *)&d3d_mat3_vtbl;
   m->iface1.lpVtbl = (void *)&mat1_vtbl; /* const in some headers only */
   m->ref = 1;
   m->m.dwSize = sizeof(m->m);
@@ -328,6 +334,11 @@ static HRESULT STDMETHODCALLTYPE vp_QueryInterface(IDirect3DViewport2 FAR *This,
   if (d3d_guid_equal(riid, &IID_IDirect3DViewport)) {
     VP(This)->ref++;
     *ppv = &VP(This)->iface1;
+    return D3D_OK;
+  }
+  if (d3d_guid_equal(riid, &IID_IDirect3DViewport3)) {
+    VP(This)->ref++;
+    *ppv = &VP(This)->iface3;
     return D3D_OK;
   }
   *ppv = NULL;
@@ -670,7 +681,7 @@ static HRESULT STDMETHODCALLTYPE vp_SetViewport2(IDirect3DViewport2 FAR *This, L
   return D3D_OK;
 }
 
-static const IDirect3DViewport2Vtbl vp_vtbl = {
+const IDirect3DViewport2Vtbl d3d_vp2_vtbl = {
     vp_QueryInterface,     vp_AddRef,         vp_Release,           vp_Initialize,
     vp_GetViewport,        vp_SetViewport,    vp_TransformVertices, vp_LightElements,
     vp_SetBackground,      vp_GetBackground,  vp_SetBackgroundDepth, vp_GetBackgroundDepth,
@@ -778,14 +789,16 @@ static const IDirect3DViewportVtbl vp1_vtbl = {
     vp1_SetBackground,     vp1_GetBackground, vp1_SetBackgroundDepth, vp1_GetBackgroundDepth,
     vp1_Clear,             vp1_AddLight,      vp1_DeleteLight,      vp1_NextLight};
 
-/* Gives the viewport of an IDirect3DViewport2 or IDirect3DViewport
- * pointer of softgfx. */
+/* Gives the viewport of an IDirect3DViewport3, IDirect3DViewport2 or
+ * IDirect3DViewport pointer of softgfx. */
 d3d_viewport *d3d_viewport_from(const void FAR *p) {
   const IDirect3DViewport2 FAR *i = (const IDirect3DViewport2 FAR *)p;
   if (!i)
     return NULL;
-  if (i->lpVtbl == (const void *)&vp_vtbl)
+  if (i->lpVtbl == (const void *)&d3d_vp2_vtbl)
     return VP(i);
+  if (i->lpVtbl == (const void *)&d3d_vp3_vtbl)
+    return (d3d_viewport *)(void *)((char *)(void *)i - offsetof(d3d_viewport, iface3));
   if (i->lpVtbl == (const void *)&vp1_vtbl)
     return (d3d_viewport *)(void *)((char *)(void *)i - offsetof(d3d_viewport, iface1));
   return NULL;
@@ -799,7 +812,8 @@ HRESULT d3d_viewport_create(LPDIRECT3DVIEWPORT2 FAR *out) {
   vp = (d3d_viewport *)calloc(1, sizeof(*vp));
   if (!vp)
     return E_OUTOFMEMORY;
-  vp->iface.lpVtbl = (void *)&vp_vtbl;   /* const in some headers only */
+  vp->iface.lpVtbl = (void *)&d3d_vp2_vtbl; /* const in some headers only */
+  vp->iface3.lpVtbl = (void *)&d3d_vp3_vtbl;
   vp->iface1.lpVtbl = (void *)&vp1_vtbl; /* const in some headers only */
   vp->ref = 1;
   *out = &vp->iface;

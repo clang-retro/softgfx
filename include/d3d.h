@@ -1,11 +1,14 @@
-/* d3d.h - Direct3D immediate mode of DirectX 5, for clang-retro softgfx.
+/* d3d.h - Direct3D immediate mode of DirectX 5 and 6, for clang-retro
+ * softgfx.
  *
  * Written for softgfx from the published Direct3D API reference. It has
  * the interface IDs, the error codes, the interfaces of DirectX 3
  * (IDirect3D, IDirect3DDevice, IDirect3DExecuteBuffer and the version 1
  * viewport, material and texture) and of DirectX 5 (IDirect3D2,
  * IDirect3DDevice2, IDirect3DViewport2, IDirect3DMaterial2,
- * IDirect3DTexture2), and IDirect3DLight.
+ * IDirect3DTexture2), of DirectX 6 (IDirect3D3, IDirect3DDevice3,
+ * IDirect3DViewport3, IDirect3DMaterial3, IDirect3DVertexBuffer), and
+ * IDirect3DLight.
  *
  * Get IDirect3D2 from IDirectDraw with QueryInterface. Get
  * IDirect3DTexture2 from a texture surface with QueryInterface.
@@ -61,6 +64,21 @@ DEFINE_GUID(IID_IDirect3DViewport, 0x4417C146, 0x33AD, 0x11CF, 0x81, 0x6F, 0x00,
             0x15, 0x6E);
 DEFINE_GUID(IID_IDirect3DViewport2, 0x93281500, 0x8CF8, 0x11D0, 0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05,
             0x41, 0x29);
+/* DirectX 6. */
+DEFINE_GUID(IID_IDirect3D3, 0xBB223240, 0xE72B, 0x11D0, 0xA9, 0xB4, 0x00, 0xAA, 0x00, 0xC0, 0x99,
+            0x3E);
+DEFINE_GUID(IID_IDirect3DDevice3, 0xB0AB3B60, 0x33D7, 0x11D1, 0xA9, 0x81, 0x00, 0xC0, 0x4F, 0xD7,
+            0xB1, 0x74);
+DEFINE_GUID(IID_IDirect3DViewport3, 0xB0AB3B61, 0x33D7, 0x11D1, 0xA9, 0x81, 0x00, 0xC0, 0x4F, 0xD7,
+            0xB1, 0x74);
+DEFINE_GUID(IID_IDirect3DMaterial3, 0xCA9C46F4, 0xD3C5, 0x11D1, 0xB7, 0x5A, 0x00, 0x60, 0x08, 0x52,
+            0xB3, 0x12);
+DEFINE_GUID(IID_IDirect3DVertexBuffer, 0x7A503555, 0x4A83, 0x11D1, 0xA5, 0xDB, 0x00, 0xA0, 0xC9,
+            0x03, 0x67, 0xF8);
+DEFINE_GUID(IID_IDirect3DRefDevice, 0x50936643, 0x13E9, 0x11D1, 0x89, 0xAA, 0x00, 0xA0, 0xC9, 0x05,
+            0x41, 0x29);
+DEFINE_GUID(IID_IDirect3DNullDevice, 0x8767DF22, 0xBACC, 0x11D1, 0x89, 0x69, 0x00, 0xA0, 0xC9,
+            0x06, 0x29, 0xA8);
 
 typedef struct IDirect3D FAR *LPDIRECT3D;
 typedef struct IDirect3D2 FAR *LPDIRECT3D2;
@@ -74,6 +92,11 @@ typedef struct IDirect3DTexture FAR *LPDIRECT3DTEXTURE;
 typedef struct IDirect3DMaterial FAR *LPDIRECT3DMATERIAL;
 typedef struct IDirect3DViewport FAR *LPDIRECT3DVIEWPORT;
 typedef struct IDirect3DExecuteBuffer FAR *LPDIRECT3DEXECUTEBUFFER;
+typedef struct IDirect3D3 FAR *LPDIRECT3D3;
+typedef struct IDirect3DDevice3 FAR *LPDIRECT3DDEVICE3;
+typedef struct IDirect3DViewport3 FAR *LPDIRECT3DVIEWPORT3;
+typedef struct IDirect3DMaterial3 FAR *LPDIRECT3DMATERIAL3;
+typedef struct IDirect3DVertexBuffer FAR *LPDIRECT3DVERTEXBUFFER;
 
 /* The callbacks. */
 typedef HRESULT(FAR PASCAL *LPD3DENUMDEVICESCALLBACK)(GUID FAR *lpGuid, LPSTR lpDeviceDescription,
@@ -82,6 +105,9 @@ typedef HRESULT(FAR PASCAL *LPD3DENUMDEVICESCALLBACK)(GUID FAR *lpGuid, LPSTR lp
 typedef HRESULT(FAR PASCAL *LPD3DENUMTEXTUREFORMATSCALLBACK)(LPDDSURFACEDESC lpDdsd,
                                                              LPVOID lpContext);
 typedef HRESULT(FAR PASCAL *LPD3DVALIDATECALLBACK)(LPVOID lpUserArg, DWORD dwOffset);
+/* DirectX 6: the texture formats and the Z-buffer formats. */
+typedef HRESULT(FAR PASCAL *LPD3DENUMPIXELFORMATSCALLBACK)(LPDDPIXELFORMAT lpDDPixFmt,
+                                                           LPVOID lpContext);
 
 /* The error codes. */
 #define D3D_OK DD_OK
@@ -139,6 +165,29 @@ typedef HRESULT(FAR PASCAL *LPD3DVALIDATECALLBACK)(LPVOID lpUserArg, DWORD dwOff
 #define D3DERR_VIEWPORTDATANOTSET MAKE_DDHRESULT(793)
 #define D3DERR_VIEWPORTHASNODEVICE MAKE_DDHRESULT(794)
 #define D3DERR_NOCURRENTVIEWPORT MAKE_DDHRESULT(795)
+/* DirectX 6. */
+#define D3DERR_INVALIDVERTEXFORMAT MAKE_DDHRESULT(2048)
+#define D3DERR_COLORKEYATTACHED MAKE_DDHRESULT(2050)
+#define D3DERR_VERTEXBUFFEROPTIMIZED MAKE_DDHRESULT(2060)
+#define D3DERR_VBUF_CREATE_FAILED MAKE_DDHRESULT(2061)
+#define D3DERR_VERTEXBUFFERLOCKED MAKE_DDHRESULT(2062)
+#define D3DERR_VERTEXBUFFERUNLOCKFAILED MAKE_DDHRESULT(2063)
+#define D3DERR_ZBUFFER_NOTPRESENT MAKE_DDHRESULT(2070)
+#define D3DERR_STENCILBUFFER_NOTPRESENT MAKE_DDHRESULT(2071)
+#define D3DERR_WRONGTEXTUREFORMAT MAKE_DDHRESULT(2072)
+#define D3DERR_UNSUPPORTEDCOLOROPERATION MAKE_DDHRESULT(2073)
+#define D3DERR_UNSUPPORTEDCOLORARG MAKE_DDHRESULT(2074)
+#define D3DERR_UNSUPPORTEDALPHAOPERATION MAKE_DDHRESULT(2075)
+#define D3DERR_UNSUPPORTEDALPHAARG MAKE_DDHRESULT(2076)
+#define D3DERR_TOOMANYOPERATIONS MAKE_DDHRESULT(2077)
+#define D3DERR_CONFLICTINGTEXTUREFILTER MAKE_DDHRESULT(2078)
+#define D3DERR_UNSUPPORTEDFACTORVALUE MAKE_DDHRESULT(2079)
+#define D3DERR_CONFLICTINGRENDERSTATE MAKE_DDHRESULT(2081)
+#define D3DERR_UNSUPPORTEDTEXTUREFILTER MAKE_DDHRESULT(2082)
+#define D3DERR_TOOMANYPRIMITIVES MAKE_DDHRESULT(2083)
+#define D3DERR_INVALIDMATRIX MAKE_DDHRESULT(2084)
+#define D3DERR_TOOMANYVERTICES MAKE_DDHRESULT(2085)
+#define D3DERR_CONFLICTINGTEXTUREPALETTE MAKE_DDHRESULT(2086)
 
 /* The flags of IDirect3DDevice2::NextViewport and
  * IDirect3DViewport2::NextLight. */
@@ -367,6 +416,132 @@ DECLARE_INTERFACE_(IDirect3DLight, IUnknown) {
 };
 #undef INTERFACE
 
+/* The interfaces of DirectX 6. Get IDirect3D3 from IDirectDraw4 with
+ * QueryInterface. The texture interface is IDirect3DTexture2. */
+
+#define INTERFACE IDirect3D3
+DECLARE_INTERFACE_(IDirect3D3, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(EnumDevices)(THIS_ LPD3DENUMDEVICESCALLBACK, LPVOID) PURE;
+  STDMETHOD(CreateLight)(THIS_ LPDIRECT3DLIGHT FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(CreateMaterial)(THIS_ LPDIRECT3DMATERIAL3 FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(CreateViewport)(THIS_ LPDIRECT3DVIEWPORT3 FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(FindDevice)(THIS_ LPD3DFINDDEVICESEARCH, LPD3DFINDDEVICERESULT) PURE;
+  STDMETHOD(CreateDevice)(THIS_ REFCLSID, LPDIRECTDRAWSURFACE4, LPDIRECT3DDEVICE3 FAR *,
+                          IUnknown FAR *) PURE;
+  STDMETHOD(CreateVertexBuffer)(THIS_ LPD3DVERTEXBUFFERDESC, LPDIRECT3DVERTEXBUFFER FAR *, DWORD,
+                                IUnknown FAR *) PURE;
+  STDMETHOD(EnumZBufferFormats)(THIS_ REFCLSID, LPD3DENUMPIXELFORMATSCALLBACK, LPVOID) PURE;
+  STDMETHOD(EvictManagedTextures)(THIS) PURE;
+};
+#undef INTERFACE
+
+#define INTERFACE IDirect3DDevice3
+DECLARE_INTERFACE_(IDirect3DDevice3, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPD3DDEVICEDESC, LPD3DDEVICEDESC) PURE;
+  STDMETHOD(GetStats)(THIS_ LPD3DSTATS) PURE;
+  STDMETHOD(AddViewport)(THIS_ LPDIRECT3DVIEWPORT3) PURE;
+  STDMETHOD(DeleteViewport)(THIS_ LPDIRECT3DVIEWPORT3) PURE;
+  STDMETHOD(NextViewport)(THIS_ LPDIRECT3DVIEWPORT3, LPDIRECT3DVIEWPORT3 FAR *, DWORD) PURE;
+  STDMETHOD(EnumTextureFormats)(THIS_ LPD3DENUMPIXELFORMATSCALLBACK, LPVOID) PURE;
+  STDMETHOD(BeginScene)(THIS) PURE;
+  STDMETHOD(EndScene)(THIS) PURE;
+  STDMETHOD(GetDirect3D)(THIS_ LPDIRECT3D3 FAR *) PURE;
+  STDMETHOD(SetCurrentViewport)(THIS_ LPDIRECT3DVIEWPORT3) PURE;
+  STDMETHOD(GetCurrentViewport)(THIS_ LPDIRECT3DVIEWPORT3 FAR *) PURE;
+  STDMETHOD(SetRenderTarget)(THIS_ LPDIRECTDRAWSURFACE4, DWORD) PURE;
+  STDMETHOD(GetRenderTarget)(THIS_ LPDIRECTDRAWSURFACE4 FAR *) PURE;
+  STDMETHOD(Begin)(THIS_ D3DPRIMITIVETYPE, DWORD, DWORD) PURE;
+  STDMETHOD(BeginIndexed)(THIS_ D3DPRIMITIVETYPE, DWORD, LPVOID, DWORD, DWORD) PURE;
+  STDMETHOD(Vertex)(THIS_ LPVOID) PURE;
+  STDMETHOD(Index)(THIS_ WORD) PURE;
+  STDMETHOD(End)(THIS_ DWORD) PURE;
+  STDMETHOD(GetRenderState)(THIS_ D3DRENDERSTATETYPE, LPDWORD) PURE;
+  STDMETHOD(SetRenderState)(THIS_ D3DRENDERSTATETYPE, DWORD) PURE;
+  STDMETHOD(GetLightState)(THIS_ D3DLIGHTSTATETYPE, LPDWORD) PURE;
+  STDMETHOD(SetLightState)(THIS_ D3DLIGHTSTATETYPE, DWORD) PURE;
+  STDMETHOD(SetTransform)(THIS_ D3DTRANSFORMSTATETYPE, LPD3DMATRIX) PURE;
+  STDMETHOD(GetTransform)(THIS_ D3DTRANSFORMSTATETYPE, LPD3DMATRIX) PURE;
+  STDMETHOD(MultiplyTransform)(THIS_ D3DTRANSFORMSTATETYPE, LPD3DMATRIX) PURE;
+  STDMETHOD(DrawPrimitive)(THIS_ D3DPRIMITIVETYPE, DWORD, LPVOID, DWORD, DWORD) PURE;
+  STDMETHOD(DrawIndexedPrimitive)(THIS_ D3DPRIMITIVETYPE, DWORD, LPVOID, DWORD, LPWORD, DWORD,
+                                  DWORD) PURE;
+  STDMETHOD(SetClipStatus)(THIS_ LPD3DCLIPSTATUS) PURE;
+  STDMETHOD(GetClipStatus)(THIS_ LPD3DCLIPSTATUS) PURE;
+  STDMETHOD(DrawPrimitiveStrided)(THIS_ D3DPRIMITIVETYPE, DWORD, LPD3DDRAWPRIMITIVESTRIDEDDATA,
+                                  DWORD, DWORD) PURE;
+  STDMETHOD(DrawIndexedPrimitiveStrided)(THIS_ D3DPRIMITIVETYPE, DWORD,
+                                         LPD3DDRAWPRIMITIVESTRIDEDDATA, DWORD, LPWORD, DWORD,
+                                         DWORD) PURE;
+  STDMETHOD(DrawPrimitiveVB)(THIS_ D3DPRIMITIVETYPE, LPDIRECT3DVERTEXBUFFER, DWORD, DWORD,
+                             DWORD) PURE;
+  STDMETHOD(DrawIndexedPrimitiveVB)(THIS_ D3DPRIMITIVETYPE, LPDIRECT3DVERTEXBUFFER, LPWORD, DWORD,
+                                    DWORD) PURE;
+  STDMETHOD(ComputeSphereVisibility)(THIS_ LPD3DVECTOR, LPD3DVALUE, DWORD, DWORD, LPDWORD) PURE;
+  STDMETHOD(GetTexture)(THIS_ DWORD, LPDIRECT3DTEXTURE2 FAR *) PURE;
+  STDMETHOD(SetTexture)(THIS_ DWORD, LPDIRECT3DTEXTURE2) PURE;
+  STDMETHOD(GetTextureStageState)(THIS_ DWORD, D3DTEXTURESTAGESTATETYPE, LPDWORD) PURE;
+  STDMETHOD(SetTextureStageState)(THIS_ DWORD, D3DTEXTURESTAGESTATETYPE, DWORD) PURE;
+  STDMETHOD(ValidateDevice)(THIS_ LPDWORD) PURE;
+};
+#undef INTERFACE
+
+#define INTERFACE IDirect3DViewport3
+DECLARE_INTERFACE_(IDirect3DViewport3, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Initialize)(THIS_ LPDIRECT3D) PURE;
+  STDMETHOD(GetViewport)(THIS_ LPD3DVIEWPORT) PURE;
+  STDMETHOD(SetViewport)(THIS_ LPD3DVIEWPORT) PURE;
+  STDMETHOD(TransformVertices)(THIS_ DWORD, LPD3DTRANSFORMDATA, DWORD, LPDWORD) PURE;
+  STDMETHOD(LightElements)(THIS_ DWORD, LPD3DLIGHTDATA) PURE;
+  STDMETHOD(SetBackground)(THIS_ D3DMATERIALHANDLE) PURE;
+  STDMETHOD(GetBackground)(THIS_ LPD3DMATERIALHANDLE, LPBOOL) PURE;
+  STDMETHOD(SetBackgroundDepth)(THIS_ LPDIRECTDRAWSURFACE) PURE;
+  STDMETHOD(GetBackgroundDepth)(THIS_ LPDIRECTDRAWSURFACE FAR *, LPBOOL) PURE;
+  STDMETHOD(Clear)(THIS_ DWORD, LPD3DRECT, DWORD) PURE;
+  STDMETHOD(AddLight)(THIS_ LPDIRECT3DLIGHT) PURE;
+  STDMETHOD(DeleteLight)(THIS_ LPDIRECT3DLIGHT) PURE;
+  STDMETHOD(NextLight)(THIS_ LPDIRECT3DLIGHT, LPDIRECT3DLIGHT FAR *, DWORD) PURE;
+  STDMETHOD(GetViewport2)(THIS_ LPD3DVIEWPORT2) PURE;
+  STDMETHOD(SetViewport2)(THIS_ LPD3DVIEWPORT2) PURE;
+  STDMETHOD(SetBackgroundDepth2)(THIS_ LPDIRECTDRAWSURFACE4) PURE;
+  STDMETHOD(GetBackgroundDepth2)(THIS_ LPDIRECTDRAWSURFACE4 FAR *, LPBOOL) PURE;
+  STDMETHOD(Clear2)(THIS_ DWORD, LPD3DRECT, DWORD, D3DCOLOR, D3DVALUE, DWORD) PURE;
+};
+#undef INTERFACE
+
+#define INTERFACE IDirect3DMaterial3
+DECLARE_INTERFACE_(IDirect3DMaterial3, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetMaterial)(THIS_ LPD3DMATERIAL) PURE;
+  STDMETHOD(GetMaterial)(THIS_ LPD3DMATERIAL) PURE;
+  STDMETHOD(GetHandle)(THIS_ LPDIRECT3DDEVICE3, LPD3DMATERIALHANDLE) PURE;
+};
+#undef INTERFACE
+
+#define INTERFACE IDirect3DVertexBuffer
+DECLARE_INTERFACE_(IDirect3DVertexBuffer, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Lock)(THIS_ DWORD, LPVOID FAR *, LPDWORD) PURE;
+  STDMETHOD(Unlock)(THIS) PURE;
+  STDMETHOD(ProcessVertices)(THIS_ DWORD, DWORD, DWORD, LPDIRECT3DVERTEXBUFFER, DWORD,
+                             LPDIRECT3DDEVICE3, DWORD) PURE;
+  STDMETHOD(GetVertexBufferDesc)(THIS_ LPD3DVERTEXBUFFERDESC) PURE;
+  STDMETHOD(Optimize)(THIS_ LPDIRECT3DDEVICE3, DWORD) PURE;
+};
+#undef INTERFACE
+
 /* The C macros for the methods. */
 #if !defined(__cplusplus) || defined(CINTERFACE)
 #define IDirect3D_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
@@ -525,6 +700,106 @@ DECLARE_INTERFACE_(IDirect3DLight, IUnknown) {
 #define IDirect3DLight_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
 #define IDirect3DLight_SetLight(p, a) (p)->lpVtbl->SetLight(p, a)
 #define IDirect3DLight_GetLight(p, a) (p)->lpVtbl->GetLight(p, a)
+#define IDirect3D3_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirect3D3_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3D3_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3D3_EnumDevices(p, a, b) (p)->lpVtbl->EnumDevices(p, a, b)
+#define IDirect3D3_CreateLight(p, a, b) (p)->lpVtbl->CreateLight(p, a, b)
+#define IDirect3D3_CreateMaterial(p, a, b) (p)->lpVtbl->CreateMaterial(p, a, b)
+#define IDirect3D3_CreateViewport(p, a, b) (p)->lpVtbl->CreateViewport(p, a, b)
+#define IDirect3D3_FindDevice(p, a, b) (p)->lpVtbl->FindDevice(p, a, b)
+#define IDirect3D3_CreateDevice(p, a, b, c, d) (p)->lpVtbl->CreateDevice(p, a, b, c, d)
+#define IDirect3D3_CreateVertexBuffer(p, a, b, c, d) (p)->lpVtbl->CreateVertexBuffer(p, a, b, c, d)
+#define IDirect3D3_EnumZBufferFormats(p, a, b, c) (p)->lpVtbl->EnumZBufferFormats(p, a, b, c)
+#define IDirect3D3_EvictManagedTextures(p) (p)->lpVtbl->EvictManagedTextures(p)
+#define IDirect3DDevice3_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirect3DDevice3_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3DDevice3_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3DDevice3_GetCaps(p, a, b) (p)->lpVtbl->GetCaps(p, a, b)
+#define IDirect3DDevice3_GetStats(p, a) (p)->lpVtbl->GetStats(p, a)
+#define IDirect3DDevice3_AddViewport(p, a) (p)->lpVtbl->AddViewport(p, a)
+#define IDirect3DDevice3_DeleteViewport(p, a) (p)->lpVtbl->DeleteViewport(p, a)
+#define IDirect3DDevice3_NextViewport(p, a, b, c) (p)->lpVtbl->NextViewport(p, a, b, c)
+#define IDirect3DDevice3_EnumTextureFormats(p, a, b) (p)->lpVtbl->EnumTextureFormats(p, a, b)
+#define IDirect3DDevice3_BeginScene(p) (p)->lpVtbl->BeginScene(p)
+#define IDirect3DDevice3_EndScene(p) (p)->lpVtbl->EndScene(p)
+#define IDirect3DDevice3_GetDirect3D(p, a) (p)->lpVtbl->GetDirect3D(p, a)
+#define IDirect3DDevice3_SetCurrentViewport(p, a) (p)->lpVtbl->SetCurrentViewport(p, a)
+#define IDirect3DDevice3_GetCurrentViewport(p, a) (p)->lpVtbl->GetCurrentViewport(p, a)
+#define IDirect3DDevice3_SetRenderTarget(p, a, b) (p)->lpVtbl->SetRenderTarget(p, a, b)
+#define IDirect3DDevice3_GetRenderTarget(p, a) (p)->lpVtbl->GetRenderTarget(p, a)
+#define IDirect3DDevice3_Begin(p, a, b, c) (p)->lpVtbl->Begin(p, a, b, c)
+#define IDirect3DDevice3_BeginIndexed(p, a, b, c, d, e) (p)->lpVtbl->BeginIndexed(p, a, b, c, d, e)
+#define IDirect3DDevice3_Vertex(p, a) (p)->lpVtbl->Vertex(p, a)
+#define IDirect3DDevice3_Index(p, a) (p)->lpVtbl->Index(p, a)
+#define IDirect3DDevice3_End(p, a) (p)->lpVtbl->End(p, a)
+#define IDirect3DDevice3_GetRenderState(p, a, b) (p)->lpVtbl->GetRenderState(p, a, b)
+#define IDirect3DDevice3_SetRenderState(p, a, b) (p)->lpVtbl->SetRenderState(p, a, b)
+#define IDirect3DDevice3_GetLightState(p, a, b) (p)->lpVtbl->GetLightState(p, a, b)
+#define IDirect3DDevice3_SetLightState(p, a, b) (p)->lpVtbl->SetLightState(p, a, b)
+#define IDirect3DDevice3_SetTransform(p, a, b) (p)->lpVtbl->SetTransform(p, a, b)
+#define IDirect3DDevice3_GetTransform(p, a, b) (p)->lpVtbl->GetTransform(p, a, b)
+#define IDirect3DDevice3_MultiplyTransform(p, a, b) (p)->lpVtbl->MultiplyTransform(p, a, b)
+#define IDirect3DDevice3_DrawPrimitive(p, a, b, c, d, e)                                           \
+  (p)->lpVtbl->DrawPrimitive(p, a, b, c, d, e)
+#define IDirect3DDevice3_DrawIndexedPrimitive(p, a, b, c, d, e, f, g)                              \
+  (p)->lpVtbl->DrawIndexedPrimitive(p, a, b, c, d, e, f, g)
+#define IDirect3DDevice3_SetClipStatus(p, a) (p)->lpVtbl->SetClipStatus(p, a)
+#define IDirect3DDevice3_GetClipStatus(p, a) (p)->lpVtbl->GetClipStatus(p, a)
+#define IDirect3DDevice3_DrawPrimitiveStrided(p, a, b, c, d, e)                                    \
+  (p)->lpVtbl->DrawPrimitiveStrided(p, a, b, c, d, e)
+#define IDirect3DDevice3_DrawIndexedPrimitiveStrided(p, a, b, c, d, e, f, g)                       \
+  (p)->lpVtbl->DrawIndexedPrimitiveStrided(p, a, b, c, d, e, f, g)
+#define IDirect3DDevice3_DrawPrimitiveVB(p, a, b, c, d, e)                                         \
+  (p)->lpVtbl->DrawPrimitiveVB(p, a, b, c, d, e)
+#define IDirect3DDevice3_DrawIndexedPrimitiveVB(p, a, b, c, d, e)                                  \
+  (p)->lpVtbl->DrawIndexedPrimitiveVB(p, a, b, c, d, e)
+#define IDirect3DDevice3_ComputeSphereVisibility(p, a, b, c, d, e)                                 \
+  (p)->lpVtbl->ComputeSphereVisibility(p, a, b, c, d, e)
+#define IDirect3DDevice3_GetTexture(p, a, b) (p)->lpVtbl->GetTexture(p, a, b)
+#define IDirect3DDevice3_SetTexture(p, a, b) (p)->lpVtbl->SetTexture(p, a, b)
+#define IDirect3DDevice3_GetTextureStageState(p, a, b, c)                                          \
+  (p)->lpVtbl->GetTextureStageState(p, a, b, c)
+#define IDirect3DDevice3_SetTextureStageState(p, a, b, c)                                          \
+  (p)->lpVtbl->SetTextureStageState(p, a, b, c)
+#define IDirect3DDevice3_ValidateDevice(p, a) (p)->lpVtbl->ValidateDevice(p, a)
+#define IDirect3DViewport3_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirect3DViewport3_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3DViewport3_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3DViewport3_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
+#define IDirect3DViewport3_GetViewport(p, a) (p)->lpVtbl->GetViewport(p, a)
+#define IDirect3DViewport3_SetViewport(p, a) (p)->lpVtbl->SetViewport(p, a)
+#define IDirect3DViewport3_TransformVertices(p, a, b, c, d)                                        \
+  (p)->lpVtbl->TransformVertices(p, a, b, c, d)
+#define IDirect3DViewport3_LightElements(p, a, b) (p)->lpVtbl->LightElements(p, a, b)
+#define IDirect3DViewport3_SetBackground(p, a) (p)->lpVtbl->SetBackground(p, a)
+#define IDirect3DViewport3_GetBackground(p, a, b) (p)->lpVtbl->GetBackground(p, a, b)
+#define IDirect3DViewport3_SetBackgroundDepth(p, a) (p)->lpVtbl->SetBackgroundDepth(p, a)
+#define IDirect3DViewport3_GetBackgroundDepth(p, a, b) (p)->lpVtbl->GetBackgroundDepth(p, a, b)
+#define IDirect3DViewport3_Clear(p, a, b, c) (p)->lpVtbl->Clear(p, a, b, c)
+#define IDirect3DViewport3_AddLight(p, a) (p)->lpVtbl->AddLight(p, a)
+#define IDirect3DViewport3_DeleteLight(p, a) (p)->lpVtbl->DeleteLight(p, a)
+#define IDirect3DViewport3_NextLight(p, a, b, c) (p)->lpVtbl->NextLight(p, a, b, c)
+#define IDirect3DViewport3_GetViewport2(p, a) (p)->lpVtbl->GetViewport2(p, a)
+#define IDirect3DViewport3_SetViewport2(p, a) (p)->lpVtbl->SetViewport2(p, a)
+#define IDirect3DViewport3_SetBackgroundDepth2(p, a) (p)->lpVtbl->SetBackgroundDepth2(p, a)
+#define IDirect3DViewport3_GetBackgroundDepth2(p, a, b) (p)->lpVtbl->GetBackgroundDepth2(p, a, b)
+#define IDirect3DViewport3_Clear2(p, a, b, c, d, e, f) (p)->lpVtbl->Clear2(p, a, b, c, d, e, f)
+#define IDirect3DMaterial3_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirect3DMaterial3_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3DMaterial3_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3DMaterial3_SetMaterial(p, a) (p)->lpVtbl->SetMaterial(p, a)
+#define IDirect3DMaterial3_GetMaterial(p, a) (p)->lpVtbl->GetMaterial(p, a)
+#define IDirect3DMaterial3_GetHandle(p, a, b) (p)->lpVtbl->GetHandle(p, a, b)
+#define IDirect3DVertexBuffer_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirect3DVertexBuffer_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirect3DVertexBuffer_Release(p) (p)->lpVtbl->Release(p)
+#define IDirect3DVertexBuffer_Lock(p, a, b, c) (p)->lpVtbl->Lock(p, a, b, c)
+#define IDirect3DVertexBuffer_Unlock(p) (p)->lpVtbl->Unlock(p)
+#define IDirect3DVertexBuffer_ProcessVertices(p, a, b, c, d, e, f, g)                              \
+  (p)->lpVtbl->ProcessVertices(p, a, b, c, d, e, f, g)
+#define IDirect3DVertexBuffer_GetVertexBufferDesc(p, a) (p)->lpVtbl->GetVertexBufferDesc(p, a)
+#define IDirect3DVertexBuffer_Optimize(p, a, b) (p)->lpVtbl->Optimize(p, a, b)
 #endif
 
 /* A program that includes this header links the Direct3D part of
