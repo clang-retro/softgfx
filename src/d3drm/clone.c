@@ -245,7 +245,7 @@ static rm_aset *clone_aset(rm_aset *s, int *bad) {
   return n;
 }
 
-/* Makes a clone of a light, a material or a wrap: objects with no
+/* Makes a clone of a light, a material, a user visual or a wrap: objects with no
  * memory of their own. */
 static rm_obj *clone_plain(rm_obj *o, int *bad) {
   rm_obj *n;
@@ -256,6 +256,9 @@ static rm_obj *clone_plain(rm_obj *o, int *bad) {
   } else if (o->kind == RM_KIND_MAT) {
     n = (rm_obj *)rm_mat_new(o->rm);
     size = sizeof(rm_mat);
+  } else if (o->kind == RM_KIND_UVIS) {
+    n = (rm_obj *)rm_uvis_new(o->rm);
+    size = sizeof(rm_uvis);
   } else {
     n = (rm_obj *)rm_wrap_new(o->rm);
     size = sizeof(rm_wrap);
@@ -300,6 +303,7 @@ HRESULT rm_clone(rm_obj *o, rm_obj **out) {
   case RM_KIND_LIGHT:
   case RM_KIND_MAT:
   case RM_KIND_WRAP:
+  case RM_KIND_UVIS:
     n = clone_plain(o, &bad);
     break;
   default:

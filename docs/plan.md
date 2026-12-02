@@ -173,7 +173,7 @@ picking, shadows, user visuals, decals and progressive meshes.
 
 The first steps of part 2 are done: DirectX files in the text format,
 the binary format and the compressed formats, for the `Load` and `Save`
-methods, animations and animation sets, picking, and `Clone`.
+methods, animations and animation sets, picking, `Clone`, and user visuals.
 
 ## Limits of milestone 1
 

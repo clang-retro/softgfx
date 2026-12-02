@@ -369,6 +369,25 @@ static void draw_scene(LPDIRECT3DRMVIEWPORT vp, LPDIRECT3DRMFRAME scene, LPDIREC
   CHECK(IDirect3DRMDevice_Update(dev) == D3DRM_OK);
 }
 
+/* The calls of the user visual callback, for each reason. */
+static int uv_calls[2];
+/* The value that the user visual callback gives for CANSEE. */
+static int uv_see;
+/* The device that the user visual callback expects. */
+static LPDIRECT3DRMDEVICE uv_dev;
+/* The viewport that the user visual callback expects. */
+static LPDIRECT3DRMVIEWPORT uv_view;
+
+/* A user visual callback: counts the calls and checks the arguments. */
+static int CDECL on_user(LPDIRECT3DRMUSERVISUAL obj, LPVOID arg, D3DRMUSERVISUALREASON reason,
+                         LPDIRECT3DRMDEVICE dev, LPDIRECT3DRMVIEWPORT view) {
+  CHECK(obj != NULL && arg == (void *)uv_calls);
+  CHECK(dev == uv_dev && view == uv_view);
+  if (reason == D3DRMUSERVISUAL_CANSEE || reason == D3DRMUSERVISUAL_RENDER)
+    uv_calls[reason]++;
+  return reason == D3DRMUSERVISUAL_CANSEE ? uv_see : 1;
+}
+
 /* Tests the drawing of scenes. */
 static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
   LPDIRECTDRAWSURFACE s = NULL;
@@ -521,6 +540,27 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
     CHECK(picks && IDirect3DRMPickedArray_GetSize(picks) == 0);
     if (picks)
       IDirect3DRMPickedArray_Release(picks);
+  }
+
+  /* A user visual: the callback draws when CANSEE gives a value that is
+   * not 0. */
+  {
+    LPDIRECT3DRMUSERVISUAL uv = NULL;
+    uv_dev = dev;
+    uv_view = vp;
+    CHECK(IDirect3DRM_CreateUserVisual(rm, NULL, NULL, &uv) == D3DRMERR_BADVALUE);
+    CHECK(IDirect3DRM_CreateUserVisual(rm, on_user, uv_calls, &uv) == D3DRM_OK);
+    if (uv) {
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)uv) == D3DRM_OK);
+      uv_see = 1;
+      draw_scene(vp, scene, dev);
+      CHECK(uv_calls[D3DRMUSERVISUAL_CANSEE] == 1 && uv_calls[D3DRMUSERVISUAL_RENDER] == 1);
+      uv_see = 0;
+      draw_scene(vp, scene, dev);
+      CHECK(uv_calls[D3DRMUSERVISUAL_CANSEE] == 2 && uv_calls[D3DRMUSERVISUAL_RENDER] == 1);
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)uv) == D3DRM_OK);
+      CHECK(IDirect3DRMUserVisual_Release(uv) == 0);
+    }
   }
 
   /* Tick moves the frames and draws the viewports of all devices. */

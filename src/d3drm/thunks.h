@@ -49,6 +49,7 @@ HRESULT rm_d3drm_CreateObject(rm_d3drm *, REFCLSID, LPUNKNOWN, REFIID, LPVOID FA
 HRESULT rm_d3drm_CreateShadow(rm_d3drm *, rm_obj *, rm_light *, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, rm_obj **);
 HRESULT rm_d3drm_CreateTexture(rm_d3drm *, LPD3DRMIMAGE, rm_tex **);
 HRESULT rm_d3drm_CreateTextureFromSurface(rm_d3drm *, LPDIRECTDRAWSURFACE, rm_tex **);
+HRESULT rm_d3drm_CreateUserVisual(rm_d3drm *, D3DRMUSERVISUALCALLBACK, LPVOID, rm_uvis **);
 HRESULT rm_d3drm_CreateViewport(rm_d3drm *, rm_dev *, rm_frame *, DWORD, DWORD, DWORD, DWORD, rm_vp **);
 HRESULT rm_d3drm_CreateWrap(rm_d3drm *, D3DRMWRAPTYPE, rm_frame *, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE, rm_wrap **);
 HRESULT rm_d3drm_EnumerateObjects(rm_d3drm *, D3DRMOBJECTCALLBACK, LPVOID);
@@ -358,6 +359,7 @@ HRESULT rm_tex_SetDecalTransparentColor(rm_tex *, D3DCOLOR);
 HRESULT rm_tex_SetDownsampleCallback(rm_tex *, D3DRMDOWNSAMPLECALLBACK, LPVOID);
 HRESULT rm_tex_SetShades(rm_tex *, DWORD);
 HRESULT rm_tex_SetValidationCallback(rm_tex *, D3DRMVALIDATIONCALLBACK, LPVOID);
+HRESULT rm_uvis_Init(rm_uvis *, D3DRMUSERVISUALCALLBACK, LPVOID);
 HRESULT rm_vp_Clear(rm_vp *);
 HRESULT rm_vp_Clear2(rm_vp *, DWORD);
 HRESULT rm_vp_Configure(rm_vp *, LONG, LONG, DWORD, DWORD);

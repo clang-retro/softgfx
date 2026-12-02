@@ -6,14 +6,14 @@ draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
 Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
-animations (done), picking (done), shadows, user visuals and progressive
+animations (done), picking (done), user visuals (done), shadows and progressive
 meshes.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -28,7 +28,8 @@ meshes.
 | The arrays (`IDirect3DRMDeviceArray`, `ViewportArray`, `FrameArray`, `VisualArray`, `LightArray`, `FaceArray`, `ObjectArray`) | Implemented |
 | `IDirect3DRMPickedArray`, `IDirect3DRMPicked2Array` | Implemented. Refer to [Picking](#picking). |
 | `IDirect3DRMAnimation`, `IDirect3DRMAnimation2`, `IDirect3DRMAnimationSet`, `IDirect3DRMAnimationSet2`, `IDirect3DRMAnimationArray` | Implemented. Refer to [Animations](#animations). |
-| `IDirect3DRMShadow`, `IDirect3DRMUserVisual`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual` | Part 2 |
+| `IDirect3DRMUserVisual` | Implemented. Refer to [User visuals](#user-visuals). |
+| `IDirect3DRMShadow`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual` | Part 2 |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -260,10 +261,33 @@ have the destroy callbacks or the move callbacks.
 - A mesh: the copy has its own groups.
 - An animation: the copy has its own keys and moves the same frame. An
   animation set: the copy has copies of the animations.
-- Lights, materials and wraps: the copy has the same values.
+- Lights, materials, wraps and user visuals: the copy has the same
+  values.
 - Other objects (textures, devices, viewports, arrays) give
   `E_NOTIMPL`.
 - `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
+
+## User visuals
+
+A user visual (`IDirect3DRMUserVisual`) has a callback of the program.
+`CreateUserVisual` and `Init` set the callback and its argument. A
+callback of NULL gives `D3DRMERR_BADVALUE`.
+
+When the renderer gets to a user visual of a frame, it does these
+steps:
+
+1. It sets the world transform of the Direct3D device to the transform
+   of the frame. The view and the projection transforms are those of
+   the viewport.
+2. It calls the callback with `D3DRMUSERVISUAL_CANSEE`.
+3. When the callback gives a value that is not 0, it calls the callback
+   with `D3DRMUSERVISUAL_RENDER`.
+
+The callback gets the `IDirect3DRMDevice` and the `IDirect3DRMViewport`
+interfaces. It can draw with the Direct3D device of
+`GetDirect3DDevice`. The scene is open (`BeginScene`) during the call.
+After the `D3DRMUSERVISUAL_RENDER` call, the renderer sets the
+viewport, the transforms and its render states again. Picking does not find user visuals.
 
 ## Picking
 

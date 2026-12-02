@@ -178,7 +178,7 @@ void rm_cb_free(rm_cb **list) {
 /* Gives 1 when objects of a kind are visuals. */
 static int is_visual(int kind) {
   return kind == RM_KIND_FRAME || kind == RM_KIND_MESH || kind == RM_KIND_MB ||
-         kind == RM_KIND_TEX;
+         kind == RM_KIND_TEX || kind == RM_KIND_UVIS;
 }
 
 /* Finds the interface IID of the object O, adds a reference and puts it in OUT. */

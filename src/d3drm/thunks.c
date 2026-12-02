@@ -230,11 +230,12 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM_CreateWrap(IDirect3DRM *This, D3D
 
 /* IDirect3DRM::CreateUserVisual. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM_CreateUserVisual(IDirect3DRM *This, D3DRMUSERVISUALCALLBACK a0, LPVOID a1, LPDIRECT3DRMUSERVISUAL FAR * a2) {
-  (void)This;
-  (void)a0;
-  (void)a1;
-  (void)a2;
-  return E_NOTIMPL;
+  rm_uvis *x2 = NULL;
+  if (!a2)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateUserVisual(RM_SELF(This, rm_d3drm, if1), a0, a1, &x2);
+  *a2 = x2 ? &x2->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM::LoadTexture. */
@@ -540,11 +541,12 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateWrap(IDirect3DRM2 *This, D
 
 /* IDirect3DRM2::CreateUserVisual. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateUserVisual(IDirect3DRM2 *This, D3DRMUSERVISUALCALLBACK a0, LPVOID a1, LPDIRECT3DRMUSERVISUAL FAR * a2) {
-  (void)This;
-  (void)a0;
-  (void)a1;
-  (void)a2;
-  return E_NOTIMPL;
+  rm_uvis *x2 = NULL;
+  if (!a2)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateUserVisual(RM_SELF(This, rm_d3drm, if2), a0, a1, &x2);
+  *a2 = x2 ? &x2->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM2::LoadTexture. */
@@ -856,11 +858,12 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateWrap(IDirect3DRM3 *This, D
 
 /* IDirect3DRM3::CreateUserVisual. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateUserVisual(IDirect3DRM3 *This, D3DRMUSERVISUALCALLBACK a0, LPVOID a1, LPDIRECT3DRMUSERVISUAL FAR * a2) {
-  (void)This;
-  (void)a0;
-  (void)a1;
-  (void)a2;
-  return E_NOTIMPL;
+  rm_uvis *x2 = NULL;
+  if (!a2)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateUserVisual(RM_SELF(This, rm_d3drm, if3), a0, a1, &x2);
+  *a2 = x2 ? &x2->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::LoadTexture. */
@@ -6395,6 +6398,66 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_GetAnimations(IDirec
   return r;
 }
 
+/* IDirect3DRMUserVisual::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_QueryInterface(IDirect3DRMUserVisual *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMUserVisual::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMUserVisual_AddRef(IDirect3DRMUserVisual *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_uvis, if1)->hdr);
+}
+
+/* IDirect3DRMUserVisual::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMUserVisual_Release(IDirect3DRMUserVisual *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_uvis, if1)->hdr);
+}
+
+/* IDirect3DRMUserVisual::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_Clone(IDirect3DRMUserVisual *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMUserVisual::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_AddDestroyCallback(IDirect3DRMUserVisual *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMUserVisual::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_DeleteDestroyCallback(IDirect3DRMUserVisual *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMUserVisual::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_SetAppData(IDirect3DRMUserVisual *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_uvis, if1)->hdr, a0);
+}
+
+/* IDirect3DRMUserVisual::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMUserVisual_GetAppData(IDirect3DRMUserVisual *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_uvis, if1)->hdr);
+}
+
+/* IDirect3DRMUserVisual::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_SetName(IDirect3DRMUserVisual *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_uvis, if1)->hdr, a0);
+}
+
+/* IDirect3DRMUserVisual::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_GetName(IDirect3DRMUserVisual *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMUserVisual::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_GetClassName(IDirect3DRMUserVisual *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_uvis, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMUserVisual::Init. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMUserVisual_Init(IDirect3DRMUserVisual *This, D3DRMUSERVISUALCALLBACK a0, LPVOID a1) {
+  return rm_uvis_Init(RM_SELF(This, rm_uvis, if1), a0, a1);
+}
+
 /* The vtable of IDirect3DRM. */
 static const IDirect3DRMVtbl IDirect3DRM_vtbl = {
     t_IDirect3DRM_QueryInterface,
@@ -7588,6 +7651,22 @@ static const IDirect3DRMAnimationSet2Vtbl IDirect3DRMAnimationSet2_vtbl = {
     t_IDirect3DRMAnimationSet2_GetAnimations,
 };
 
+/* The vtable of IDirect3DRMUserVisual. */
+static const IDirect3DRMUserVisualVtbl IDirect3DRMUserVisual_vtbl = {
+    t_IDirect3DRMUserVisual_QueryInterface,
+    t_IDirect3DRMUserVisual_AddRef,
+    t_IDirect3DRMUserVisual_Release,
+    t_IDirect3DRMUserVisual_Clone,
+    t_IDirect3DRMUserVisual_AddDestroyCallback,
+    t_IDirect3DRMUserVisual_DeleteDestroyCallback,
+    t_IDirect3DRMUserVisual_SetAppData,
+    t_IDirect3DRMUserVisual_GetAppData,
+    t_IDirect3DRMUserVisual_SetName,
+    t_IDirect3DRMUserVisual_GetName,
+    t_IDirect3DRMUserVisual_GetClassName,
+    t_IDirect3DRMUserVisual_Init,
+};
+
 /* All the vtables, their kinds, the places of their interfaces and
  * their IIDs. */
 const rm_vtbl_entry rm_vtbls[] = {
@@ -7620,6 +7699,7 @@ const rm_vtbl_entry rm_vtbls[] = {
     {&IDirect3DRMAnimation2_vtbl, RM_KIND_ANIM, offsetof(rm_anim, if2), &IID_IDirect3DRMAnimation2},
     {&IDirect3DRMAnimationSet_vtbl, RM_KIND_ASET, offsetof(rm_aset, if1), &IID_IDirect3DRMAnimationSet},
     {&IDirect3DRMAnimationSet2_vtbl, RM_KIND_ASET, offsetof(rm_aset, if2), &IID_IDirect3DRMAnimationSet2},
+    {&IDirect3DRMUserVisual_vtbl, RM_KIND_UVIS, offsetof(rm_uvis, if1), &IID_IDirect3DRMUserVisual},
     {NULL, 0, 0, NULL}};
 
 /* Puts the vtables of the interfaces into an object of a kind. */

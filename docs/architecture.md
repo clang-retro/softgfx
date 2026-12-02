@@ -98,6 +98,8 @@ use the internal data of `src/d3d/`.
   encodes the deflate data of the compressed DirectX files.
 - `anim.c` implements the animations and the animation sets.
 - `clone.c` makes the copies of `Clone`.
+- `uvis.c` implements the user visuals. `render.c` calls their
+  callbacks.
 - `pick.c` sends a ray through the frame tree and makes the picked
   arrays.
 - `render.c` goes through the frame tree. It calculates the lights
