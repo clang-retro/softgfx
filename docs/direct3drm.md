@@ -6,13 +6,14 @@ draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
 Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
-animations, picking, shadows, user visuals and progressive meshes.
+animations (done), picking, shadows, user visuals and progressive
+meshes.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateAnimation`, `CreateAnimationSet`, `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented, but `Clone` |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `RayPick` and `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -25,7 +26,8 @@ animations, picking, shadows, user visuals and progressive meshes.
 | `IDirect3DRMDevice`, `IDirect3DRMDevice2`, `IDirect3DRMDevice3`, `IDirect3DRMWinDevice` | Implemented |
 | `IDirect3DRMViewport`, `IDirect3DRMViewport2` | Implemented, but `Pick` |
 | The arrays (`IDirect3DRMDeviceArray`, `ViewportArray`, `FrameArray`, `VisualArray`, `LightArray`, `FaceArray`, `ObjectArray`) | Implemented |
-| `IDirect3DRMAnimation`, `IDirect3DRMAnimationSet`, `IDirect3DRMShadow`, `IDirect3DRMUserVisual`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual`, the picked arrays | Part 2 |
+| `IDirect3DRMAnimation`, `IDirect3DRMAnimation2`, `IDirect3DRMAnimationSet`, `IDirect3DRMAnimationSet2`, `IDirect3DRMAnimationArray` | Implemented. Refer to [Animations](#animations). |
+| `IDirect3DRMShadow`, `IDirect3DRMUserVisual`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual`, the picked arrays | Part 2 |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -144,8 +146,12 @@ Link `libsgfx-d3drm.a` first, then the Direct3D libraries:
 ## DirectX files
 
 The `Load` methods read DirectX files (`.x`) in the text format and in
-the binary format, with 32-bit or 64-bit floats. The compressed formats
-(`tzip` and `bzip`) give `D3DRMERR_BADFILE`.
+the binary format, with 32-bit or 64-bit floats, and in the compressed
+formats (`tzip` and `bzip`). A compressed file has the header, the size
+of the file and blocks. Each block has its size, the size of its data,
+the letters `CK` and deflate data (RFC 1951). A block can use the bytes
+of the blocks before it. `src/d3drm/deflate.c` decodes the deflate
+data.
 
 The loaders use these standard templates: `Mesh`, `MeshNormals`,
 `MeshTextureCoords`, `MeshVertexColors`, `MeshMaterialList`,
@@ -180,8 +186,10 @@ reference to a data object (`{ Name }`) uses that data object.
   `D3DRMCOLOR_FROMVERTEX`.
 
 `IDirect3DRMMeshBuilder::Save` and `IDirect3DRMFrame2::Save` write the
-text format (`D3DRMXOF_TEXT`) or the binary format (`D3DRMXOF_BINARY`).
-`D3DRMXOF_COMPRESSED` gives `E_NOTIMPL`.
+text format (`D3DRMXOF_TEXT`), the binary format (`D3DRMXOF_BINARY`) or
+the compressed binary format (`D3DRMXOF_COMPRESSED`, `bzip`). The
+compressed format has blocks of 32768 bytes. The encoder uses the fixed
+Huffman codes of deflate, and each block uses only its own bytes.
 
 - A frame writes its transform, its mesh builders, its meshes and its
   child frames. It does not write lights.
@@ -195,6 +203,46 @@ text format (`D3DRMXOF_TEXT`) or the binary format (`D3DRMXOF_BINARY`).
   the color source `D3DRMCOLOR_FROMVERTEX`.
 - The library does not write template definitions.
   `D3DRMXOFSAVE_TEMPLATES` has no effect.
+
+## Animations
+
+An animation (`IDirect3DRMAnimation`) has keys and one frame. An
+animation set (`IDirect3DRMAnimationSet`) has animations.
+
+- The keys are rotation keys (quaternions), scale keys and position
+  keys. `IDirect3DRMAnimation2` adds `AddKey`, `ModifyKey`,
+  `DeleteKeyByID` and `GetKeys`. `AddKey` writes the ID of the new key
+  into `dwID`.
+- `SetTime` calculates the keys of each kind at the time, and sets the
+  transform of the frame. Rotation keys use spherical interpolation.
+  Scale keys and linear position keys use linear interpolation.
+  `D3DRMANIMATION_SPLINEPOSITION` uses a Catmull-Rom spline through the
+  position keys.
+- Rotation keys and scale keys replace the orientation and the size of
+  the frame. When there are scale keys and no rotation keys, the frame
+  keeps its orientation. Position keys replace the position of the
+  frame. A kind of key that the animation does not have does not
+  change the frame.
+- `D3DRMANIMATION_OPEN` stops the time at the first key and at the last
+  key. `D3DRMANIMATION_CLOSED` (the default) starts the time again at
+  the first key after the last key.
+- `D3DRMANIMATION_POSITION` and `D3DRMANIMATION_SCALEANDROTATION` have
+  no effect.
+- `IDirect3DRMAnimationSet::SetTime` sets the time of all its
+  animations.
+
+DirectX files give animations with `AnimationSet`, `Animation`,
+`AnimationKey` (the key types 0 (rotation), 1 (scale), 2 (position) and
+4 (matrix)) and `AnimationOptions`. The frame of an animation is the
+frame that the same load made from the `Frame` data object, or an
+existing frame with the same name.
+
+- `IDirect3DRMAnimationSet::Load` loads one animation set. With a
+  parent frame, the frames of the file become children of the parent
+  frame first.
+- `IDirect3DRM::Load` gives the animation sets to the callback when the
+  IID list has `IID_IDirect3DRMAnimationSet` or
+  `IID_IDirect3DRMAnimationSet2`. It loads them after the frames.
 
 ## Fog
 

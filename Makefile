@@ -87,7 +87,8 @@ D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c 
 D3DRM_SRCS := src/d3drm/d3drm.c src/d3drm/object.c src/d3drm/math.c src/d3drm/frame.c \
   src/d3drm/face.c src/d3drm/mb.c src/d3drm/mesh.c src/d3drm/light.c src/d3drm/texture.c \
   src/d3drm/device.c src/d3drm/viewport.c src/d3drm/render.c src/d3drm/xfile.c src/d3drm/xload.c \
-  src/d3drm/xsave.c src/d3drm/thunks.c src/d3drm/guids.c
+  src/d3drm/xsave.c src/d3drm/anim.c \
+  src/d3drm/deflate.c src/d3drm/thunks.c src/d3drm/guids.c
 GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
   src/glide/gu.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \

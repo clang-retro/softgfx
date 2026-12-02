@@ -503,6 +503,33 @@ static void resolve(rm_xnode *n, rm_xnode **v, unsigned count) {
     resolve(n->kids[i], v, count);
 }
 
+/* Decodes a compressed DirectX file (the formats "tzip" and "bzip").
+ * After the header and the size of the whole file, each block has its
+ * size, the size of its data, the letters "CK" and deflate data. A block
+ * can use the bytes of the blocks before it. out gets a file of the text
+ * or the binary format. */
+static HRESULT unzip(const unsigned char *d, long n, rm_buf *out) {
+  long pos = 20;
+  unsigned char head[16];
+  memcpy(head, d, 16);
+  memcpy(head + 8, d[8] == 't' ? "txt " : "bin ", 4);
+  if (n < 20 || rm_buf_add(out, head, 16))
+    return D3DRMERR_BADFILE;
+  while (pos + 4 <= n) {
+    unsigned long usize = le(d + pos, 2), csize = le(d + pos + 2, 2);
+    size_t before = out->n;
+    pos += 4;
+    if (csize < 2 || (unsigned long)(n - pos) < csize || d[pos] != 'C' || d[pos + 1] != 'K')
+      return D3DRMERR_BADFILE;
+    if (rm_inflate(d + pos + 2, csize - 2, out) || out->n - before != usize)
+      return D3DRMERR_BADFILE;
+    if (out->n > 64UL * 1024 * 1024)
+      return D3DRMERR_BADFILE;
+    pos += (long)csize;
+  }
+  return D3DRM_OK;
+}
+
 /* Reads a DirectX file in memory. The children of *root are the top
  * level data objects of the file. */
 HRESULT rm_x_parse(const unsigned char *d, long n, rm_xnode **root) {
@@ -519,8 +546,15 @@ HRESULT rm_x_parse(const unsigned char *d, long n, rm_xnode **root) {
     x.bin = 0;
   else if (memcmp(d + 8, "bin ", 4) == 0)
     x.bin = 1;
-  else
-    return D3DRMERR_BADFILE; /* the compressed formats */
+  else if (memcmp(d + 8, "tzip", 4) == 0 || memcmp(d + 8, "bzip", 4) == 0) {
+    rm_buf b = {NULL, 0, 0};
+    HRESULT hr2 = unzip(d, n, &b);
+    if (hr2 == D3DRM_OK)
+      hr2 = rm_x_parse(b.d, (long)b.n, root);
+    free(b.d);
+    return hr2;
+  } else
+    return D3DRMERR_BADFILE;
   x.f64 = memcmp(d + 12, "0064", 4) == 0;
   x.d = d;
   x.n = n;

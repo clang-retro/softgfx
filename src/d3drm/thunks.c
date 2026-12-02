@@ -75,16 +75,22 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM_CreateFace(IDirect3DRM *This, LPD
 
 /* IDirect3DRM::CreateAnimation. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM_CreateAnimation(IDirect3DRM *This, LPDIRECT3DRMANIMATION FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_anim *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimation(RM_SELF(This, rm_d3drm, if1), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM::CreateAnimationSet. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM_CreateAnimationSet(IDirect3DRM *This, LPDIRECT3DRMANIMATIONSET FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_aset *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimationSet(RM_SELF(This, rm_d3drm, if1), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM::CreateTexture. */
@@ -379,16 +385,22 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateFace(IDirect3DRM2 *This, L
 
 /* IDirect3DRM2::CreateAnimation. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateAnimation(IDirect3DRM2 *This, LPDIRECT3DRMANIMATION FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_anim *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimation(RM_SELF(This, rm_d3drm, if2), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM2::CreateAnimationSet. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateAnimationSet(IDirect3DRM2 *This, LPDIRECT3DRMANIMATIONSET FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_aset *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimationSet(RM_SELF(This, rm_d3drm, if2), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM2::CreateTexture. */
@@ -690,16 +702,22 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateFace(IDirect3DRM3 *This, L
 
 /* IDirect3DRM3::CreateAnimation. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateAnimation(IDirect3DRM3 *This, LPDIRECT3DRMANIMATION2 FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_anim *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimation(RM_SELF(This, rm_d3drm, if3), &x0);
+  *a0 = x0 ? &x0->if2 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::CreateAnimationSet. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateAnimationSet(IDirect3DRM3 *This, LPDIRECT3DRMANIMATIONSET2 FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_aset *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateAnimationSet(RM_SELF(This, rm_d3drm, if3), &x0);
+  *a0 = x0 ? &x0->if2 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::CreateTexture. */
@@ -5973,6 +5991,410 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRMMaterial2_SetAmbient(IDirect3DRMMa
   return rm_mat_SetAmbient(RM_SELF(This, rm_mat, if2), a0, a1, a2);
 }
 
+/* IDirect3DRMAnimation::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_QueryInterface(IDirect3DRMAnimation *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimation_AddRef(IDirect3DRMAnimation *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_anim, if1)->hdr);
+}
+
+/* IDirect3DRMAnimation::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimation_Release(IDirect3DRMAnimation *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_anim, if1)->hdr);
+}
+
+/* IDirect3DRMAnimation::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_Clone(IDirect3DRMAnimation *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMAnimation::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_AddDestroyCallback(IDirect3DRMAnimation *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_DeleteDestroyCallback(IDirect3DRMAnimation *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_SetAppData(IDirect3DRMAnimation *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_anim, if1)->hdr, a0);
+}
+
+/* IDirect3DRMAnimation::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMAnimation_GetAppData(IDirect3DRMAnimation *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_anim, if1)->hdr);
+}
+
+/* IDirect3DRMAnimation::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_SetName(IDirect3DRMAnimation *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_anim, if1)->hdr, a0);
+}
+
+/* IDirect3DRMAnimation::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_GetName(IDirect3DRMAnimation *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_GetClassName(IDirect3DRMAnimation *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_anim, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation::SetOptions. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_SetOptions(IDirect3DRMAnimation *This, D3DRMANIMATIONOPTIONS a0) {
+  return rm_anim_SetOptions(RM_SELF(This, rm_anim, if1), a0);
+}
+
+/* IDirect3DRMAnimation::AddRotateKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_AddRotateKey(IDirect3DRMAnimation *This, D3DVALUE a0, D3DRMQUATERNION FAR * a1) {
+  return rm_anim_AddRotateKey(RM_SELF(This, rm_anim, if1), a0, a1);
+}
+
+/* IDirect3DRMAnimation::AddPositionKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_AddPositionKey(IDirect3DRMAnimation *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_anim_AddPositionKey(RM_SELF(This, rm_anim, if1), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMAnimation::AddScaleKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_AddScaleKey(IDirect3DRMAnimation *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_anim_AddScaleKey(RM_SELF(This, rm_anim, if1), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMAnimation::DeleteKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_DeleteKey(IDirect3DRMAnimation *This, D3DVALUE a0) {
+  return rm_anim_DeleteKey(RM_SELF(This, rm_anim, if1), a0);
+}
+
+/* IDirect3DRMAnimation::SetFrame. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_SetFrame(IDirect3DRMAnimation *This, LPDIRECT3DRMFRAME a0) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_anim_SetFrame(RM_SELF(This, rm_anim, if1), x0);
+}
+
+/* IDirect3DRMAnimation::SetTime. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation_SetTime(IDirect3DRMAnimation *This, D3DVALUE a0) {
+  return rm_anim_SetTime(RM_SELF(This, rm_anim, if1), a0);
+}
+
+/* IDirect3DRMAnimation::GetOptions. */
+static D3DRMANIMATIONOPTIONS STDMETHODCALLTYPE t_IDirect3DRMAnimation_GetOptions(IDirect3DRMAnimation *This) {
+  return rm_anim_GetOptions(RM_SELF(This, rm_anim, if1));
+}
+
+/* IDirect3DRMAnimation2::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_QueryInterface(IDirect3DRMAnimation2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation2::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddRef(IDirect3DRMAnimation2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_anim, if2)->hdr);
+}
+
+/* IDirect3DRMAnimation2::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimation2_Release(IDirect3DRMAnimation2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_anim, if2)->hdr);
+}
+
+/* IDirect3DRMAnimation2::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_Clone(IDirect3DRMAnimation2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMAnimation2::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddDestroyCallback(IDirect3DRMAnimation2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation2::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_DeleteDestroyCallback(IDirect3DRMAnimation2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation2::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_SetAppData(IDirect3DRMAnimation2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_anim, if2)->hdr, a0);
+}
+
+/* IDirect3DRMAnimation2::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetAppData(IDirect3DRMAnimation2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_anim, if2)->hdr);
+}
+
+/* IDirect3DRMAnimation2::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_SetName(IDirect3DRMAnimation2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_anim, if2)->hdr, a0);
+}
+
+/* IDirect3DRMAnimation2::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetName(IDirect3DRMAnimation2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation2::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetClassName(IDirect3DRMAnimation2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_anim, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimation2::SetOptions. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_SetOptions(IDirect3DRMAnimation2 *This, D3DRMANIMATIONOPTIONS a0) {
+  return rm_anim_SetOptions(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::AddRotateKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddRotateKey(IDirect3DRMAnimation2 *This, D3DVALUE a0, D3DRMQUATERNION FAR * a1) {
+  return rm_anim_AddRotateKey(RM_SELF(This, rm_anim, if2), a0, a1);
+}
+
+/* IDirect3DRMAnimation2::AddPositionKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddPositionKey(IDirect3DRMAnimation2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_anim_AddPositionKey(RM_SELF(This, rm_anim, if2), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMAnimation2::AddScaleKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddScaleKey(IDirect3DRMAnimation2 *This, D3DVALUE a0, D3DVALUE a1, D3DVALUE a2, D3DVALUE a3) {
+  return rm_anim_AddScaleKey(RM_SELF(This, rm_anim, if2), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMAnimation2::DeleteKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_DeleteKey(IDirect3DRMAnimation2 *This, D3DVALUE a0) {
+  return rm_anim_DeleteKey(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::SetFrame. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_SetFrame(IDirect3DRMAnimation2 *This, LPDIRECT3DRMFRAME3 a0) {
+  rm_frame *x0 = (rm_frame *)rm_from(a0, RM_KIND_FRAME);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_anim_SetFrame(RM_SELF(This, rm_anim, if2), x0);
+}
+
+/* IDirect3DRMAnimation2::SetTime. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_SetTime(IDirect3DRMAnimation2 *This, D3DVALUE a0) {
+  return rm_anim_SetTime(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::GetOptions. */
+static D3DRMANIMATIONOPTIONS STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetOptions(IDirect3DRMAnimation2 *This) {
+  return rm_anim_GetOptions(RM_SELF(This, rm_anim, if2));
+}
+
+/* IDirect3DRMAnimation2::GetFrame. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetFrame(IDirect3DRMAnimation2 *This, LPDIRECT3DRMFRAME3 FAR * a0) {
+  rm_frame *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_anim_GetFrame(RM_SELF(This, rm_anim, if2), &x0);
+  *a0 = x0 ? &x0->if3 : NULL;
+  return r;
+}
+
+/* IDirect3DRMAnimation2::DeleteKeyByID. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_DeleteKeyByID(IDirect3DRMAnimation2 *This, DWORD a0) {
+  return rm_anim_DeleteKeyByID(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::AddKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_AddKey(IDirect3DRMAnimation2 *This, LPD3DRMANIMATIONKEY a0) {
+  return rm_anim_AddKey(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::ModifyKey. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_ModifyKey(IDirect3DRMAnimation2 *This, LPD3DRMANIMATIONKEY a0) {
+  return rm_anim_ModifyKey(RM_SELF(This, rm_anim, if2), a0);
+}
+
+/* IDirect3DRMAnimation2::GetKeys. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimation2_GetKeys(IDirect3DRMAnimation2 *This, D3DVALUE a0, D3DVALUE a1, DWORD FAR * a2, LPD3DRMANIMATIONKEY a3) {
+  return rm_anim_GetKeys(RM_SELF(This, rm_anim, if2), a0, a1, a2, a3);
+}
+
+/* IDirect3DRMAnimationSet::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_QueryInterface(IDirect3DRMAnimationSet *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_AddRef(IDirect3DRMAnimationSet *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_aset, if1)->hdr);
+}
+
+/* IDirect3DRMAnimationSet::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_Release(IDirect3DRMAnimationSet *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_aset, if1)->hdr);
+}
+
+/* IDirect3DRMAnimationSet::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_Clone(IDirect3DRMAnimationSet *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMAnimationSet::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_AddDestroyCallback(IDirect3DRMAnimationSet *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_DeleteDestroyCallback(IDirect3DRMAnimationSet *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_SetAppData(IDirect3DRMAnimationSet *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_aset, if1)->hdr, a0);
+}
+
+/* IDirect3DRMAnimationSet::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_GetAppData(IDirect3DRMAnimationSet *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_aset, if1)->hdr);
+}
+
+/* IDirect3DRMAnimationSet::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_SetName(IDirect3DRMAnimationSet *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_aset, if1)->hdr, a0);
+}
+
+/* IDirect3DRMAnimationSet::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_GetName(IDirect3DRMAnimationSet *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_GetClassName(IDirect3DRMAnimationSet *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_aset, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet::AddAnimation. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_AddAnimation(IDirect3DRMAnimationSet *This, LPDIRECT3DRMANIMATION a0) {
+  rm_anim *x0 = (rm_anim *)rm_from(a0, RM_KIND_ANIM);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_AddAnimation(RM_SELF(This, rm_aset, if1), x0);
+}
+
+/* IDirect3DRMAnimationSet::Load. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_Load(IDirect3DRMAnimationSet *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURECALLBACK a3, LPVOID a4, LPDIRECT3DRMFRAME a5) {
+  rm_frame *x5 = (rm_frame *)rm_from(a5, RM_KIND_FRAME);
+  if (a5 && !x5)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_Load(RM_SELF(This, rm_aset, if1), a0, a1, a2, a3, a4, x5);
+}
+
+/* IDirect3DRMAnimationSet::DeleteAnimation. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_DeleteAnimation(IDirect3DRMAnimationSet *This, LPDIRECT3DRMANIMATION a0) {
+  rm_anim *x0 = (rm_anim *)rm_from(a0, RM_KIND_ANIM);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_DeleteAnimation(RM_SELF(This, rm_aset, if1), x0);
+}
+
+/* IDirect3DRMAnimationSet::SetTime. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet_SetTime(IDirect3DRMAnimationSet *This, D3DVALUE a0) {
+  return rm_aset_SetTime(RM_SELF(This, rm_aset, if1), a0);
+}
+
+/* IDirect3DRMAnimationSet2::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_QueryInterface(IDirect3DRMAnimationSet2 *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet2::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_AddRef(IDirect3DRMAnimationSet2 *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_aset, if2)->hdr);
+}
+
+/* IDirect3DRMAnimationSet2::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_Release(IDirect3DRMAnimationSet2 *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_aset, if2)->hdr);
+}
+
+/* IDirect3DRMAnimationSet2::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_Clone(IDirect3DRMAnimationSet2 *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMAnimationSet2::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_AddDestroyCallback(IDirect3DRMAnimationSet2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet2::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_DeleteDestroyCallback(IDirect3DRMAnimationSet2 *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet2::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_SetAppData(IDirect3DRMAnimationSet2 *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_aset, if2)->hdr, a0);
+}
+
+/* IDirect3DRMAnimationSet2::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_GetAppData(IDirect3DRMAnimationSet2 *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_aset, if2)->hdr);
+}
+
+/* IDirect3DRMAnimationSet2::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_SetName(IDirect3DRMAnimationSet2 *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_aset, if2)->hdr, a0);
+}
+
+/* IDirect3DRMAnimationSet2::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_GetName(IDirect3DRMAnimationSet2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet2::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_GetClassName(IDirect3DRMAnimationSet2 *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_aset, if2)->hdr, a0, a1);
+}
+
+/* IDirect3DRMAnimationSet2::AddAnimation. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_AddAnimation(IDirect3DRMAnimationSet2 *This, LPDIRECT3DRMANIMATION2 a0) {
+  rm_anim *x0 = (rm_anim *)rm_from(a0, RM_KIND_ANIM);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_AddAnimation(RM_SELF(This, rm_aset, if2), x0);
+}
+
+/* IDirect3DRMAnimationSet2::Load. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_Load(IDirect3DRMAnimationSet2 *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURE3CALLBACK a3, LPVOID a4, LPDIRECT3DRMFRAME3 a5) {
+  rm_frame *x5 = (rm_frame *)rm_from(a5, RM_KIND_FRAME);
+  if (a5 && !x5)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_Load2(RM_SELF(This, rm_aset, if2), a0, a1, a2, a3, a4, x5);
+}
+
+/* IDirect3DRMAnimationSet2::DeleteAnimation. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_DeleteAnimation(IDirect3DRMAnimationSet2 *This, LPDIRECT3DRMANIMATION2 a0) {
+  rm_anim *x0 = (rm_anim *)rm_from(a0, RM_KIND_ANIM);
+  if (a0 && !x0)
+    return D3DRMERR_BADOBJECT;
+  return rm_aset_DeleteAnimation(RM_SELF(This, rm_aset, if2), x0);
+}
+
+/* IDirect3DRMAnimationSet2::SetTime. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_SetTime(IDirect3DRMAnimationSet2 *This, D3DVALUE a0) {
+  return rm_aset_SetTime(RM_SELF(This, rm_aset, if2), a0);
+}
+
+/* IDirect3DRMAnimationSet2::GetAnimations. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMAnimationSet2_GetAnimations(IDirect3DRMAnimationSet2 *This, LPDIRECT3DRMANIMATIONARRAY FAR * a0) {
+  rm_array *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_aset_GetAnimations(RM_SELF(This, rm_aset, if2), &x0);
+  *a0 = (LPDIRECT3DRMANIMATIONARRAY)(x0 ? (void *)&x0->iface : NULL);
+  return r;
+}
+
 /* The vtable of IDirect3DRM. */
 static const IDirect3DRMVtbl IDirect3DRM_vtbl = {
     t_IDirect3DRM_QueryInterface,
@@ -7076,6 +7498,96 @@ static const IDirect3DRMMaterial2Vtbl IDirect3DRMMaterial2_vtbl = {
     t_IDirect3DRMMaterial2_SetAmbient,
 };
 
+/* The vtable of IDirect3DRMAnimation. */
+static const IDirect3DRMAnimationVtbl IDirect3DRMAnimation_vtbl = {
+    t_IDirect3DRMAnimation_QueryInterface,
+    t_IDirect3DRMAnimation_AddRef,
+    t_IDirect3DRMAnimation_Release,
+    t_IDirect3DRMAnimation_Clone,
+    t_IDirect3DRMAnimation_AddDestroyCallback,
+    t_IDirect3DRMAnimation_DeleteDestroyCallback,
+    t_IDirect3DRMAnimation_SetAppData,
+    t_IDirect3DRMAnimation_GetAppData,
+    t_IDirect3DRMAnimation_SetName,
+    t_IDirect3DRMAnimation_GetName,
+    t_IDirect3DRMAnimation_GetClassName,
+    t_IDirect3DRMAnimation_SetOptions,
+    t_IDirect3DRMAnimation_AddRotateKey,
+    t_IDirect3DRMAnimation_AddPositionKey,
+    t_IDirect3DRMAnimation_AddScaleKey,
+    t_IDirect3DRMAnimation_DeleteKey,
+    t_IDirect3DRMAnimation_SetFrame,
+    t_IDirect3DRMAnimation_SetTime,
+    t_IDirect3DRMAnimation_GetOptions,
+};
+
+/* The vtable of IDirect3DRMAnimation2. */
+static const IDirect3DRMAnimation2Vtbl IDirect3DRMAnimation2_vtbl = {
+    t_IDirect3DRMAnimation2_QueryInterface,
+    t_IDirect3DRMAnimation2_AddRef,
+    t_IDirect3DRMAnimation2_Release,
+    t_IDirect3DRMAnimation2_Clone,
+    t_IDirect3DRMAnimation2_AddDestroyCallback,
+    t_IDirect3DRMAnimation2_DeleteDestroyCallback,
+    t_IDirect3DRMAnimation2_SetAppData,
+    t_IDirect3DRMAnimation2_GetAppData,
+    t_IDirect3DRMAnimation2_SetName,
+    t_IDirect3DRMAnimation2_GetName,
+    t_IDirect3DRMAnimation2_GetClassName,
+    t_IDirect3DRMAnimation2_SetOptions,
+    t_IDirect3DRMAnimation2_AddRotateKey,
+    t_IDirect3DRMAnimation2_AddPositionKey,
+    t_IDirect3DRMAnimation2_AddScaleKey,
+    t_IDirect3DRMAnimation2_DeleteKey,
+    t_IDirect3DRMAnimation2_SetFrame,
+    t_IDirect3DRMAnimation2_SetTime,
+    t_IDirect3DRMAnimation2_GetOptions,
+    t_IDirect3DRMAnimation2_GetFrame,
+    t_IDirect3DRMAnimation2_DeleteKeyByID,
+    t_IDirect3DRMAnimation2_AddKey,
+    t_IDirect3DRMAnimation2_ModifyKey,
+    t_IDirect3DRMAnimation2_GetKeys,
+};
+
+/* The vtable of IDirect3DRMAnimationSet. */
+static const IDirect3DRMAnimationSetVtbl IDirect3DRMAnimationSet_vtbl = {
+    t_IDirect3DRMAnimationSet_QueryInterface,
+    t_IDirect3DRMAnimationSet_AddRef,
+    t_IDirect3DRMAnimationSet_Release,
+    t_IDirect3DRMAnimationSet_Clone,
+    t_IDirect3DRMAnimationSet_AddDestroyCallback,
+    t_IDirect3DRMAnimationSet_DeleteDestroyCallback,
+    t_IDirect3DRMAnimationSet_SetAppData,
+    t_IDirect3DRMAnimationSet_GetAppData,
+    t_IDirect3DRMAnimationSet_SetName,
+    t_IDirect3DRMAnimationSet_GetName,
+    t_IDirect3DRMAnimationSet_GetClassName,
+    t_IDirect3DRMAnimationSet_AddAnimation,
+    t_IDirect3DRMAnimationSet_Load,
+    t_IDirect3DRMAnimationSet_DeleteAnimation,
+    t_IDirect3DRMAnimationSet_SetTime,
+};
+
+/* The vtable of IDirect3DRMAnimationSet2. */
+static const IDirect3DRMAnimationSet2Vtbl IDirect3DRMAnimationSet2_vtbl = {
+    t_IDirect3DRMAnimationSet2_QueryInterface,
+    t_IDirect3DRMAnimationSet2_AddRef,
+    t_IDirect3DRMAnimationSet2_Release,
+    t_IDirect3DRMAnimationSet2_Clone,
+    t_IDirect3DRMAnimationSet2_AddDestroyCallback,
+    t_IDirect3DRMAnimationSet2_DeleteDestroyCallback,
+    t_IDirect3DRMAnimationSet2_SetAppData,
+    t_IDirect3DRMAnimationSet2_GetAppData,
+    t_IDirect3DRMAnimationSet2_SetName,
+    t_IDirect3DRMAnimationSet2_GetName,
+    t_IDirect3DRMAnimationSet2_GetClassName,
+    t_IDirect3DRMAnimationSet2_AddAnimation,
+    t_IDirect3DRMAnimationSet2_Load,
+    t_IDirect3DRMAnimationSet2_DeleteAnimation,
+    t_IDirect3DRMAnimationSet2_SetTime,
+    t_IDirect3DRMAnimationSet2_GetAnimations,
+};
+
 /* All the vtables, their kinds, the places of their interfaces and
  * their IIDs. */
 const rm_vtbl_entry rm_vtbls[] = {
@@ -7104,6 +7616,10 @@ const rm_vtbl_entry rm_vtbls[] = {
     {&IDirect3DRMWrap_vtbl, RM_KIND_WRAP, offsetof(rm_wrap, if1), &IID_IDirect3DRMWrap},
     {&IDirect3DRMMaterial_vtbl, RM_KIND_MAT, offsetof(rm_mat, if1), &IID_IDirect3DRMMaterial},
     {&IDirect3DRMMaterial2_vtbl, RM_KIND_MAT, offsetof(rm_mat, if2), &IID_IDirect3DRMMaterial2},
+    {&IDirect3DRMAnimation_vtbl, RM_KIND_ANIM, offsetof(rm_anim, if1), &IID_IDirect3DRMAnimation},
+    {&IDirect3DRMAnimation2_vtbl, RM_KIND_ANIM, offsetof(rm_anim, if2), &IID_IDirect3DRMAnimation2},
+    {&IDirect3DRMAnimationSet_vtbl, RM_KIND_ASET, offsetof(rm_aset, if1), &IID_IDirect3DRMAnimationSet},
+    {&IDirect3DRMAnimationSet2_vtbl, RM_KIND_ASET, offsetof(rm_aset, if2), &IID_IDirect3DRMAnimationSet2},
     {NULL, 0, 0, NULL}};
 
 /* Puts the vtables of the interfaces into an object of a kind. */
