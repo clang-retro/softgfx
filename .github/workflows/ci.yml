@@ -155,8 +155,9 @@ jobs:
           grep -q "^diinput: key 0x1e down" di.txt
           # SB=1 gives DOSBox-X a Sound Blaster 16: the DMA position of
           # the card moves the play cursors.
-          SHOT=shots/dos-dsplay.png SHOT_DELAY=6 SB=1 \
-            sh tools/run-dosbox.sh build-dos32/examples/dsplay.exe "dsplay: 300 frames" 300 | tee ds.txt
+          # 300 frames end before the screenshot: run 700 frames.
+          SHOT=shots/dos-dsplay.png SHOT_DELAY=5 SB=1 \
+            sh tools/run-dosbox.sh build-dos32/examples/dsplay.exe "dsplay: 700 frames" 700 | tee ds.txt
           grep -q "^dsplay: device \"softgfx: Sound Blaster 16\"" ds.txt
           grep -q "^dsplay: cursors moved" ds.txt
       - uses: actions/upload-artifact@v4
