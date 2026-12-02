@@ -1164,6 +1164,117 @@ static void test_pick(LPDIRECT3DRM rm) {
   CHECK(IDirect3DRMFrame_Release(scene) == 0);
 }
 
+/* Tests Clone of mesh builders, faces, meshes, frames and materials. */
+static void test_clone(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMMESHBUILDER mb = square(rm), mb2 = NULL;
+  LPDIRECT3DRMFACEARRAY faces = NULL;
+  LPDIRECT3DRMFACE face = NULL, face2 = NULL;
+  LPDIRECT3DRMMESH mesh = NULL, mesh2 = NULL;
+  LPDIRECT3DRMFRAME scene = NULL, child = NULL, scene2 = NULL, c2 = NULL;
+  LPDIRECT3DRMFRAMEARRAY kids = NULL;
+  LPDIRECT3DRMVISUALARRAY vis = NULL;
+  LPDIRECT3DRMVISUAL v = NULL;
+  LPDIRECT3DRMMATERIAL mat = NULL, mat2 = NULL;
+  D3DRMBOX box;
+  D3DVECTOR p, n;
+  D3DVALUE u = 0.0f, tv = 0.0f;
+  char name[16];
+  DWORD size = sizeof(name);
+
+  /* A mesh builder: the copy has its own vertices and faces. */
+  CHECK(IDirect3DRMMeshBuilder_SetName(mb, "Square") == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_Clone(mb, (LPUNKNOWN)mb, &IID_IDirect3DRMMeshBuilder,
+                                     (void **)&mb2) == CLASS_E_NOAGGREGATION);
+  CHECK(IDirect3DRMMeshBuilder_Clone(mb, NULL, &IID_IDirect3DRMMeshBuilder, (void **)&mb2) ==
+        D3DRM_OK);
+  CHECK(mb2 && mb2 != mb);
+  if (!mb2)
+    return;
+  CHECK(IDirect3DRMMeshBuilder_GetName(mb2, &size, name) == D3DRM_OK && strcmp(name, "Square") == 0);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb2) == 4);
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb2) == 1);
+  CHECK(IDirect3DRMMeshBuilder_GetTextureCoordinates(mb2, 2, &u, &tv) == D3DRM_OK);
+  CHECK(near(u, 1.0f) && near(tv, 1.0f));
+  CHECK(IDirect3DRMMeshBuilder_Scale(mb2, 2.0f, 2.0f, 2.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_GetBox(mb, &box) == D3DRM_OK && near(box.max.x, 1.0f));
+  CHECK(IDirect3DRMMeshBuilder_GetBox(mb2, &box) == D3DRM_OK && near(box.max.x, 2.0f));
+
+  /* A face of a mesh builder: the copy keeps its own vertices. */
+  CHECK(IDirect3DRMMeshBuilder_GetFaces(mb, &faces) == D3DRM_OK);
+  if (faces) {
+    CHECK(IDirect3DRMFaceArray_GetElement(faces, 0, &face) == D3DRM_OK);
+    IDirect3DRMFaceArray_Release(faces);
+  }
+  if (face) {
+    CHECK(IDirect3DRMFace_Clone(face, NULL, &IID_IDirect3DRMFace, (void **)&face2) == D3DRM_OK);
+    if (face2) {
+      CHECK(IDirect3DRMFace_GetVertexCount(face2) == 4);
+      CHECK(IDirect3DRMFace_GetVertex(face2, 1, &p, &n) == D3DRM_OK);
+      CHECK(vnear(&p, 1.0f, 1.0f, 0.0f));
+      CHECK(IDirect3DRMFace_Release(face2) == 0);
+    }
+    IDirect3DRMFace_Release(face);
+  }
+
+  /* A mesh made from the mesh builder. */
+  CHECK(IDirect3DRMMeshBuilder_CreateMesh(mb, &mesh) == D3DRM_OK);
+  if (mesh) {
+    CHECK(IDirect3DRMMesh_Clone(mesh, NULL, &IID_IDirect3DRMMesh, (void **)&mesh2) == D3DRM_OK);
+    CHECK(mesh2 && IDirect3DRMMesh_GetGroupCount(mesh2) == IDirect3DRMMesh_GetGroupCount(mesh));
+    if (mesh2)
+      CHECK(IDirect3DRMMesh_Release(mesh2) == 0);
+    IDirect3DRMMesh_Release(mesh);
+  }
+
+  /* A frame: the copy has copies of the child frames, and the same
+   * visuals. */
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &child) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(child, scene, 1.0f, 2.0f, 3.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(child, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_Clone(scene, NULL, &IID_IDirect3DRMFrame, (void **)&scene2) == D3DRM_OK);
+  if (scene2) {
+    CHECK(IDirect3DRMFrame_GetChildren(scene2, &kids) == D3DRM_OK);
+    CHECK(kids && IDirect3DRMFrameArray_GetSize(kids) == 1);
+    if (kids && IDirect3DRMFrameArray_GetSize(kids) == 1) {
+      CHECK(IDirect3DRMFrameArray_GetElement(kids, 0, &c2) == D3DRM_OK);
+      CHECK(c2 && c2 != child);
+      if (c2) {
+        CHECK(IDirect3DRMFrame_GetPosition(c2, scene2, &p) == D3DRM_OK);
+        CHECK(vnear(&p, 1.0f, 2.0f, 3.0f));
+        CHECK(IDirect3DRMFrame_GetVisuals(c2, &vis) == D3DRM_OK);
+        if (vis) {
+          CHECK(IDirect3DRMVisualArray_GetElement(vis, 0, &v) == D3DRM_OK);
+          CHECK(v == (LPDIRECT3DRMVISUAL)mb);
+          if (v)
+            IDirect3DRMMeshBuilder_Release((LPDIRECT3DRMMESHBUILDER)v);
+          IDirect3DRMVisualArray_Release(vis);
+        }
+        IDirect3DRMFrame_Release(c2);
+      }
+    }
+    if (kids)
+      IDirect3DRMFrameArray_Release(kids);
+    CHECK(IDirect3DRMFrame_Release(scene2) == 0);
+  }
+
+  /* A material. */
+  CHECK(IDirect3DRM_CreateMaterial(rm, 5.0f, &mat) == D3DRM_OK);
+  if (mat) {
+    CHECK(IDirect3DRMMaterial_Clone(mat, NULL, &IID_IDirect3DRMMaterial, (void **)&mat2) ==
+          D3DRM_OK);
+    CHECK(mat2 && near(IDirect3DRMMaterial_GetPower(mat2), 5.0f));
+    if (mat2)
+      IDirect3DRMMaterial_Release(mat2);
+    IDirect3DRMMaterial_Release(mat);
+  }
+
+  IDirect3DRMFrame_Release(child);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+  CHECK(IDirect3DRMMeshBuilder_Release(mb2) == 0);
+  CHECK(IDirect3DRMMeshBuilder_Release(mb) == 0);
+}
+
 /* Runs all retained mode tests and prints PASS d3drm when they pass. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
@@ -1179,6 +1290,7 @@ int main(void) {
     test_xfile(rm);
     test_anim(rm);
     test_pick(rm);
+    test_clone(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);

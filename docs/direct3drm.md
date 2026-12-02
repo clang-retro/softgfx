@@ -14,7 +14,7 @@ meshes.
 | Interface | Status |
 | --- | --- |
 | `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
-| `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented, but `Clone` |
+| `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
 | `IDirect3DRMMeshBuilder`, `IDirect3DRMMeshBuilder2`, `IDirect3DRMMeshBuilder3` | Implemented |
@@ -244,6 +244,26 @@ existing frame with the same name.
 - `IDirect3DRM::Load` gives the animation sets to the callback when the
   IID list has `IID_IDirect3DRMAnimationSet` or
   `IID_IDirect3DRMAnimationSet2`. It loads them after the frames.
+
+## Copies
+
+`Clone` makes a new object with a copy of the data of the object. The
+copy has the name and the application data of the object. It does not
+have the destroy callbacks or the move callbacks.
+
+- A frame: the copy has no parent. It has copies of the child frames,
+  and it shares the visuals and the lights.
+- A mesh builder: the copy has its own vertices, normals, faces and
+  sub-meshes.
+- A face: the copy keeps its own vertices. It is not in a mesh
+  builder.
+- A mesh: the copy has its own groups.
+- An animation: the copy has its own keys and moves the same frame. An
+  animation set: the copy has copies of the animations.
+- Lights, materials and wraps: the copy has the same values.
+- Other objects (textures, devices, viewports, arrays) give
+  `E_NOTIMPL`.
+- `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
 
 ## Picking
 

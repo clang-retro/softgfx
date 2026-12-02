@@ -97,6 +97,7 @@ use the internal data of `src/d3d/`.
   `xsave.c` writes mesh builders and frames. `deflate.c` decodes and
   encodes the deflate data of the compressed DirectX files.
 - `anim.c` implements the animations and the animation sets.
+- `clone.c` makes the copies of `Clone`.
 - `pick.c` sends a ray through the frame tree and makes the picked
   arrays.
 - `render.c` goes through the frame tree. It calculates the lights

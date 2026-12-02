@@ -529,6 +529,12 @@ void rm_tex_drop(rm_tex *t, rm_dev *dev);
  * frees the data. */
 unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
 
+/* ---- clone.c ---- */
+
+/* Makes a copy of an object with one reference. Gives E_NOTIMPL for a
+ * kind of object that has no copies. */
+HRESULT rm_clone(rm_obj *o, rm_obj **out);
+
 /* ---- pick.c ---- */
 
 /* Gives the visuals of a frame hierarchy that a ray in world space

@@ -247,16 +247,22 @@ ULONG rm_obj_Release(rm_obj *o) {
   return 0;
 }
 
-/* IDirect3DRMObject::Clone. This version does not make copies. */
+/* IDirect3DRMObject::Clone: makes a copy of the object (clone.c) and
+ * gives its interface IID. */
 HRESULT rm_obj_Clone(rm_obj *o, LPUNKNOWN outer, REFIID iid, LPVOID FAR *out) {
-  (void)o;
-  (void)iid;
+  rm_obj *n;
+  HRESULT r;
   if (!out)
     return D3DRMERR_BADVALUE;
   *out = NULL;
   if (outer)
     return CLASS_E_NOAGGREGATION;
-  return E_NOTIMPL;
+  r = rm_clone(o, &n);
+  if (r != D3DRM_OK)
+    return r;
+  r = rm_query(n, (const IID *)iid, out);
+  rm_unref(n);
+  return r;
 }
 
 /* IDirect3DRMObject::AddDestroyCallback. */
