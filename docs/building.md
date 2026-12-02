@@ -12,7 +12,8 @@ for a different folder).
 | `libsgfx-dsound.a` | DirectSound. Set `DSOUND=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
 | `libsgfx-glide.a` | Glide 2.x. It is built when Direct3D is built. Set `GLIDE=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay`, `examples/grdemo` | The examples (`make examples`) |
+| `libsgfx-dplay.a` | DirectPlay. Set `DPLAY=0` to not build it. |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay`, `examples/grdemo`, `examples/dpchat` | The examples (`make examples`) |
 
 ## Variables
 
@@ -26,6 +27,7 @@ for a different folder).
 | `SOFTGL` | The softgl source folder. The default is `../softgl`. |
 | `SOFTGL_LIB` | The softgl library for the target. The default is `$(SOFTGL)/build/libsoftgl.a`. |
 | `D3D_LIBS` | The system libraries of Direct3D and Glide programs. The default is `-lm`. |
+| `DPLAY_LIBS` | The system libraries of DirectPlay programs. Set `-lwsock32` for Win32. |
 
 ## softgl
 
@@ -76,7 +78,7 @@ Windows 3.x.
 
 ```sh
 make BACKEND=gdi EXE=.exe AR=llvm-ar BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" \
-  CC="clang --config=win95.cfg" all examples
+  DPLAY_LIBS=-lwsock32 CC="clang --config=win95.cfg" all examples
 ```
 
 DirectInput reads the joysticks and DirectSound plays the sound through

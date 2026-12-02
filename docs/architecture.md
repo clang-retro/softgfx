@@ -96,6 +96,14 @@ the mixed sound to the sound device of the back end
 (`src/platform/sound_*.c`, in `libsgfx.a`). Refer to
 [directsound.md](directsound.md).
 
+## Network
+
+`src/dplay/` implements `dplay.h` and `dplobby.h`. It does not use the
+display. The session layer (`session.c`, `players.c`, `msg.c`) sends
+messages through a reliable link layer (`link.c`). The link layer sends
+datagrams through a service provider: `sp_udp.c` (sockets) or
+`sp_loop.c` (in memory). Refer to [directplay.md](directplay.md).
+
 `src/core/event.c` implements the event objects of `sgfx_win.h` on the
 systems that are not Windows.
 
@@ -111,4 +119,5 @@ systems that are not Windows.
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |
 | `include/glide.h`, `include/glideutl.h`, `include/3dfx.h`, `include/sst1vid.h`, `include/glidesys.h` | Glide 2.x |
+| `include/dplay.h`, `include/dplobby.h` | DirectPlay and the DirectPlay lobby of DirectX 3 to 7 |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

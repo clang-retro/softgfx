@@ -92,6 +92,19 @@ jobs:
           xvfb-run -a build/examples/dsplay 200 | tee ds.txt
           grep -q "^dsplay: cursors moved" ds.txt
           grep -q "^dsplay: 200 frames" ds.txt
+      - name: Run the DirectPlay example
+        run: |
+          # A host and a guest in one process (loopback), then in two
+          # processes on TCP/IP (UDP on 127.0.0.1).
+          build/examples/dpchat 5 | tee dp.txt
+          grep -q "^dpchat: done" dp.txt
+          build/examples/dpchat host 47710 > host.txt &
+          sleep 1
+          build/examples/dpchat join 127.0.0.1 47710 | tee join.txt
+          wait
+          cat host.txt
+          grep -q "^dpchat: 5 messages" join.txt
+          grep -q "^dpchat: guest left" host.txt
 
   macos:
     runs-on: macos-latest
@@ -134,7 +147,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput dsound d3d glide; do
+          for t in core ddraw wing dinput dsound d3d glide dplay; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
@@ -168,6 +181,8 @@ jobs:
             sh tools/run-dosbox.sh build-dos32/examples/grdemo.exe "grdemo: 100 frames" 100 | tee gr.txt
           grep -q "^grdemo: lfb ok" gr.txt
           grep -q "^grdemo: drawn" gr.txt
+          # DOS has no TCP/IP: dpchat uses the loopback provider.
+          sh tools/run-dosbox.sh build-dos32/examples/dpchat.exe "dpchat: done"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -222,8 +237,10 @@ jobs:
           make -C softgl -j"$(nproc)" NURBS=0 OUT=build-win95 AR="$CLANG_RETRO/bin/llvm-ar" \
             CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2" build-win95/libsoftgl.a
           make -j"$(nproc)" OUT=build-win95 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
-            BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" SOFTGL=softgl SOFTGL_LIB=softgl/build-win95/libsoftgl.a \
-            CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2 -Werror" all examples
+            BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" DPLAY_LIBS="-lwsock32 -lgdi32 -luser32 -lwinmm" \
+            SOFTGL=softgl SOFTGL_LIB=softgl/build-win95/libsoftgl.a \
+            CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2 -Werror" \
+            all examples build-win95/tests/dplay_test.exe
       - name: Run the examples in Wine
         run: |
           mkdir -p shots
@@ -248,6 +265,11 @@ jobs:
               sh tools/run-wine.sh build-$v/examples/dsplay.exe "dsplay: 600 frames" 600 | tee ds.txt
             grep -q "^dsplay: cursors moved" ds.txt
           done
+          # DirectPlay: the loopback provider on Windows 3.x; on Windows
+          # 95 also the test, which uses Winsock on 127.0.0.1.
+          sh tools/run-wine.sh build-win16/examples/dpchat.exe "dpchat: done"
+          sh tools/run-wine.sh build-win95/examples/dpchat.exe "dpchat: done"
+          sh tools/run-wine.sh build-win95/tests/dplay_test.exe "PASS dplay"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -280,7 +302,7 @@ jobs:
             make -j"$(nproc)" OUT=build-$t BACKEND=carbon AR="$CLANG_RETRO/bin/llvm-ar" \
               SOFTGL=softgl SOFTGL_LIB=softgl/build-$t/libsoftgl.a \
               CC="$CLANG_RETRO/bin/clang --target=$t -isysroot $PWD/headers-10.4" CFLAGS="-O2 -Werror" all
-            for e in ddplasma wingdemo diinput dsplay d3dcube d3dexec d3dstage d3dtnl grdemo; do
+            for e in ddplasma wingdemo diinput dsplay d3dcube d3dexec d3dstage d3dtnl grdemo dpchat; do
               "$CLANG_RETRO/bin/clang" --target=$t -isysroot "$PWD/headers-10.4" -O2 -Werror \
                 -std=gnu99 -Wall -Wextra -Iinclude -c examples/$e.c -o build-$t/$e.o
             done
