@@ -82,6 +82,7 @@ typedef HGDIOBJ HPALETTE;
 typedef HGDIOBJ HBRUSH;
 typedef void *HINSTANCE;
 typedef void *HMODULE;
+typedef void *HRSRC;
 
 #define MAKEWORD(a, b) ((WORD)(((BYTE)(a)) | ((WORD)((BYTE)(b))) << 8))
 #define MAKELONG(a, b) ((LONG)(((WORD)(a)) | ((DWORD)((WORD)(b))) << 16))

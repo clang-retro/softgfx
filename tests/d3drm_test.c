@@ -1,0 +1,539 @@
+/* d3drm_test.c - tests of softgfx Direct3D retained mode.
+ *
+ * The tests make objects through the interfaces of each version, and
+ * draw small scenes to a 16-bit surface (the memory back end).
+ *
+ * Part of clang-retro softgfx.
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <d3drmwin.h>
+#include <softgfx.h>
+
+#include "harness.h"
+
+/* The size of the surface of the scenes. */
+#define W 64
+#define H 64
+
+/* Gives 1 when two values are near. */
+static int near(D3DVALUE a, D3DVALUE b) {
+  return fabs(a - b) < 1e-3;
+}
+
+/* Gives 1 when two vectors are near. */
+static int vnear(const D3DVECTOR *v, D3DVALUE x, D3DVALUE y, D3DVALUE z) {
+  return near(v->x, x) && near(v->y, y) && near(v->z, z);
+}
+
+/* The IID of IUnknown. */
+static const GUID iid_unknown = {0x00000000, 0x0000, 0x0000,
+                                 {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
+
+/* The count of calls of the destroy callback. */
+static int destroyed;
+
+/* A destroy callback: counts the calls. */
+static void CDECL on_destroy(LPDIRECT3DRMOBJECT obj, LPVOID arg) {
+  (void)obj;
+  CHECK(arg == (void *)&destroyed);
+  destroyed++;
+}
+
+/* The count of calls of the move callback. */
+static int moves;
+
+/* A move callback of IDirect3DRMFrame3: counts the calls. */
+static void CDECL on_move3(LPDIRECT3DRMFRAME3 f, LPVOID arg, D3DVALUE delta) {
+  (void)f;
+  (void)arg;
+  CHECK(near(delta, 0.5f));
+  moves++;
+}
+
+/* Tests the color, vector and quaternion functions. */
+static void test_math(void) {
+  D3DVECTOR a = {{1.0f}, {0.0f}, {0.0f}}, b = {{0.0f}, {1.0f}, {0.0f}}, r;
+  D3DRMQUATERNION q, q2;
+  D3DRMMATRIX4D m;
+  D3DCOLOR c = D3DRMCreateColorRGB(1.0f, 0.5f, 0.0f);
+  CHECK(c == 0xFFFF8000UL);
+  CHECK(D3DRMCreateColorRGBA(0.0f, 0.0f, 1.0f, 0.0f) == 0x000000FFUL);
+  CHECK(near(D3DRMColorGetRed(c), 1.0f));
+  CHECK(near(D3DRMColorGetGreen(c), 128.0f / 255.0f));
+  CHECK(near(D3DRMColorGetBlue(c), 0.0f));
+  CHECK(near(D3DRMColorGetAlpha(c), 1.0f));
+  D3DRMVectorCrossProduct(&r, &a, &b);
+  CHECK(vnear(&r, 0.0f, 0.0f, 1.0f));
+  CHECK(near(D3DRMVectorDotProduct(&a, &b), 0.0f));
+  D3DRMVectorAdd(&r, &a, &b);
+  CHECK(near(D3DRMVectorModulus(&r), (D3DVALUE)sqrt(2.0)));
+  D3DRMVectorNormalize(&r);
+  CHECK(near(D3DRMVectorModulus(&r), 1.0f));
+  D3DRMVectorSubtract(&r, &a, &b);
+  CHECK(vnear(&r, 1.0f, -1.0f, 0.0f));
+  D3DRMVectorScale(&r, &a, 3.0f);
+  CHECK(vnear(&r, 3.0f, 0.0f, 0.0f));
+  /* A quarter turn about z takes x to y. */
+  r = (D3DVECTOR){{0.0f}, {0.0f}, {1.0f}};
+  D3DRMVectorRotate(&r, &a, &r, 3.14159265f / 2.0f);
+  CHECK(vnear(&r, 0.0f, 1.0f, 0.0f));
+  r = (D3DVECTOR){{0.0f}, {0.0f}, {1.0f}};
+  D3DRMQuaternionFromRotation(&q, &r, 3.14159265f / 2.0f);
+  D3DRMMatrixFromQuaternion(m, &q);
+  CHECK(near(m[0][1], 1.0f) && near(m[1][0], -1.0f) && near(m[2][2], 1.0f));
+  D3DRMQuaternionFromMatrix(&q2, m);
+  CHECK(near(q2.s, q.s) && near(q2.v.z, q.v.z));
+  D3DRMQuaternionMultiply(&q2, &q, &q);
+  CHECK(near(q2.s, 0.0f) && near(q2.v.z, 1.0f));
+  D3DRMQuaternionSlerp(&q2, &q, &q, 0.3f);
+  CHECK(near(q2.s, q.s) && near(q2.v.z, q.v.z));
+}
+
+/* Tests the common methods of the objects and QueryInterface. */
+static void test_objects(LPDIRECT3DRM rm) {
+  LPDIRECT3DRM2 rm2 = NULL;
+  LPDIRECT3DRM3 rm3 = NULL;
+  LPDIRECT3DRMFRAME f = NULL;
+  LPDIRECT3DRMFRAME3 f3 = NULL;
+  LPDIRECT3DRMOBJECT obj = NULL;
+  LPDIRECT3DRMVISUAL vis = NULL;
+  LPDIRECT3DRMMESHBUILDER mb = NULL;
+  IUnknown *unk = NULL;
+  char name[32];
+  DWORD size;
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM2, (void **)&rm2) == D3DRM_OK);
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM3, (void **)&rm3) == D3DRM_OK);
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRMFrame, (void **)&f) == E_NOINTERFACE);
+  CHECK(f == NULL);
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(f, &IID_IDirect3DRMFrame3, (void **)&f3) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_QueryInterface(f3, &IID_IDirect3DRMObject, (void **)&obj) == D3DRM_OK);
+  CHECK((void *)obj == (void *)f);
+  CHECK(IDirect3DRMFrame_QueryInterface(f, &IID_IDirect3DRMVisual, (void **)&vis) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(f, &iid_unknown, (void **)&unk) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddRef(f) == 6);
+  CHECK(IDirect3DRMFrame_Release(f) == 5);
+  /* The pointers are the IDirect3DRMFrame interface: release them
+   * through it (the function sanitizer checks the type). */
+  IDirect3DRMFrame_Release((LPDIRECT3DRMFRAME)(void *)unk);
+  IDirect3DRMFrame_Release((LPDIRECT3DRMFRAME)(void *)vis);
+  IDirect3DRMFrame_Release((LPDIRECT3DRMFRAME)(void *)obj);
+
+  /* Names, application data and class names. */
+  CHECK(IDirect3DRMFrame_SetName(f, "camera") == D3DRM_OK);
+  size = 0;
+  CHECK(IDirect3DRMFrame_GetName(f, &size, NULL) == D3DRM_OK && size == 7);
+  size = sizeof(name);
+  CHECK(IDirect3DRMFrame3_GetName(f3, &size, name) == D3DRM_OK && strcmp(name, "camera") == 0);
+  size = sizeof(name);
+  CHECK(IDirect3DRMFrame_GetClassName(f, &size, name) == D3DRM_OK && strcmp(name, "Frame") == 0);
+  CHECK(IDirect3DRMFrame_SetAppData(f, 1234) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_GetAppData(f3) == 1234);
+  CHECK(IDirect3DRM_GetNamedObject(rm, "camera", &obj) == D3DRM_OK);
+  CHECK((void *)obj == (void *)f);
+  IDirect3DRMFrame_Release((LPDIRECT3DRMFRAME)(void *)obj);
+  CHECK(IDirect3DRM_GetNamedObject(rm, "none", &obj) == D3DRMERR_NOTFOUND);
+
+  /* The destroy callback runs once, at the last Release. */
+  CHECK(IDirect3DRM_CreateMeshBuilder(rm, &mb) == D3DRM_OK);
+  destroyed = 0;
+  CHECK(IDirect3DRMMeshBuilder_AddDestroyCallback(mb, on_destroy, &destroyed) == D3DRM_OK);
+  IDirect3DRMMeshBuilder_AddRef(mb);
+  IDirect3DRMMeshBuilder_Release(mb);
+  CHECK(destroyed == 0);
+  CHECK(IDirect3DRMMeshBuilder_Release(mb) == 0);
+  CHECK(destroyed == 1);
+
+  /* CreateObject makes an object of a class. */
+  CHECK(IDirect3DRM3_CreateObject(rm3, &CLSID_CDirect3DRMMeshBuilder, NULL,
+                                  &IID_IDirect3DRMMeshBuilder3, (void **)&unk) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder3_Release((LPDIRECT3DRMMESHBUILDER3)(void *)unk) == 0);
+
+  IDirect3DRMFrame3_Release(f3);
+  CHECK(IDirect3DRMFrame_Release(f) == 0);
+  IDirect3DRM3_Release(rm3);
+  IDirect3DRM2_Release(rm2);
+}
+
+/* Tests the hierarchy, the transforms and the motion of frames. */
+static void test_frames(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMFRAME scene, a, b, p = NULL;
+  LPDIRECT3DRMFRAME3 a3 = NULL;
+  LPDIRECT3DRMFRAMEARRAY arr = NULL;
+  D3DVECTOR v, d, u, src = {{1.0f}, {0.0f}, {0.0f}};
+  D3DVALUE theta;
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &a) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, a, &b) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetParent(b, &p) == D3DRM_OK && p == a);
+  IDirect3DRMFrame_Release(p);
+  CHECK(IDirect3DRMFrame_GetScene(b, &p) == D3DRM_OK && p == scene);
+  IDirect3DRMFrame_Release(p);
+  CHECK(IDirect3DRMFrame_GetChildren(scene, &arr) == D3DRM_OK);
+  CHECK(IDirect3DRMFrameArray_GetSize(arr) == 1);
+  CHECK(IDirect3DRMFrameArray_GetElement(arr, 0, &p) == D3DRM_OK && p == a);
+  IDirect3DRMFrame_Release(p);
+  CHECK(IDirect3DRMFrameArray_GetElement(arr, 1, &p) == D3DRMERR_BADVALUE);
+  CHECK(IDirect3DRMFrameArray_Release(arr) == 0);
+  /* A frame cannot be a child of its child. */
+  CHECK(IDirect3DRMFrame_AddChild(b, a) == D3DRMERR_BADVALUE);
+
+  /* Positions relative to other frames. */
+  CHECK(IDirect3DRMFrame_SetPosition(a, scene, 1.0f, 2.0f, 3.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(b, a, 0.0f, 0.0f, 1.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(b, scene, &v) == D3DRM_OK && vnear(&v, 1.0f, 2.0f, 4.0f));
+  CHECK(IDirect3DRMFrame_GetPosition(scene, b, &v) == D3DRM_OK &&
+        vnear(&v, -1.0f, -2.0f, -4.0f));
+  CHECK(IDirect3DRMFrame_SetPosition(b, scene, 0.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(b, a, &v) == D3DRM_OK && vnear(&v, -1.0f, -2.0f, -3.0f));
+
+  /* Orientation: turn a so that its z axis is the x axis of the scene. */
+  CHECK(IDirect3DRMFrame_SetOrientation(a, scene, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetOrientation(a, scene, &d, &u) == D3DRM_OK);
+  CHECK(vnear(&d, 1.0f, 0.0f, 0.0f) && vnear(&u, 0.0f, 1.0f, 0.0f));
+  /* The z axis of a goes to the x axis of the scene: Transform. */
+  src = (D3DVECTOR){{0.0f}, {0.0f}, {1.0f}};
+  CHECK(IDirect3DRMFrame_Transform(a, &v, &src) == D3DRM_OK && vnear(&v, 2.0f, 2.0f, 3.0f));
+  CHECK(IDirect3DRMFrame_InverseTransform(a, &d, &v) == D3DRM_OK && vnear(&d, 0.0f, 0.0f, 1.0f));
+
+  /* LookAt turns the z axis to the target. */
+  CHECK(IDirect3DRMFrame_SetPosition(b, scene, 1.0f, 2.0f, -7.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_LookAt(a, b, scene, D3DRMCONSTRAIN_Z) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetOrientation(a, scene, &d, &u) == D3DRM_OK);
+  CHECK(vnear(&d, 0.0f, 0.0f, -1.0f));
+
+  /* Motion: a velocity and a rotation, through IDirect3DRMFrame3. */
+  CHECK(IDirect3DRMFrame_QueryInterface(a, &IID_IDirect3DRMFrame3, (void **)&a3) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_SetOrientation(a3, NULL, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_SetVelocity(a3, NULL, 2.0f, 0.0f, 0.0f, FALSE) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_SetRotation(a3, NULL, 0.0f, 1.0f, 0.0f, 3.14159265f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame3_AddMoveCallback(a3, on_move3, NULL, D3DRMCALLBACK_PREORDER) ==
+        D3DRM_OK);
+  moves = 0;
+  CHECK(IDirect3DRMFrame_Move(scene, 0.5f) == D3DRM_OK);
+  CHECK(moves == 1);
+  CHECK(IDirect3DRMFrame3_GetPosition(a3, NULL, &v) == D3DRM_OK && vnear(&v, 2.0f, 2.0f, 3.0f));
+  CHECK(IDirect3DRMFrame3_GetOrientation(a3, NULL, &d, &u) == D3DRM_OK);
+  CHECK(near(fabsf(d.x), 1.0f) && near(d.z, 0.0f));
+  CHECK(IDirect3DRMFrame3_GetRotation(a3, NULL, &v, &theta) == D3DRM_OK);
+  CHECK(vnear(&v, 0.0f, 1.0f, 0.0f) && near(theta, 3.14159265f));
+  CHECK(IDirect3DRMFrame3_DeleteMoveCallback(a3, on_move3, NULL) == D3DRM_OK);
+  IDirect3DRMFrame3_Release(a3);
+
+  /* AddTranslation and AddScale combine with the transform. */
+  CHECK(IDirect3DRMFrame_AddTranslation(b, D3DRMCOMBINE_REPLACE, 1.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddScale(b, D3DRMCOMBINE_BEFORE, 2.0f, 2.0f, 2.0f) == D3DRM_OK);
+  src = (D3DVECTOR){{1.0f}, {0.0f}, {0.0f}};
+  CHECK(IDirect3DRMFrame_DeleteChild(a, b) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_Transform(b, &v, &src) == D3DRM_OK && vnear(&v, 3.0f, 0.0f, 0.0f));
+  CHECK(IDirect3DRMFrame_Release(b) == 0);
+  IDirect3DRMFrame_Release(a);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+}
+
+/* Makes a square from (-1, -1) to (1, 1) at z = 0 that faces -z. */
+static LPDIRECT3DRMMESHBUILDER square(LPDIRECT3DRM rm) {
+  static D3DVECTOR v[4] = {{{-1.0f}, {1.0f}, {0.0f}},
+                           {{1.0f}, {1.0f}, {0.0f}},
+                           {{1.0f}, {-1.0f}, {0.0f}},
+                           {{-1.0f}, {-1.0f}, {0.0f}}};
+  static DWORD data[] = {4, 0, 1, 2, 3, 0};
+  LPDIRECT3DRMMESHBUILDER mb = NULL;
+  CHECK(IDirect3DRM_CreateMeshBuilder(rm, &mb) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_AddFaces(mb, 4, v, 0, NULL, data, NULL) == D3DRM_OK);
+  IDirect3DRMMeshBuilder_SetTextureCoordinates(mb, 0, 0.0f, 0.0f);
+  IDirect3DRMMeshBuilder_SetTextureCoordinates(mb, 1, 1.0f, 0.0f);
+  IDirect3DRMMeshBuilder_SetTextureCoordinates(mb, 2, 1.0f, 1.0f);
+  IDirect3DRMMeshBuilder_SetTextureCoordinates(mb, 3, 0.0f, 1.0f);
+  return mb;
+}
+
+/* Tests mesh builders, faces and meshes. */
+static void test_meshes(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMMESHBUILDER mb = square(rm), mb2 = NULL;
+  LPDIRECT3DRMMESHBUILDER3 mb3 = NULL;
+  LPDIRECT3DRMFACEARRAY faces = NULL;
+  LPDIRECT3DRMFACE face = NULL, f2 = NULL;
+  LPDIRECT3DRMMESH mesh = NULL;
+  D3DVECTOR verts[8], n;
+  DWORD nv = 8, nn = 0, size = 0, data[16];
+  D3DRMBOX box;
+  D3DRMGROUPINDEX g;
+  unsigned gv, gf, vpf, gdata[8] = {0};
+  DWORD gsize = 8;
+  D3DRMVERTEX rv[4];
+  unsigned tri[3] = {0, 1, 2};
+
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb) == 1);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb) == 4);
+  CHECK(IDirect3DRMMeshBuilder_GetVertices(mb, &nv, verts, &nn, NULL, &size, NULL) == D3DRM_OK);
+  CHECK(nv == 4 && nn == 0 && size == 6 && vnear(&verts[2], 1.0f, -1.0f, 0.0f));
+  CHECK(IDirect3DRMMeshBuilder_GetVertices(mb, NULL, NULL, NULL, NULL, &size, data) == D3DRM_OK);
+  CHECK(data[0] == 4 && data[1] == 0 && data[4] == 3 && data[5] == 0);
+  CHECK(IDirect3DRMMeshBuilder_GetBox(mb, &box) == D3DRM_OK);
+  CHECK(vnear(&box.min, -1.0f, -1.0f, 0.0f) && vnear(&box.max, 1.0f, 1.0f, 0.0f));
+
+  /* The face: its normal faces the camera (-z). */
+  CHECK(IDirect3DRMMeshBuilder_GetFaces(mb, &faces) == D3DRM_OK);
+  CHECK(IDirect3DRMFaceArray_GetSize(faces) == 1);
+  CHECK(IDirect3DRMFaceArray_GetElement(faces, 0, &face) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_GetVertexCount(face) == 4);
+  CHECK(IDirect3DRMFace_GetVertexIndex(face, 2) == 2);
+  CHECK(IDirect3DRMFace_GetNormal(face, &n) == D3DRM_OK && vnear(&n, 0.0f, 0.0f, -1.0f));
+  CHECK(IDirect3DRMFace_SetColorRGB(face, 0.0f, 1.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_GetColor(face) == 0xFF00FF00UL);
+  IDirect3DRMFaceArray_Release(faces);
+
+  /* GenerateNormals gives the face normal at each vertex. */
+  CHECK(IDirect3DRMMeshBuilder_GenerateNormals(mb) == D3DRM_OK);
+  nn = 4;
+  CHECK(IDirect3DRMMeshBuilder_GetVertices(mb, NULL, NULL, &nn, verts, NULL, NULL) == D3DRM_OK);
+  CHECK(nn == 4 && vnear(&verts[0], 0.0f, 0.0f, -1.0f));
+
+  /* A face of its own goes into a mesh builder. */
+  CHECK(IDirect3DRM_CreateFace(rm, &f2) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_AddVertex(f2, 0.0f, 0.0f, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_AddVertex(f2, 0.0f, 1.0f, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFace_AddVertex(f2, 1.0f, 0.0f, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_AddFace(mb, f2) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_AddFace(mb, f2) == D3DRMERR_FACEUSED);
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb) == 2);
+  CHECK(IDirect3DRMMeshBuilder_GetVertexCount(mb) == 7);
+  CHECK(IDirect3DRMFace_GetVertexIndex(f2, 0) == 4);
+
+  /* Version 3: delete the vertices of the second face. */
+  CHECK(IDirect3DRMMeshBuilder_QueryInterface(mb, &IID_IDirect3DRMMeshBuilder3, (void **)&mb3) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder3_DeleteVertices(mb3, 4, 3) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder3_GetFaceCount(mb3) == 1);
+  CHECK(IDirect3DRMFace_GetVertexCount(f2) == 3);
+  CHECK(IDirect3DRMFace_GetVertex(f2, 1, &n, NULL) == D3DRM_OK && vnear(&n, 0.0f, 1.0f, 5.0f));
+  IDirect3DRMFace_Release(f2);
+  CHECK(IDirect3DRMMeshBuilder3_Scale(mb3, 2.0f, 2.0f, 2.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder3_Translate(mb3, 1.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder3_GetVertex(mb3, 0, &n) == D3DRM_OK && vnear(&n, -1.0f, 2.0f, 0.0f));
+
+  /* A copy of a mesh builder, and a mesh of it. */
+  CHECK(IDirect3DRM_CreateMeshBuilder(rm, &mb2) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_AddMeshBuilder(mb2, mb) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_GetFaceCount(mb2) == 1);
+  CHECK(IDirect3DRMMeshBuilder_CreateMesh(mb2, &mesh) == D3DRM_OK);
+  CHECK(IDirect3DRMMesh_GetGroupCount(mesh) == 1);
+  CHECK(IDirect3DRMMesh_GetGroup(mesh, 0, &gv, &gf, &vpf, &gsize, NULL) == D3DRM_OK);
+  CHECK(gv == 4 && gf == 1 && vpf == 0 && gsize == 5);
+  CHECK(IDirect3DRMMesh_GetGroupColor(mesh, 0) == 0xFF00FF00UL);
+
+  /* AddGroup with 3 vertices for each face. */
+  CHECK(IDirect3DRMMesh_AddGroup(mesh, 3, 1, 3, tri, &g) == D3DRM_OK && g == 1);
+  CHECK(IDirect3DRMMesh_AddGroup(mesh, 2, 1, 3, tri, &g) == D3DRMERR_BADVALUE);
+  memset(rv, 0, sizeof(rv));
+  rv[1].position.x = 5.0f;
+  CHECK(IDirect3DRMMesh_SetVertices(mesh, 1, 0, 3, rv) == D3DRM_OK);
+  CHECK(IDirect3DRMMesh_GetVertices(mesh, 1, 1, 1, &rv[3]) == D3DRM_OK);
+  CHECK(near(rv[3].position.x, 5.0f));
+  gsize = 8;
+  CHECK(IDirect3DRMMesh_GetGroup(mesh, 1, &gv, &gf, &vpf, &gsize, gdata) == D3DRM_OK);
+  CHECK(gv == 3 && vpf == 3 && gsize == 3 && gdata[2] == 2);
+  CHECK(IDirect3DRMMesh_GetBox(mesh, &box) == D3DRM_OK && near(box.max.x, 5.0f));
+
+  IDirect3DRMMesh_Release(mesh);
+  IDirect3DRMMeshBuilder_Release(mb2);
+  IDirect3DRMMeshBuilder3_Release(mb3);
+  IDirect3DRMFace_Release(face);
+  CHECK(IDirect3DRMMeshBuilder_Release(mb) == 0);
+}
+
+/* Gives the 16-bit pixel (x, y) of a surface. */
+static unsigned pixel(LPDIRECTDRAWSURFACE s, int x, int y) {
+  DDSURFACEDESC d;
+  unsigned v;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  if (s->lpVtbl->Lock(s, NULL, &d, DDLOCK_WAIT, NULL) != DD_OK)
+    return 0xDEAD;
+  v = ((const uint16_t *)(const void *)((const BYTE *)d.lpSurface + (long)y * d.lPitch))[x];
+  s->lpVtbl->Unlock(s, NULL);
+  return v;
+}
+
+/* Clears and draws a viewport and updates its device. */
+static void draw_scene(LPDIRECT3DRMVIEWPORT vp, LPDIRECT3DRMFRAME scene, LPDIRECT3DRMDEVICE dev) {
+  CHECK(IDirect3DRMViewport_Clear(vp) == D3DRM_OK);
+  CHECK(IDirect3DRMViewport_Render(vp, scene) == D3DRM_OK);
+  CHECK(IDirect3DRMDevice_Update(dev) == D3DRM_OK);
+}
+
+/* Tests the drawing of scenes. */
+static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
+  LPDIRECTDRAWSURFACE s = NULL;
+  LPDIRECT3DRMDEVICE dev = NULL;
+  LPDIRECT3DRMDEVICE3 dev3 = NULL;
+  LPDIRECT3DRMVIEWPORT vp = NULL;
+  LPDIRECT3DRMFRAME scene = NULL, camera = NULL, obj = NULL, lf = NULL;
+  LPDIRECT3DRMMESHBUILDER mb;
+  LPDIRECT3DRMLIGHT amb = NULL, dir = NULL;
+  LPDIRECT3DRMTEXTURE tex = NULL;
+  LPDIRECT3DRMVIEWPORTARRAY vps = NULL;
+  D3DRMIMAGE img;
+  D3DRMVECTOR4D sv;
+  D3DVECTOR wv;
+  DDSURFACEDESC d;
+  static uint32_t texels[2] = {0x0000FF00UL, 0x000000FFUL};
+
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+  d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE;
+  d.dwWidth = W;
+  d.dwHeight = H;
+  CHECK(dd->lpVtbl->CreateSurface(dd, &d, &s, NULL) == DD_OK);
+  if (!s)
+    return;
+  CHECK(IDirect3DRM_CreateDeviceFromSurface(rm, NULL, dd, s, &dev) == D3DRM_OK);
+  if (!dev)
+    return;
+  CHECK(IDirect3DRMDevice_GetWidth(dev) == W && IDirect3DRMDevice_GetHeight(dev) == H);
+  CHECK(IDirect3DRMDevice_GetQuality(dev) == D3DRMRENDER_FLAT);
+  CHECK(IDirect3DRMDevice_QueryInterface(dev, &IID_IDirect3DRMDevice3, (void **)&dev3) ==
+        D3DRM_OK);
+
+  /* The scene: a camera 5 units in front of a square. */
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &camera) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &obj) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(camera, scene, 0.0f, 0.0f, -5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetSceneBackgroundRGB(scene, 1.0f, 0.0f, 0.0f) == D3DRM_OK);
+  mb = square(rm);
+  CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateViewport(rm, dev, camera, 0, 0, W, H, &vp) == D3DRM_OK);
+  if (!vp)
+    return;
+  CHECK(IDirect3DRMDevice_GetViewports(dev, &vps) == D3DRM_OK);
+  CHECK(IDirect3DRMViewportArray_GetSize(vps) == 1);
+  IDirect3DRMViewportArray_Release(vps);
+
+  /* No light: the square is black on the red background. */
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, 2, 2) == 0xF800);
+  CHECK(pixel(s, W / 2, H / 2) == 0x0000);
+  CHECK(IDirect3DRMDevice_GetTrianglesDrawn(dev) == 2);
+
+  /* Without light (the quality of the mesh builder): white. */
+  CHECK(IDirect3DRMMeshBuilder_SetQuality(mb, D3DRMRENDER_UNLITFLAT) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0xFFFF);
+  CHECK(IDirect3DRMMeshBuilder_SetQuality(mb, D3DRMRENDER_GOURAUD) == D3DRM_OK);
+
+  /* An ambient light of one half: gray. */
+  CHECK(IDirect3DRM_CreateLightRGB(rm, D3DRMLIGHT_AMBIENT, 0.5f, 0.5f, 0.5f, &amb) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddLight(scene, amb) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0x8410);
+
+  /* A directional light along +z (the z axis of its frame) lights the
+   * square fully. */
+  CHECK(IDirect3DRMFrame_DeleteLight(scene, amb) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateLight(rm, D3DRMLIGHT_DIRECTIONAL, 0xFFFFFFFFUL, &dir) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &lf) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddLight(lf, dir) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0xFFFF);
+  /* Turned away from the square: no light. */
+  CHECK(IDirect3DRMFrame_SetOrientation(lf, scene, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f) ==
+        D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0x0000);
+  CHECK(IDirect3DRMFrame_SetOrientation(lf, scene, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f) ==
+        D3DRM_OK);
+
+  /* The frame color with the material mode of the frame. */
+  CHECK(IDirect3DRMFrame_SetColorRGB(obj, 0.0f, 0.0f, 1.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetMaterialMode(obj, D3DRMMATERIAL_FROMFRAME) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0x001F);
+  CHECK(IDirect3DRMFrame_SetMaterialMode(obj, D3DRMMATERIAL_FROMMESH) == D3DRM_OK);
+
+  /* A texture of 2 x 1 pixels: green on the left, blue on the right. */
+  memset(&img, 0, sizeof(img));
+  img.width = 2;
+  img.height = 1;
+  img.aspectx = img.aspecty = 1;
+  img.depth = 32;
+  img.rgb = TRUE;
+  img.bytes_per_line = 8;
+  img.buffer1 = texels;
+  img.red_mask = 0xFF0000UL;
+  img.green_mask = 0xFF00UL;
+  img.blue_mask = 0xFFUL;
+  CHECK(IDirect3DRM_CreateTexture(rm, &img, &tex) == D3DRM_OK);
+  CHECK(IDirect3DRMMeshBuilder_SetTexture(mb, tex) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2 - 6, H / 2) == 0x07E0);
+  CHECK(pixel(s, W / 2 + 6, H / 2) == 0x001F);
+  /* Changed reads the image again. */
+  texels[0] = 0x00FFFFFFUL;
+  CHECK(IDirect3DRMTexture_Changed(tex, TRUE, FALSE) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2 - 6, H / 2) == 0xFFFF);
+  CHECK(IDirect3DRMMeshBuilder_SetTexture(mb, NULL) == D3DRM_OK);
+
+  /* The square moves out of the view. */
+  CHECK(IDirect3DRMFrame_SetPosition(obj, scene, 10.0f, 0.0f, 0.0f) == D3DRM_OK);
+  draw_scene(vp, scene, dev);
+  CHECK(pixel(s, W / 2, H / 2) == 0xF800);
+  CHECK(IDirect3DRMFrame_SetPosition(obj, scene, 0.0f, 0.0f, 0.0f) == D3DRM_OK);
+
+  /* Transform: the origin is at the center of the viewport. */
+  wv = (D3DVECTOR){{0.0f}, {0.0f}, {0.0f}};
+  CHECK(IDirect3DRMViewport_Transform(vp, &sv, &wv) == D3DRM_OK);
+  CHECK(near(sv.x / sv.w, W / 2.0f) && near(sv.y / sv.w, H / 2.0f));
+  CHECK(IDirect3DRMViewport_InverseTransform(vp, &wv, &sv) == D3DRM_OK);
+  CHECK(vnear(&wv, 0.0f, 0.0f, 0.0f));
+
+  /* Tick moves the frames and draws the viewports of all devices. */
+  CHECK(IDirect3DRMFrame_SetVelocity(obj, scene, 0.0f, 10.0f, 0.0f, FALSE) == D3DRM_OK);
+  CHECK(IDirect3DRM_Tick(rm, 1.0f) == D3DRM_OK);
+  CHECK(pixel(s, W / 2, H / 2) == 0xF800);
+
+  IDirect3DRMTexture_Release(tex);
+  IDirect3DRMLight_Release(dir);
+  IDirect3DRMLight_Release(amb);
+  IDirect3DRMFrame_Release(lf);
+  IDirect3DRMMeshBuilder_Release(mb);
+  IDirect3DRMViewport_Release(vp);
+  IDirect3DRMFrame_Release(obj);
+  IDirect3DRMFrame_Release(camera);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+  IDirect3DRMDevice3_Release(dev3);
+  CHECK(IDirect3DRMDevice_Release(dev) == 0);
+  s->lpVtbl->Release(s);
+}
+
+/* Runs all retained mode tests and prints PASS d3drm when they pass. */
+int main(void) {
+  HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
+  LPDIRECTDRAW dd = NULL;
+  LPDIRECT3DRM rm = NULL;
+  test_math();
+  CHECK(Direct3DRMCreate(&rm) == D3DRM_OK);
+  CHECK(hwnd != NULL);
+  if (rm && hwnd) {
+    test_objects(rm);
+    test_frames(rm);
+    test_meshes(rm);
+    CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
+    CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
+    CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);
+    test_render(rm, dd);
+    CHECK(IDirect3DRM_Release(rm) == 0);
+    CHECK(dd->lpVtbl->Release(dd) == 0);
+    SgfxDestroyWindow(hwnd);
+  }
+  return DONE("d3drm");
+}

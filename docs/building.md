@@ -11,9 +11,10 @@ for a different folder).
 | `libsgfx-dinput.a` | DirectInput. Set `DINPUT=0` to not build it. |
 | `libsgfx-dsound.a` | DirectSound. Set `DSOUND=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
+| `libsgfx-d3drm.a` | Direct3D retained mode. It is built when Direct3D is built. |
 | `libsgfx-glide.a` | Glide 2.x. It is built when Direct3D is built. Set `GLIDE=0` to not build it. |
 | `libsgfx-dplay.a` | DirectPlay. Set `DPLAY=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay`, `examples/grdemo`, `examples/dpchat` | The examples (`make examples`) |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/rmscene`, `examples/diinput`, `examples/dsplay`, `examples/grdemo`, `examples/dpchat` | The examples (`make examples`) |
 
 ## Variables
 
@@ -71,8 +72,8 @@ make BACKEND=gdi EXE=.exe AR=llvm-ar CC="clang --config=win16.cfg -mcmodel=large
 ```
 
 Build the program with `-mcmodel=large` too. The program does not need
-WING.DLL. Set `D3D=0`: Direct3D and Glide are not available for
-Windows 3.x.
+WING.DLL. Set `D3D=0`: Direct3D, Direct3D retained mode and Glide are
+not available for Windows 3.x.
 
 ## Win32
 

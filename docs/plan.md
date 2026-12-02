@@ -29,7 +29,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (done) |
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
-| Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
+| Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
 
 ## Layers
@@ -151,6 +151,25 @@ Win32, Windows 3.x), and the loopback provider. Refer to
 
 Part 2: the TCP/IP provider for DOS (a small IPv4 and UDP stack with
 ARP and DHCP on a packet driver).
+
+## Milestone 6
+
+Direct3D retained mode of DirectX 3 to 7. The library draws through the
+Direct3D immediate mode of milestone 2. Thus it operates on the same
+systems as Direct3D (32-bit systems only).
+
+Part 1: `IDirect3DRM`, `IDirect3DRM2` and `IDirect3DRM3`, frames (the
+scene tree), meshes, mesh builders, faces, lights, materials, textures,
+devices, viewports and the arrays. Devices from a DirectDraw surface,
+from a clipper and from Direct3D. Rendering with flat and Gouraud
+shading, the RGB color model, wireframe and point fill modes, textures
+with wraps, and fog. An example and screenshots in the CI.
+
+Part 1 is done. Refer to [direct3drm.md](direct3drm.md).
+
+Part 2: DirectX files (`.x`, the text format and the binary format)
+for the `Load` methods, animations and animation sets, interpolators,
+picking, shadows, user visuals, decals and progressive meshes.
 
 ## Limits of milestone 1
 
