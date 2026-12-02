@@ -28,7 +28,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectSound (DirectX 3 to 7) | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 (done) |
 | DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
-| Glide 2.x | `glide.h` | `libsgfx-glide.a` | Milestone 4 |
+| Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
 
@@ -132,6 +132,11 @@ Milestone 3 is done.
 Glide 2.x on softgl. softgl already has a Glide back end that calls
 Glide. This library is the opposite: it gives the Glide API and draws
 with softgl.
+
+Milestone 4 is done: the gr functions and the gu functions of Glide
+2.43, one Voodoo Graphics board with one TMU, the combine units, the
+texture memory with all the texture formats, fog tables, the chroma
+key and the linear frame buffer. Refer to [glide.md](glide.md).
 
 ## Limits of milestone 1
 

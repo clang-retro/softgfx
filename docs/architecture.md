@@ -3,10 +3,10 @@
 softgfx has five layers. Each layer uses only the layers below it.
 
 ```
-+------------------+
-| Direct3D         |   libsgfx-d3d.a (draws with softgl)
-| src/d3d/         |
 +------------------+  +--------------------+
+| Direct3D         |  | Glide              |   libsgfx-d3d.a, libsgfx-glide.a
+| src/d3d/         |  | src/glide/         |   (draw with softgl)
++------------------+  +--------------------+  +--------------------+
 | DirectDraw       |  | WinG               |   libsgfx-ddraw.a, libsgfx-wing.a
 | src/ddraw/       |  | src/wing/          |
 +------------------+  +--------------------+
@@ -75,6 +75,13 @@ function: DirectDraw calls it before it uses the pixels, and the
 Direct3D device writes what it drew. Refer to
 [direct3d.md](direct3d.md).
 
+## Glide
+
+`src/glide/` implements `glide.h` and `glideutl.h` on softgl and the
+display back end. It does not use DirectDraw. A softgl context draws
+into 32-bit color buffers, and `grBufferSwap` shows the front buffer
+through the back end. Refer to [glide.md](glide.md).
+
 ## Input
 
 `src/core/input.c` is the input core. The back ends send the changes
@@ -103,4 +110,5 @@ systems that are not Windows.
 | `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |
+| `include/glide.h`, `include/glideutl.h`, `include/3dfx.h`, `include/sst1vid.h`, `include/glidesys.h` | Glide 2.x |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

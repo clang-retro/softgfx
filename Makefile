@@ -16,6 +16,8 @@
 #   DSOUND=0  does not build libsgfx-dsound.a (DirectSound)
 #   D3D=0     does not build libsgfx-d3d.a (Direct3D). D3D=1 is the
 #             default when $(SOFTGL)/include/softgl.h is present.
+#   GLIDE=0   does not build libsgfx-glide.a (Glide 2.x). The default is
+#             the value of D3D: Glide also uses softgl.
 #   SOFTGL    the softgl source tree (default ../softgl). Build softgl
 #             first: its library is $(SOFTGL_LIB).
 #   CC, AR, CFLAGS, LDFLAGS, LDLIBS, EXE, OUT
@@ -39,6 +41,7 @@ DSOUND ?= 1
 SOFTGL ?= ../softgl
 SOFTGL_LIB ?= $(SOFTGL)/build/libsoftgl.a
 D3D ?= $(if $(wildcard $(SOFTGL)/include/softgl.h),1,0)
+GLIDE ?= $(D3D)
 
 UNAME := $(shell uname -s 2>/dev/null)
 ifeq ($(UNAME),Darwin)
@@ -77,10 +80,15 @@ DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/formats.c src/
 DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c
+GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
+  src/glide/gu.c
 
 # The libraries and the system libraries of a Direct3D program.
 D3D_LINK = $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
 D3D_LIBS ?= -lm
+
+# The libraries of a Glide program.
+GLIDE_LINK = $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
 
 LIBS := $(OUT)/libsgfx.a
 ifeq ($(WING),1)
@@ -98,6 +106,9 @@ endif
 ifeq ($(D3D),1)
 LIBS += $(OUT)/libsgfx-d3d.a
 endif
+ifeq ($(GLIDE),1)
+LIBS += $(OUT)/libsgfx-glide.a
+endif
 
 EXAMPLES :=
 ifeq ($(DDRAW),1)
@@ -114,6 +125,9 @@ EXAMPLES += $(OUT)/examples/dsplay$(EXE)
 endif
 ifeq ($(D3D),1)
 EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/examples/d3dstage$(EXE) $(OUT)/examples/d3dtnl$(EXE)
+endif
+ifeq ($(GLIDE),1)
+EXAMPLES += $(OUT)/examples/grdemo$(EXE)
 endif
 
 HEADERS := $(wildcard include/*.h src/*.h src/*/*.h)
@@ -155,6 +169,17 @@ $(OUT)/libsgfx-d3d.a: $(call obj,$(D3D_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
+# Glide uses the headers of softgl.
+$(call obj,$(GLIDE_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
+
+$(OUT)/libsgfx-glide.a: $(call obj,$(GLIDE_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/grdemo$(EXE): examples/grdemo.c $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(GLIDE_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D3D_LIBS) $(LDLIBS) -o $@
+
 D3D_EXAMPLES := $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/examples/d3dstage$(EXE) $(OUT)/examples/d3dtnl$(EXE)
 $(D3D_EXAMPLES): $(OUT)/examples/%$(EXE): examples/%.c $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
@@ -192,9 +217,12 @@ endif
 ifeq ($(D3D),1)
 TESTS += d3d_test
 endif
+ifeq ($(GLIDE),1)
+TESTS += glide_test
+endif
 
 check:
-	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) \
+	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) GLIDE=$(GLIDE) \
 	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
@@ -203,6 +231,10 @@ tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
 $(OUT)/tests/d3d_test$(EXE): tests/d3d_test.c tests/harness.h $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3D_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
+
+$(OUT)/tests/glide_test$(EXE): tests/glide_test.c tests/harness.h $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(GLIDE_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
 
 $(OUT)/tests/dinput_test$(EXE): tests/dinput_test.c tests/harness.h $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)

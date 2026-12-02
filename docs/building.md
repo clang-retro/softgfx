@@ -11,7 +11,8 @@ for a different folder).
 | `libsgfx-dinput.a` | DirectInput. Set `DINPUT=0` to not build it. |
 | `libsgfx-dsound.a` | DirectSound. Set `DSOUND=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay` | The examples (`make examples`) |
+| `libsgfx-glide.a` | Glide 2.x. It is built when Direct3D is built. Set `GLIDE=0` to not build it. |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput`, `examples/dsplay`, `examples/grdemo` | The examples (`make examples`) |
 
 ## Variables
 
@@ -24,11 +25,11 @@ for a different folder).
 | `OUT` | The output folder |
 | `SOFTGL` | The softgl source folder. The default is `../softgl`. |
 | `SOFTGL_LIB` | The softgl library for the target. The default is `$(SOFTGL)/build/libsoftgl.a`. |
-| `D3D_LIBS` | The system libraries of Direct3D programs. The default is `-lm`. |
+| `D3D_LIBS` | The system libraries of Direct3D and Glide programs. The default is `-lm`. |
 
 ## softgl
 
-Direct3D needs [softgl](https://github.com/clang-retro/softgl). Build
+Direct3D and Glide need [softgl](https://github.com/clang-retro/softgl). Build
 softgl first, with the same compiler, for each target. For example, for
 32-bit DOS:
 
@@ -40,7 +41,7 @@ make BACKEND=dos EXE=.exe AR=llvm-ar CC="clang --config=dos32.cfg" \
   SOFTGL_LIB=../softgl/build-dos32/libsoftgl.a all examples
 ```
 
-`NURBS=0` builds softgl without C++. Direct3D does not need it.
+`NURBS=0` builds softgl without C++. Direct3D and Glide do not need it.
 
 ## Linux and other Unix systems
 
@@ -68,7 +69,8 @@ make BACKEND=gdi EXE=.exe AR=llvm-ar CC="clang --config=win16.cfg -mcmodel=large
 ```
 
 Build the program with `-mcmodel=large` too. The program does not need
-WING.DLL. Set `D3D=0`: Direct3D is not available for Windows 3.x.
+WING.DLL. Set `D3D=0`: Direct3D and Glide are not available for
+Windows 3.x.
 
 ## Win32
 

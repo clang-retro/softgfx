@@ -18,6 +18,14 @@ cc -Isoftgfx/include game.c softgfx/build/libsgfx-d3d.a softgfx/build/libsgfx-dd
   softgfx/build/libsgfx.a softgl/build/libsoftgl.a -lX11 -lm
 ```
 
+A Glide program links `libsgfx-glide.a`, `libsgfx.a`, the softgl
+library and the math library:
+
+```sh
+cc -Isoftgfx/include game.c softgfx/build/libsgfx-glide.a softgfx/build/libsgfx.a \
+  softgl/build/libsoftgl.a -lX11 -lm
+```
+
 ## The window
 
 On systems other than Windows, there is no `CreateWindow`. Use the
