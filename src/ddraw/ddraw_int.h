@@ -47,6 +47,14 @@ struct dd_surface {
   DWORD ck_flags; /* DDCKEY_SRCBLT and DDCKEY_DESTBLT */
   DDCOLORKEY ck_src, ck_dst;
   int locks;
+  DWORD amask;           /* the alpha bits of the pixel format, or 0 */
+  unsigned long serial;  /* changes after each change of the pixels */
+  dd_surface *zbuffer;   /* the attached Z-buffer, or NULL */
+  /* Called before the CPU or a blit reads or writes the pixels. Direct3D
+   * uses it to write the pixels that it drew. */
+  void (*sync)(dd_surface *s);
+  void *sync_user;
+  void *ext; /* the data of an extension (the texture of Direct3D) */
 };
 
 /* A palette of 2 to 256 entries. */
@@ -67,6 +75,27 @@ struct dd_clipper {
   HWND hwnd;
   RGNDATA *list;
 };
+
+/* Calls the sync function of s, if it has one. */
+#define DD_SYNC(s)                                                                                 \
+  do {                                                                                             \
+    if ((s)->sync)                                                                                 \
+      (s)->sync(s);                                                                                \
+  } while (0)
+
+/* The functions of an extension of softgfx DirectDraw (Direct3D). The
+ * extension sets dd_ext when its library is linked. */
+typedef struct dd_extension {
+  /* QueryInterface of IDirectDraw for an IID that DirectDraw does not
+   * know. Gives E_NOINTERFACE when the extension does not know it too. */
+  HRESULT (*dd_query)(dd_object *dd, const GUID *riid, void **ppv);
+  /* The same for a surface. */
+  HRESULT (*surf_query)(dd_surface *s, const GUID *riid, void **ppv);
+  /* The surface s is freed. The extension frees s->ext. */
+  void (*surf_free)(dd_surface *s);
+} dd_extension;
+
+extern const dd_extension *dd_ext;
 
 /* Gives the surface of an IDirectDrawSurface, 2 or 3 pointer of
  * softgfx, or NULL when p is NULL or is not a softgfx surface. */
@@ -93,6 +122,9 @@ int dd_format_from_pf(sgfx_format *f, const DDPIXELFORMAT *pf);
 
 /* Fills a DirectDraw pixel format from the format f. */
 void dd_pf_from_format(DDPIXELFORMAT *pf, const sgfx_format *f);
+
+/* Gives the version 1 interface of a surface, with one more reference. */
+LPDIRECTDRAWSURFACE dd_surface_iface(dd_surface *s);
 
 /* Gives 1 when the two GUIDs are equal. */
 int dd_guid_equal(const GUID *a, const GUID *b);

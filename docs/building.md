@@ -8,7 +8,8 @@ for a different folder).
 | `libsgfx.a` | The core and one display back end. All programs need it. |
 | `libsgfx-wing.a` | WinG. Set `WING=0` to not build it. |
 | `libsgfx-ddraw.a` | DirectDraw. Set `DDRAW=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo` | The examples (`make examples`) |
+| `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube` | The examples (`make examples`) |
 
 ## Variables
 
@@ -19,6 +20,25 @@ for a different folder).
 | `EXE` | The suffix of programs, such as `.exe` |
 | `BACKEND_LIBS` | The libraries of the back end. The default is `-lX11` for `x11` and `-framework Carbon` for `carbon`. |
 | `OUT` | The output folder |
+| `SOFTGL` | The softgl source folder. The default is `../softgl`. |
+| `SOFTGL_LIB` | The softgl library for the target. The default is `$(SOFTGL)/build/libsoftgl.a`. |
+| `D3D_LIBS` | The system libraries of Direct3D programs. The default is `-lm`. |
+
+## softgl
+
+Direct3D needs [softgl](https://github.com/clang-retro/softgl). Build
+softgl first, with the same compiler, for each target. For example, for
+32-bit DOS:
+
+```sh
+git clone https://github.com/clang-retro/softgl ../softgl
+make -C ../softgl NURBS=0 OUT=build-dos32 AR=llvm-ar CC="clang --config=dos32.cfg" \
+  build-dos32/libsoftgl.a
+make BACKEND=dos EXE=.exe AR=llvm-ar CC="clang --config=dos32.cfg" \
+  SOFTGL_LIB=../softgl/build-dos32/libsoftgl.a all examples
+```
+
+`NURBS=0` builds softgl without C++. Direct3D does not need it.
 
 ## Linux and other Unix systems
 
@@ -46,7 +66,7 @@ make BACKEND=gdi EXE=.exe AR=llvm-ar CC="clang --config=win16.cfg -mcmodel=large
 ```
 
 Build the program with `-mcmodel=large` too. The program does not need
-WING.DLL.
+WING.DLL. Set `D3D=0`: Direct3D is not available for Windows 3.x.
 
 ## Win32
 

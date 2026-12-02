@@ -26,6 +26,7 @@ void dd_present(dd_object *dd) {
   int w, h;
   if (!p || !dd->hwnd)
     return;
+  DD_SYNC(p);
   sgfx_plat_client_size((sgfx_hwnd)dd->hwnd, &w, &h);
   sr.x = 0;
   sr.y = 0;
@@ -38,6 +39,9 @@ void dd_present(dd_object *dd) {
   if (dr.w > 0 && dr.h > 0)
     sgfx_plat_present((sgfx_hwnd)dd->hwnd, &p->bits, &sr, &dr);
 }
+
+/* The extension of DirectDraw (Direct3D), or NULL. */
+const dd_extension *dd_ext;
 
 /* Gives the object for IUnknown, IDirectDraw and IDirectDraw2. */
 static HRESULT query(dd_object *dd, REFIID riid, LPVOID FAR *ppv) {
@@ -55,6 +59,8 @@ static HRESULT query(dd_object *dd, REFIID riid, LPVOID FAR *ppv) {
     return DD_OK;
   }
   *ppv = NULL;
+  if (dd_ext && dd_ext->dd_query)
+    return dd_ext->dd_query(dd, g, ppv);
   return E_NOINTERFACE;
 }
 
@@ -165,6 +171,12 @@ static HRESULT get_caps(LPDDCAPS caps) {
   c.ddsCaps.dwCaps = DDSCAPS_BACKBUFFER | DDSCAPS_COMPLEX | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER |
                      DDSCAPS_OFFSCREENPLAIN | DDSCAPS_PALETTE | DDSCAPS_PRIMARYSURFACE |
                      DDSCAPS_SYSTEMMEMORY | DDSCAPS_VIDEOMEMORY | DDSCAPS_ZBUFFER;
+  if (dd_ext) {
+    /* Direct3D is linked. */
+    c.dwCaps |= DDCAPS_3D;
+    c.ddsCaps.dwCaps |= DDSCAPS_3DDEVICE | DDSCAPS_TEXTURE;
+    c.dwZBufferBitDepths = DDBD_16 | DDBD_32;
+  }
   c.dwSVBCaps = c.dwCaps;
   c.dwSVBCKeyCaps = c.dwCKeyCaps;
   c.dwSVBFXCaps = c.dwFXCaps;

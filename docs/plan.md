@@ -24,7 +24,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | --- | --- | --- | --- |
 | WinG 1.0 | `wing.h` | `libsgfx-wing.a` | Milestone 1 |
 | DirectDraw (DirectX 3 to 7) | `ddraw.h` | `libsgfx-ddraw.a` | Milestone 1 |
-| Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 |
+| Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (DirectX 5 done) |
 | DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
 | DirectInput | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
@@ -43,8 +43,8 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
    that the program writes directly, and blits to the window.
 4. **DirectDraw** (`libsgfx-ddraw.a`). Surfaces, flips, blits, palettes
    and clippers. It shows the primary surface through the core display.
-5. **Direct3D** (later). It draws into DirectDraw surfaces through
-   softgl.
+5. **Direct3D** (`libsgfx-d3d.a`). It draws into DirectDraw surfaces
+   through softgl.
 
 DirectPlay is in softgfx, not in the Win32 SDK. Its service provider
 for TCP/IP and UDP uses the sockets of each target (BSD sockets, Winsock,
@@ -85,6 +85,14 @@ Win16 and 32-bit DOS.
 Direct3D immediate mode on softgl: execute buffers (DirectX 3 and 5),
 `DrawPrimitive` (DirectX 5 to 7), textures, Z-buffers and the
 `IDirect3DDevice7` interface.
+
+Part 1 is done: the DirectX 5 interfaces (`IDirect3D2`,
+`IDirect3DDevice2`, `IDirect3DViewport2`, `IDirect3DMaterial2`,
+`IDirect3DTexture2` and `IDirect3DLight`), Z-buffers, textures, lights
+and fog. Refer to [direct3d.md](direct3d.md).
+
+Part 2: execute buffers and the DirectX 3 interfaces (`IDirect3D`,
+`IDirect3DDevice`). Part 3: the DirectX 6 and 7 interfaces.
 
 ## Milestone 3
 
