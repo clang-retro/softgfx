@@ -1010,6 +1010,8 @@ IMPL = {
     "IDirect3DRMTexture3": ("tex", "if3"),
     "IDirect3DRMWrap": ("wrap", "if1"),
     "IDirect3DRMMaterial": ("mat", "if1"), "IDirect3DRMMaterial2": ("mat", "if2"),
+    "IDirect3DRMAnimation": ("anim", "if1"), "IDirect3DRMAnimation2": ("anim", "if2"),
+    "IDirect3DRMAnimationSet": ("aset", "if1"), "IDirect3DRMAnimationSet2": ("aset", "if2"),
 }
 
 # The pointer types of the interfaces -> (kind, field).

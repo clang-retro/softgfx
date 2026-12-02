@@ -368,7 +368,8 @@ static HRESULT arr_element(rm_array *a, DWORD i, void **out) {
   }
   o = a->items.v[i];
   o->refs++;
-  *out = o->iface;
+  /* The elements of an animation array are IDirect3DRMAnimation2. */
+  *out = a->type == RM_ARR_ANIMATION ? (void *)&((rm_anim *)o)->if2 : o->iface;
   return D3DRM_OK;
 }
 
@@ -397,7 +398,7 @@ static HRESULT arr_element(rm_array *a, DWORD i, void **out) {
   static const I##Vtbl I##_vtbl = {arr_##I##_QueryInterface, arr_##I##_AddRef, arr_##I##_Release, arr_##I##_GetSize,       \
                                    arr_##I##_GetElement};
 
-/* The seven array interfaces: one RM_ARRAY for each array type. */
+/* The array interfaces: one RM_ARRAY for each array type. */
 RM_ARRAY(IDirect3DRMDeviceArray, LPDIRECT3DRMDEVICE)
 RM_ARRAY(IDirect3DRMViewportArray, LPDIRECT3DRMVIEWPORT)
 RM_ARRAY(IDirect3DRMFrameArray, LPDIRECT3DRMFRAME)
@@ -405,12 +406,13 @@ RM_ARRAY(IDirect3DRMVisualArray, LPDIRECT3DRMVISUAL)
 RM_ARRAY(IDirect3DRMLightArray, LPDIRECT3DRMLIGHT)
 RM_ARRAY(IDirect3DRMFaceArray, LPDIRECT3DRMFACE)
 RM_ARRAY(IDirect3DRMObjectArray, LPDIRECT3DRMOBJECT)
+RM_ARRAY(IDirect3DRMAnimationArray, LPDIRECT3DRMANIMATION2)
 
 /* The vtables of the array types, in the order of RM_ARR_*. */
 static const void *const arr_vtbls[] = {
     &IDirect3DRMDeviceArray_vtbl, &IDirect3DRMViewportArray_vtbl, &IDirect3DRMFrameArray_vtbl,
     &IDirect3DRMVisualArray_vtbl, &IDirect3DRMLightArray_vtbl,    &IDirect3DRMFaceArray_vtbl,
-    &IDirect3DRMObjectArray_vtbl};
+    &IDirect3DRMObjectArray_vtbl, &IDirect3DRMAnimationArray_vtbl};
 
 /* Makes an array object of TYPE that holds a reference to each item of ITEMS. */
 rm_array *rm_array_new(int type, const rm_list *items) {

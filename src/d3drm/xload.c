@@ -3,12 +3,15 @@
  *
  * The loaders know these standard templates: Mesh, MeshNormals,
  * MeshTextureCoords, MeshVertexColors, MeshMaterialList, Material,
- * TextureFilename, Frame and FrameTransformMatrix. They ignore the
- * other data objects.
+ * TextureFilename, Frame, FrameTransformMatrix, AnimationSet, Animation,
+ * AnimationKey and AnimationOptions. They ignore the other data
+ * objects.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
+#include <math.h>
+
 #include "d3drm_int.h"
 
 /* The maximum depth of frames in a file. */
@@ -384,6 +387,8 @@ static HRESULT new_frame(xload *l, rm_xnode *n, rm_frame *parent, int depth, rm_
   if (!c)
     return D3DRMERR_BADALLOC;
   hr = parent ? rm_frame_AddChild(parent, c) : D3DRM_OK;
+  if (hr == D3DRM_OK && keep(l, n, &c->hdr))
+    hr = D3DRMERR_BADALLOC;
   if (hr == D3DRM_OK)
     hr = frame(l, n, c, depth);
   if (hr != D3DRM_OK) {
@@ -430,6 +435,118 @@ static HRESULT frame(xload *l, rm_xnode *n, rm_frame *f, int depth) {
     } else if (is(k, "Mesh")) {
       hr = frame_mesh(l, k, f);
     }
+    if (hr != D3DRM_OK)
+      return hr;
+  }
+  return D3DRM_OK;
+}
+
+/* Adds the keys of an AnimationKey data object to an animation. The key
+ * types of the file are 0 (rotation), 1 (scale), 2 (position) and 4
+ * (matrix). */
+static HRESULT anim_keys(rm_anim *a, rm_xnode *k) {
+  long type = count(k, 0), nk = count(k, 1), i;
+  unsigned p = 2;
+  if (type < 0 || nk < 0)
+    return D3DRMERR_BADFILE;
+  for (i = 0; i < nk; i++) {
+    D3DVALUE t = (D3DVALUE)num(k, p), v[16];
+    long nv = count(k, p + 1), j;
+    HRESULT hr = D3DRM_OK;
+    if (nv < 0 || nv > 16 || p + 2 + (unsigned long)nv > k->nnum)
+      return D3DRMERR_BADFILE;
+    for (j = 0; j < 16; j++)
+      v[j] = j < nv ? (D3DVALUE)num(k, p + 2 + (unsigned)j) : 0.0f;
+    p += 2 + (unsigned)nv;
+    if (type == 0 && nv >= 4) {
+      D3DRMQUATERNION q;
+      q.s = v[0];
+      q.v = rm_vec(v[1], v[2], v[3]);
+      hr = rm_anim_AddRotateKey(a, t, &q);
+    } else if (type == 1 && nv >= 3) {
+      hr = rm_anim_AddScaleKey(a, t, v[0], v[1], v[2]);
+    } else if (type == 2 && nv >= 3) {
+      hr = rm_anim_AddPositionKey(a, t, v[0], v[1], v[2]);
+    } else if (type == 4 && nv >= 16) {
+      /* A matrix: a scale, a rotation and a position. */
+      D3DRMMATRIX4D m;
+      D3DRMQUATERNION q;
+      D3DVALUE s[3];
+      int r, c;
+      rm_identity(m);
+      for (r = 0; r < 3; r++) {
+        D3DVECTOR row = rm_vec(v[r * 4], v[r * 4 + 1], v[r * 4 + 2]);
+        s[r] = (D3DVALUE)sqrt(rm_dot(&row, &row));
+        for (c = 0; c < 3; c++)
+          m[r][c] = s[r] > 0.0f ? v[r * 4 + c] / s[r] : 0.0f;
+      }
+      D3DRMQuaternionFromMatrix(&q, m);
+      hr = rm_anim_AddRotateKey(a, t, &q);
+      if (hr == D3DRM_OK)
+        hr = rm_anim_AddScaleKey(a, t, s[0], s[1], s[2]);
+      if (hr == D3DRM_OK)
+        hr = rm_anim_AddPositionKey(a, t, v[12], v[13], v[14]);
+    }
+    if (hr != D3DRM_OK)
+      return hr;
+  }
+  return D3DRM_OK;
+}
+
+/* Gives the frame of an animation: the frame that the load made from
+ * the data object, or an object with the same name. */
+static rm_frame *anim_frame(xload *l, rm_xnode *k) {
+  rm_frame *f = (rm_frame *)made(l, k);
+  rm_obj *o = NULL;
+  if (f || !k->name)
+    return f;
+  if (rm_d3drm_GetNamedObject(l->rm, k->name, &o) != D3DRM_OK)
+    return NULL;
+  rm_unref(o);
+  return o->kind == RM_KIND_FRAME ? (rm_frame *)o : NULL;
+}
+
+/* Reads an Animation data object into an animation. */
+static HRESULT animation(xload *l, rm_xnode *n, rm_anim *a) {
+  unsigned i;
+  if (n->name)
+    rm_obj_SetName(&a->hdr, n->name);
+  for (i = 0; i < n->nkids; i++) {
+    rm_xnode *k = rm_x_deref(n->kids[i]);
+    HRESULT hr = D3DRM_OK;
+    if (is(k, "Frame")) {
+      rm_anim_SetFrame(a, anim_frame(l, k));
+    } else if (is(k, "AnimationKey")) {
+      hr = anim_keys(a, k);
+    } else if (is(k, "AnimationOptions")) {
+      D3DRMANIMATIONOPTIONS o = num(k, 0) != 0.0 ? D3DRMANIMATION_OPEN : D3DRMANIMATION_CLOSED;
+      o |= num(k, 1) != 0.0 ? D3DRMANIMATION_LINEARPOSITION : D3DRMANIMATION_SPLINEPOSITION;
+      a->options = o;
+    }
+    if (hr != D3DRM_OK)
+      return hr;
+  }
+  return D3DRM_OK;
+}
+
+/* Reads an AnimationSet data object into an animation set. */
+static HRESULT animation_set(xload *l, rm_xnode *n, rm_aset *s) {
+  unsigned i;
+  if (n->name && !s->hdr.name)
+    rm_obj_SetName(&s->hdr, n->name);
+  for (i = 0; i < n->nkids; i++) {
+    rm_xnode *k = rm_x_deref(n->kids[i]);
+    rm_anim *a;
+    HRESULT hr;
+    if (!is(k, "Animation"))
+      continue;
+    a = rm_anim_new(l->rm);
+    if (!a)
+      return D3DRMERR_BADALLOC;
+    hr = animation(l, k, a);
+    if (hr == D3DRM_OK)
+      hr = rm_aset_AddAnimation(s, a);
+    rm_unref(a);
     if (hr != D3DRM_OK)
       return hr;
   }
@@ -612,6 +729,53 @@ HRESULT rm_frame_Load3(rm_frame *f, LPVOID src, LPVOID name, D3DRMLOADOPTIONS op
   return frame_load(f, src, name, opt, NULL, cb, arg);
 }
 
+/* Loads an animation set of a file. With a parent frame, the frames of
+ * the file become its children first, and the animations move them. */
+static HRESULT aset_load(rm_aset *s, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
+                         D3DRMLOADTEXTURECALLBACK cb, D3DRMLOADTEXTURE3CALLBACK cb3, LPVOID arg,
+                         rm_frame *parent) {
+  xload l;
+  rm_xnode *root;
+  unsigned i, pos = 0;
+  int loaded = 0;
+  HRESULT hr;
+  load_start(&l, s->hdr.rm, opt, cb, cb3, arg);
+  hr = open_source(&l, src, &root);
+  if (hr != D3DRM_OK)
+    return hr;
+  for (i = 0; i < root->nkids && hr == D3DRM_OK && parent; i++)
+    if (is(root->kids[i], "Frame")) {
+      rm_frame *c = NULL;
+      hr = new_frame(&l, root->kids[i], parent, 1, &c);
+      rm_unref(c);
+    }
+  for (i = 0; i < root->nkids && hr == D3DRM_OK && !loaded; i++) {
+    rm_xnode *k = root->kids[i];
+    if (is(k, "AnimationSet") && selected(k, pos++, name, opt)) {
+      hr = animation_set(&l, k, s);
+      loaded = 1;
+    }
+  }
+  if (hr == D3DRM_OK && !loaded)
+    hr = D3DRMERR_NOTFOUND;
+  load_end(&l);
+  rm_x_free(root);
+  return hr;
+}
+
+/* IDirect3DRMAnimationSet::Load: loads the first animation set of a file,
+ * or the one that the options select. */
+HRESULT rm_aset_Load(rm_aset *s, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
+                     D3DRMLOADTEXTURECALLBACK cb, LPVOID arg, rm_frame *parent) {
+  return aset_load(s, src, name, opt, cb, NULL, arg, parent);
+}
+
+/* IDirect3DRMAnimationSet2::Load. */
+HRESULT rm_aset_Load2(rm_aset *s, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
+                      D3DRMLOADTEXTURE3CALLBACK cb, LPVOID arg, rm_frame *parent) {
+  return aset_load(s, src, name, opt, NULL, cb, arg, parent);
+}
+
 /* The interfaces of the frames and of the mesh builders, for
  * IDirect3DRM::Load. */
 static const IID *const frame_iids[] = {&IID_IDirect3DRMFrame, &IID_IDirect3DRMFrame2,
@@ -619,6 +783,8 @@ static const IID *const frame_iids[] = {&IID_IDirect3DRMFrame, &IID_IDirect3DRMF
 static const IID *const mesh_iids[] = {&IID_IDirect3DRMMeshBuilder,
                                        &IID_IDirect3DRMMeshBuilder2,
                                        &IID_IDirect3DRMMeshBuilder3, NULL};
+static const IID *const aset_iids[] = {&IID_IDirect3DRMAnimationSet,
+                                       &IID_IDirect3DRMAnimationSet2, NULL};
 
 /* Gives the first interface of iids that is in the list of a kind, or
  * NULL. */
@@ -632,55 +798,69 @@ static const IID *wanted(LPIID FAR *iids, DWORD n, const IID *const *kind) {
   return NULL;
 }
 
+/* Gives an object of a load to the load callback, with an interface. */
+static HRESULT give(rm_obj *o, const IID *iid, D3DRMLOADCALLBACK cb, LPVOID arg) {
+  void *p = NULL;
+  HRESULT hr = rm_query(o, iid, &p);
+  if (hr == D3DRM_OK) {
+    cb((LPDIRECT3DRMOBJECT)p, (REFIID)iid, arg);
+    rm_unref(o);
+  }
+  return hr;
+}
+
 /* Loads the selected objects of a file and gives each one to the
- * callback. */
+ * callback. The frames and the meshes come first; then the animation
+ * sets, which move the frames of the same load. */
 static HRESULT d3drm_load(rm_d3drm *rm, LPVOID src, LPVOID name, LPIID FAR *iids, DWORD n,
                           D3DRMLOADOPTIONS opt, D3DRMLOADCALLBACK cb, LPVOID arg,
                           D3DRMLOADTEXTURECALLBACK tcb, D3DRMLOADTEXTURE3CALLBACK tcb3,
                           LPVOID targ, rm_frame *parent) {
   xload l;
   rm_xnode *root;
-  const IID *fi, *mi;
-  unsigned i, pf = 0, pm = 0;
-  int loaded = 0;
+  const IID *fi, *mi, *ai;
+  unsigned i, pf = 0, pm = 0, pa = 0;
+  int loaded = 0, pass;
   HRESULT hr;
   if (!iids || !cb)
     return D3DRMERR_BADVALUE;
   fi = wanted(iids, n, frame_iids);
   mi = wanted(iids, n, mesh_iids);
+  ai = wanted(iids, n, aset_iids);
   load_start(&l, rm, opt, tcb, tcb3, targ);
   hr = open_source(&l, src, &root);
   if (hr != D3DRM_OK)
     return hr;
-  for (i = 0; i < root->nkids && hr == D3DRM_OK; i++) {
-    rm_xnode *k = root->kids[i];
-    rm_obj *o = NULL;
-    const IID *iid;
-    void *p = NULL;
-    if (fi && is(k, "Frame") && selected(k, pf++, name, opt)) {
-      rm_frame *f = NULL;
-      hr = new_frame(&l, k, parent, 1, &f);
-      o = f ? &f->hdr : NULL;
-      iid = fi;
-    } else if (mi && is(k, "Mesh") && selected(k, pm++, name, opt)) {
-      rm_mb *mb = NULL;
-      hr = mesh_builder(&l, k, &mb);
-      o = mb ? &mb->hdr : NULL;
-      iid = mi;
-    } else {
-      continue;
-    }
-    if (hr != D3DRM_OK)
-      break;
-    hr = rm_query(o, iid, &p);
-    if (hr == D3DRM_OK) {
-      cb((LPDIRECT3DRMOBJECT)p, (REFIID)iid, arg);
+  for (pass = 0; pass < 2; pass++) {
+    for (i = 0; i < root->nkids && hr == D3DRM_OK; i++) {
+      rm_xnode *k = root->kids[i];
+      rm_obj *o = NULL;
+      const IID *iid;
+      if (only_one(opt) && loaded)
+        break;
+      if (pass == 0 && fi && is(k, "Frame") && selected(k, pf++, name, opt)) {
+        rm_frame *f = NULL;
+        hr = new_frame(&l, k, parent, 1, &f);
+        o = f ? &f->hdr : NULL;
+        iid = fi;
+      } else if (pass == 0 && mi && is(k, "Mesh") && selected(k, pm++, name, opt)) {
+        rm_mb *mb = NULL;
+        hr = mesh_builder(&l, k, &mb);
+        o = mb ? &mb->hdr : NULL;
+        iid = mi;
+      } else if (pass == 1 && ai && is(k, "AnimationSet") && selected(k, pa++, name, opt)) {
+        rm_aset *s = rm_aset_new(rm);
+        hr = s ? animation_set(&l, k, s) : D3DRMERR_BADALLOC;
+        o = s ? &s->hdr : NULL;
+        iid = ai;
+      } else {
+        continue;
+      }
+      if (hr == D3DRM_OK)
+        hr = give(o, iid, cb, arg);
       rm_unref(o);
+      loaded++;
     }
-    rm_unref(o);
-    loaded++;
-    if (only_one(opt))
-      break;
   }
   if (hr == D3DRM_OK && !loaded)
     hr = D3DRMERR_NOTFOUND;
@@ -689,7 +869,8 @@ static HRESULT d3drm_load(rm_d3drm *rm, LPVOID src, LPVOID name, LPIID FAR *iids
   return hr;
 }
 
-/* IDirect3DRM::Load: loads the frames and the meshes of a file. Each
+/* IDirect3DRM::Load: loads the frames, the meshes and the animation sets
+ * of a file. Each
  * object goes to the callback with the interface of iids for its kind. */
 HRESULT rm_d3drm_Load(rm_d3drm *rm, LPVOID src, LPVOID name, LPIID FAR *iids, DWORD n,
                       D3DRMLOADOPTIONS opt, D3DRMLOADCALLBACK cb, LPVOID arg,

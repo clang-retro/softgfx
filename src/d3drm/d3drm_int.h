@@ -42,6 +42,8 @@ enum {
   RM_KIND_TEX,
   RM_KIND_WRAP,
   RM_KIND_MAT,
+  RM_KIND_ANIM,
+  RM_KIND_ASET,
   RM_KIND_ARRAY
 };
 
@@ -57,6 +59,8 @@ typedef struct rm_light rm_light;
 typedef struct rm_tex rm_tex;
 typedef struct rm_wrap rm_wrap;
 typedef struct rm_mat rm_mat;
+typedef struct rm_anim rm_anim;
+typedef struct rm_aset rm_aset;
 typedef struct rm_array rm_array;
 
 /* Gives the structure of an interface pointer p: the interface is the
@@ -317,6 +321,34 @@ struct rm_mat {
   int has_amb;
 };
 
+/* A key of an animation. */
+typedef struct rm_key {
+  DWORD type; /* D3DRMANIMATION_ROTATEKEY, SCALEKEY or POSITIONKEY */
+  D3DVALUE time;
+  DWORD id;
+  D3DVALUE v[4]; /* a quaternion (s, x, y, z), or a vector */
+} rm_key;
+
+/* An animation: keys that move one frame. */
+struct rm_anim {
+  rm_obj hdr;
+  IDirect3DRMAnimation if1;
+  IDirect3DRMAnimation2 if2;
+  D3DRMANIMATIONOPTIONS options;
+  rm_key *keys; /* in the order of time */
+  int nkeys, capkeys;
+  DWORD next_id;
+  rm_frame *frame; /* a reference, or NULL */
+};
+
+/* An animation set: animations that go to the same time. */
+struct rm_aset {
+  rm_obj hdr;
+  IDirect3DRMAnimationSet if1;
+  IDirect3DRMAnimationSet2 if2;
+  rm_list anims; /* references */
+};
+
 /* The kinds of arrays. */
 enum {
   RM_ARR_DEVICE,
@@ -325,7 +357,8 @@ enum {
   RM_ARR_VISUAL,
   RM_ARR_LIGHT,
   RM_ARR_FACE,
-  RM_ARR_OBJECT
+  RM_ARR_OBJECT,
+  RM_ARR_ANIMATION
 };
 
 /* An array of objects (IDirect3DRMFrameArray and the others). */
@@ -407,6 +440,8 @@ rm_wrap *rm_wrap_new(rm_d3drm *rm);
 rm_mat *rm_mat_new(rm_d3drm *rm);
 rm_dev *rm_dev_new(rm_d3drm *rm);
 rm_vp *rm_vp_new(rm_d3drm *rm);
+rm_anim *rm_anim_new(rm_d3drm *rm);
+rm_aset *rm_aset_new(rm_d3drm *rm);
 
 /* ---- math.c ---- */
 

@@ -11,7 +11,28 @@
 #ifndef SGFX_D3DRM_THUNKS_H
 #define SGFX_D3DRM_THUNKS_H
 
+HRESULT rm_anim_AddKey(rm_anim *, LPD3DRMANIMATIONKEY);
+HRESULT rm_anim_AddPositionKey(rm_anim *, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE);
+HRESULT rm_anim_AddRotateKey(rm_anim *, D3DVALUE, D3DRMQUATERNION FAR *);
+HRESULT rm_anim_AddScaleKey(rm_anim *, D3DVALUE, D3DVALUE, D3DVALUE, D3DVALUE);
+HRESULT rm_anim_DeleteKey(rm_anim *, D3DVALUE);
+HRESULT rm_anim_DeleteKeyByID(rm_anim *, DWORD);
+HRESULT rm_anim_GetFrame(rm_anim *, rm_frame **);
+HRESULT rm_anim_GetKeys(rm_anim *, D3DVALUE, D3DVALUE, DWORD FAR *, LPD3DRMANIMATIONKEY);
+D3DRMANIMATIONOPTIONS rm_anim_GetOptions(rm_anim *);
+HRESULT rm_anim_ModifyKey(rm_anim *, LPD3DRMANIMATIONKEY);
+HRESULT rm_anim_SetFrame(rm_anim *, rm_frame *);
+HRESULT rm_anim_SetOptions(rm_anim *, D3DRMANIMATIONOPTIONS);
+HRESULT rm_anim_SetTime(rm_anim *, D3DVALUE);
+HRESULT rm_aset_AddAnimation(rm_aset *, rm_anim *);
+HRESULT rm_aset_DeleteAnimation(rm_aset *, rm_anim *);
+HRESULT rm_aset_GetAnimations(rm_aset *, rm_array **);
+HRESULT rm_aset_Load(rm_aset *, LPVOID, LPVOID, D3DRMLOADOPTIONS, D3DRMLOADTEXTURECALLBACK, LPVOID, rm_frame *);
+HRESULT rm_aset_Load2(rm_aset *, LPVOID, LPVOID, D3DRMLOADOPTIONS, D3DRMLOADTEXTURE3CALLBACK, LPVOID, rm_frame *);
+HRESULT rm_aset_SetTime(rm_aset *, D3DVALUE);
 HRESULT rm_d3drm_AddSearchPath(rm_d3drm *, LPCSTR);
+HRESULT rm_d3drm_CreateAnimation(rm_d3drm *, rm_anim **);
+HRESULT rm_d3drm_CreateAnimationSet(rm_d3drm *, rm_aset **);
 HRESULT rm_d3drm_CreateDevice(rm_d3drm *, DWORD, DWORD, rm_dev **);
 HRESULT rm_d3drm_CreateDeviceFromClipper(rm_d3drm *, LPDIRECTDRAWCLIPPER, LPGUID, int, int, rm_dev **);
 HRESULT rm_d3drm_CreateDeviceFromD3D(rm_d3drm *, LPDIRECT3D, LPDIRECT3DDEVICE, rm_dev **);

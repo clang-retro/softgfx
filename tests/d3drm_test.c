@@ -769,6 +769,189 @@ static void test_xfile(LPDIRECT3DRM rm) {
   CHECK(IDirect3DRMMeshBuilder_Release(mb) == 0);
 }
 
+/* A DirectX file with a frame and an animation set that moves it. */
+static const char xanim[] =
+    "xof 0302txt 0032\n"
+    "Frame Box { }\n"
+    "AnimationSet Walk {\n"
+    " Animation Move {\n"
+    "  { Box }\n"
+    "  AnimationKey { 2; 2; 0; 3; 0.0, 0.0, 0.0;;, 10; 3; 10.0, 0.0, 0.0;;; }\n"
+    "  AnimationOptions { 1; 1; }\n"
+    " }\n"
+    "}\n";
+
+/* The count of animation sets that the load callback received. */
+static int loaded_sets;
+
+/* A load callback: counts the frames and the animation sets. */
+static void CDECL on_load_anim(LPDIRECT3DRMOBJECT o, REFIID iid, LPVOID arg) {
+  (void)o;
+  (void)arg;
+  if (memcmp(iid, &IID_IDirect3DRMAnimationSet, sizeof(GUID)) == 0)
+    loaded_sets++;
+}
+
+/* Tests animations and animation sets. */
+static void test_anim(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMFRAME scene = NULL, f = NULL, g = NULL, box = NULL;
+  LPDIRECT3DRMANIMATION a = NULL;
+  LPDIRECT3DRMANIMATION2 a2 = NULL, e = NULL;
+  LPDIRECT3DRMANIMATIONSET set = NULL;
+  LPDIRECT3DRMANIMATIONSET2 set2 = NULL;
+  LPDIRECT3DRMANIMATIONARRAY arr = NULL;
+  LPDIRECT3DRMFRAMEARRAY kids = NULL;
+  LPDIRECT3DRMFRAME3 f3 = NULL;
+  D3DRMANIMATIONKEY keys[4];
+  D3DRMQUATERNION q0, q1, qh;
+  D3DVECTOR p, d1, u1, d2, u2, one = {{1.0f}, {0.0f}, {0.0f}}, axis = {{0.0f}, {1.0f}, {0.0f}};
+  D3DRMLOADMEMORY mem;
+  LPIID iids[2];
+  DWORD n = 0;
+
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &f) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &g) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateAnimation(rm, &a) == D3DRM_OK);
+  if (!scene || !f || !g || !a)
+    return;
+  CHECK(IDirect3DRMAnimation_GetOptions(a) ==
+        (D3DRMANIMATION_CLOSED | D3DRMANIMATION_LINEARPOSITION));
+  CHECK(IDirect3DRMAnimation_SetOptions(a, D3DRMANIMATION_OPEN | D3DRMANIMATION_CLOSED) ==
+        D3DRMERR_BADVALUE);
+  CHECK(IDirect3DRMAnimation_SetFrame(a, f) == D3DRM_OK);
+
+  /* Position keys: linear, then open (the time stops at the ends) and
+   * closed (the time goes round). */
+  CHECK(IDirect3DRMAnimation_AddPositionKey(a, 0.0f, 0.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_AddPositionKey(a, 10.0f, 10.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_SetTime(a, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(f, scene, &p) == D3DRM_OK && vnear(&p, 5.0f, 0.0f, 0.0f));
+  CHECK(IDirect3DRMAnimation_SetTime(a, 12.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(f, scene, &p) == D3DRM_OK && vnear(&p, 2.0f, 0.0f, 0.0f));
+  CHECK(IDirect3DRMAnimation_SetOptions(a, D3DRMANIMATION_OPEN | D3DRMANIMATION_LINEARPOSITION) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_SetTime(a, 12.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(f, scene, &p) == D3DRM_OK && vnear(&p, 10.0f, 0.0f, 0.0f));
+  /* A spline goes through the keys. */
+  CHECK(IDirect3DRMAnimation_SetOptions(a, D3DRMANIMATION_OPEN | D3DRMANIMATION_SPLINEPOSITION) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_SetTime(a, 10.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetPosition(f, scene, &p) == D3DRM_OK && vnear(&p, 10.0f, 0.0f, 0.0f));
+
+  /* Rotation keys: half way is the half rotation. */
+  D3DRMQuaternionFromRotation(&q0, &axis, 0.0f);
+  D3DRMQuaternionFromRotation(&q1, &axis, 1.5f);
+  D3DRMQuaternionFromRotation(&qh, &axis, 0.75f);
+  CHECK(IDirect3DRMAnimation_AddRotateKey(a, 0.0f, &q0) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_AddRotateKey(a, 10.0f, &q1) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_SetTime(a, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(g, &IID_IDirect3DRMFrame3, (void **)&f3) == D3DRM_OK);
+  if (f3) {
+    LPDIRECT3DRMFRAME3 s3 = NULL;
+    CHECK(IDirect3DRMFrame_QueryInterface(scene, &IID_IDirect3DRMFrame3, (void **)&s3) ==
+          D3DRM_OK);
+    CHECK(IDirect3DRMFrame3_SetQuaternion(f3, s3, &qh) == D3DRM_OK);
+    if (s3)
+      IDirect3DRMFrame3_Release(s3);
+    IDirect3DRMFrame3_Release(f3);
+  }
+  CHECK(IDirect3DRMFrame_GetOrientation(f, scene, &d1, &u1) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_GetOrientation(g, scene, &d2, &u2) == D3DRM_OK);
+  CHECK(vnear(&d1, d2.x, d2.y, d2.z) && vnear(&u1, u2.x, u2.y, u2.z));
+  CHECK(!vnear(&d1, 0.0f, 0.0f, 1.0f));
+
+  /* A scale key: the frame doubles the size. */
+  CHECK(IDirect3DRMAnimation_DeleteKey(a, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_DeleteKey(a, 10.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_DeleteKey(a, 10.0f) == D3DRMERR_NOSUCHKEY);
+  CHECK(IDirect3DRMAnimation_AddScaleKey(a, 0.0f, 2.0f, 2.0f, 2.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_AddPositionKey(a, 0.0f, 1.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetOrientation(f, scene, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRMAnimation_SetTime(a, 3.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_Transform(f, &p, &one) == D3DRM_OK);
+  CHECK(vnear(&p, 3.0f, 0.0f, 0.0f));
+
+  /* The keys of IDirect3DRMAnimation2. */
+  CHECK(IDirect3DRMAnimation_QueryInterface(a, &IID_IDirect3DRMAnimation2, (void **)&a2) ==
+        D3DRM_OK);
+  if (a2) {
+    CHECK(IDirect3DRMAnimation2_GetKeys(a2, 0.0f, 100.0f, &n, NULL) == D3DRM_OK && n == 2);
+    memset(keys, 0, sizeof(keys));
+    keys[0].dwSize = sizeof(keys[0]);
+    keys[0].dwKeyType = D3DRMANIMATION_POSITIONKEY;
+    keys[0].dvTime = 4.0f;
+    keys[0].dvPositionKey.x = 4.0f;
+    CHECK(IDirect3DRMAnimation2_AddKey(a2, &keys[0]) == D3DRM_OK && keys[0].dwID != 0);
+    keys[0].dvPositionKey.x = 8.0f;
+    CHECK(IDirect3DRMAnimation2_ModifyKey(a2, &keys[0]) == D3DRM_OK);
+    n = 4;
+    CHECK(IDirect3DRMAnimation2_GetKeys(a2, 3.0f, 5.0f, &n, keys + 1) == D3DRM_OK && n == 1);
+    CHECK(keys[1].dwKeyType == D3DRMANIMATION_POSITIONKEY && near(keys[1].dvPositionKey.x, 8.0f));
+    CHECK(IDirect3DRMAnimation2_DeleteKeyByID(a2, keys[0].dwID) == D3DRM_OK);
+    CHECK(IDirect3DRMAnimation2_DeleteKeyByID(a2, keys[0].dwID) == D3DRMERR_NOSUCHKEY);
+    CHECK(IDirect3DRMAnimation2_GetFrame(a2, &f3) == D3DRM_OK && f3);
+    if (f3)
+      IDirect3DRMFrame3_Release(f3);
+  }
+
+  /* An animation set. */
+  CHECK(IDirect3DRM_CreateAnimationSet(rm, &set) == D3DRM_OK);
+  if (set) {
+    CHECK(IDirect3DRMAnimationSet_AddAnimation(set, a) == D3DRM_OK);
+    CHECK(IDirect3DRMAnimationSet_SetTime(set, 1.0f) == D3DRM_OK);
+    CHECK(IDirect3DRMAnimationSet_QueryInterface(set, &IID_IDirect3DRMAnimationSet2,
+                                                 (void **)&set2) == D3DRM_OK);
+    if (set2) {
+      CHECK(IDirect3DRMAnimationSet2_GetAnimations(set2, &arr) == D3DRM_OK);
+      if (arr) {
+        CHECK(IDirect3DRMAnimationArray_GetSize(arr) == 1);
+        CHECK(IDirect3DRMAnimationArray_GetElement(arr, 0, &e) == D3DRM_OK && e == a2);
+        if (e)
+          IDirect3DRMAnimation2_Release(e);
+        IDirect3DRMAnimationArray_Release(arr);
+      }
+      IDirect3DRMAnimationSet2_Release(set2);
+    }
+    CHECK(IDirect3DRMAnimationSet_DeleteAnimation(set, a) == D3DRM_OK);
+
+    /* An animation set of a file moves the frame of the file. */
+    mem.lpMemory = (LPVOID)xanim;
+    mem.dSize = sizeof(xanim) - 1;
+    CHECK(IDirect3DRMAnimationSet_Load(set, &mem, NULL, D3DRMLOAD_FROMMEMORY, NULL, NULL, g) ==
+          D3DRM_OK);
+    CHECK(IDirect3DRMFrame_GetChildren(g, &kids) == D3DRM_OK);
+    if (kids) {
+      CHECK(IDirect3DRMFrameArray_GetSize(kids) == 1);
+      CHECK(IDirect3DRMFrameArray_GetElement(kids, 0, &box) == D3DRM_OK);
+      IDirect3DRMFrameArray_Release(kids);
+    }
+    CHECK(IDirect3DRMAnimationSet_SetTime(set, 5.0f) == D3DRM_OK);
+    if (box) {
+      CHECK(IDirect3DRMFrame_GetPosition(box, g, &p) == D3DRM_OK &&
+            vnear(&p, 5.0f, 0.0f, 0.0f));
+      /* The file says open: the time stops at the last key. */
+      CHECK(IDirect3DRMAnimationSet_SetTime(set, 15.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_GetPosition(box, g, &p) == D3DRM_OK &&
+            vnear(&p, 10.0f, 0.0f, 0.0f));
+      IDirect3DRMFrame_Release(box);
+    }
+    iids[0] = (LPIID)&IID_IDirect3DRMFrame;
+    iids[1] = (LPIID)&IID_IDirect3DRMAnimationSet;
+    CHECK(IDirect3DRM_Load(rm, &mem, NULL, iids, 2, D3DRMLOAD_FROMMEMORY, on_load_anim, NULL,
+                           NULL, NULL, scene) == D3DRM_OK);
+    CHECK(loaded_sets == 1);
+    CHECK(IDirect3DRMAnimationSet_Release(set) == 0);
+  }
+  if (a2)
+    IDirect3DRMAnimation2_Release(a2);
+  CHECK(IDirect3DRMAnimation_Release(a) == 0);
+  IDirect3DRMFrame_Release(f);
+  IDirect3DRMFrame_Release(g);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+}
+
 /* Runs all retained mode tests and prints PASS d3drm when they pass. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
@@ -782,6 +965,7 @@ int main(void) {
     test_frames(rm);
     test_meshes(rm);
     test_xfile(rm);
+    test_anim(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);
