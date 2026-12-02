@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     return fail("CreatePalette", hr);
   primary->lpVtbl->SetPalette(primary, pal);
 
-  hr = DirectInputCreate(NULL, DIRECTINPUT_VERSION, &di, NULL);
+  hr = DirectInputCreate(0, DIRECTINPUT_VERSION, &di, NULL);
   if (FAILED(hr))
     return fail("DirectInputCreate", hr);
   kb = make_device(di, &GUID_SysKeyboard, &c_dfDIKeyboard, hwnd);
