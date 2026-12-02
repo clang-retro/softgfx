@@ -71,6 +71,8 @@ HRESULT rm_d3drm_CreateObject(rm_d3drm *rm, REFCLSID clsid, LPUNKNOWN outer, REF
     o = (rm_obj *)rm_anim_new(rm);
   else if (rm_guid_eq(c, &CLSID_CDirect3DRMAnimationSet))
     o = (rm_obj *)rm_aset_new(rm);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMUserVisual))
+    o = (rm_obj *)rm_uvis_new(rm);
   else
     return CLASS_E_CLASSNOTAVAILABLE;
   if (!o)

@@ -50,6 +50,7 @@ typedef struct ctx {
   WORD *ib;
   unsigned icap;
   rm_frame *cur; /* the frame of the visual that is drawn */
+  rm_frame *root; /* the root frame of the scene */
 } ctx;
 
 /* Gives the parts of a quality that the device and an object allow. */
@@ -382,6 +383,50 @@ static void draw_decal(ctx *c, rm_tex *t, D3DRMMATRIX4D world) {
                                c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
 }
 
+/* Sets the fog of a scene (below). */
+static void set_fog(ctx *c, rm_frame *scene);
+
+/* Sets the viewport, the view and projection transforms and the render
+ * states of the scene. */
+static void scene_states(ctx *c) {
+  LPDIRECT3DDEVICE2 d = c->d;
+  D3DMATRIX m;
+  d->lpVtbl->SetCurrentViewport(d, c->vp->ivp);
+  memcpy(&m, &c->vp->view, sizeof(m));
+  d->lpVtbl->SetTransform(d, D3DTRANSFORMSTATE_VIEW, &m);
+  memcpy(&m, &c->vp->proj, sizeof(m));
+  d->lpVtbl->SetTransform(d, D3DTRANSFORMSTATE_PROJECTION, &m);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZWRITEENABLE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_CULLMODE, c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DITHERENABLE, c->vp->dev->dither);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SPECULARENABLE, TRUE);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATEALPHA);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHAREF, 0);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHAFUNC, D3DCMP_GREATER);
+  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID);
+  set_fog(c, c->root);
+}
+
+/* Draws a user visual: sets the world transform of its frame and calls
+ * its callback. */
+static void draw_user(ctx *c, rm_uvis *u, D3DRMMATRIX4D world) {
+  LPDIRECT3DRMUSERVISUAL self = (LPDIRECT3DRMUSERVISUAL)(void *)&u->if1;
+  LPDIRECT3DRMDEVICE dev = (LPDIRECT3DRMDEVICE)c->dev->hdr.iface;
+  LPDIRECT3DRMVIEWPORT view = (LPDIRECT3DRMVIEWPORT)c->vp->hdr.iface;
+  D3DMATRIX w;
+  if (!u->cb)
+    return;
+  memcpy(&w, world, sizeof(w));
+  c->d->lpVtbl->SetTransform(c->d, D3DTRANSFORMSTATE_WORLD, &w);
+  if (u->cb(self, u->arg, D3DRMUSERVISUAL_CANSEE, dev, view)) {
+    u->cb(self, u->arg, D3DRMUSERVISUAL_RENDER, dev, view);
+    scene_states(c);
+  }
+}
+
 /* Draws a frame, its visuals and its children. */
 static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override *in, int zon,
                        int depth) {
@@ -417,6 +462,10 @@ static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override
       break;
     case RM_KIND_TEX:
       draw_decal(c, (rm_tex *)v, world);
+      break;
+    case RM_KIND_UVIS:
+      draw_user(c, (rm_uvis *)v, world);
+      c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
       break;
     case RM_KIND_FRAME:
       draw_frame(c, (rm_frame *)v, world, use, zon, depth + 1);
@@ -462,7 +511,6 @@ static void set_fog(ctx *c, rm_frame *scene) {
 HRESULT rm_render(rm_vp *vp, rm_frame *scene) {
   ctx c;
   D3DRMMATRIX4D view, proj, cam, parent;
-  D3DMATRIX m;
   LPDIRECT3DDEVICE2 d;
   rm_frame *root = rm_frame_root(scene);
   HRESULT hr = D3DRM_OK;
@@ -486,23 +534,8 @@ HRESULT rm_render(rm_vp *vp, rm_frame *scene) {
     return D3DRMERR_BADDEVICE;
   }
   vp->dev->in_scene = 1;
-  d->lpVtbl->SetCurrentViewport(d, vp->ivp);
-  memcpy(&m, view, sizeof(m));
-  d->lpVtbl->SetTransform(d, D3DTRANSFORMSTATE_VIEW, &m);
-  memcpy(&m, proj, sizeof(m));
-  d->lpVtbl->SetTransform(d, D3DTRANSFORMSTATE_PROJECTION, &m);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ZWRITEENABLE, TRUE);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_CULLMODE, c.cull_cw ? D3DCULL_CW : D3DCULL_CCW);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DITHERENABLE, vp->dev->dither);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, TRUE);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SPECULARENABLE, TRUE);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATEALPHA);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_SRCBLEND, D3DBLEND_SRCALPHA);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_DESTBLEND, D3DBLEND_INVSRCALPHA);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHAREF, 0);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_ALPHAFUNC, D3DCMP_GREATER);
-  d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID);
-  set_fog(&c, root);
+  c.root = root;
+  scene_states(&c);
   rm_frame_world(scene->parent, parent);
   draw_frame(&c, scene, parent, NULL, 1, 0);
   d->lpVtbl->SetRenderState(d, D3DRENDERSTATE_TEXTUREHANDLE, 0);

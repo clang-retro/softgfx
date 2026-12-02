@@ -44,6 +44,7 @@ enum {
   RM_KIND_MAT,
   RM_KIND_ANIM,
   RM_KIND_ASET,
+  RM_KIND_UVIS,
   RM_KIND_ARRAY
 };
 
@@ -61,6 +62,7 @@ typedef struct rm_wrap rm_wrap;
 typedef struct rm_mat rm_mat;
 typedef struct rm_anim rm_anim;
 typedef struct rm_aset rm_aset;
+typedef struct rm_uvis rm_uvis;
 typedef struct rm_array rm_array;
 
 /* Gives the structure of an interface pointer p: the interface is the
@@ -349,6 +351,14 @@ struct rm_aset {
   rm_list anims; /* references */
 };
 
+/* A user visual: a callback of the program draws it. */
+struct rm_uvis {
+  rm_obj hdr;
+  IDirect3DRMUserVisual if1;
+  D3DRMUSERVISUALCALLBACK cb;
+  LPVOID arg;
+};
+
 /* The kinds of arrays. */
 enum {
   RM_ARR_DEVICE,
@@ -358,8 +368,18 @@ enum {
   RM_ARR_LIGHT,
   RM_ARR_FACE,
   RM_ARR_OBJECT,
-  RM_ARR_ANIMATION
+  RM_ARR_ANIMATION,
+  RM_ARR_PICKED, /* IDirect3DRMPickedArray */
+  RM_ARR_PICKED2 /* IDirect3DRMPicked2Array */
 };
+
+/* A pick: a visual that a ray hits. */
+typedef struct rm_pick {
+  rm_list path; /* the frames from the root to the frame of the visual
+                   (references) */
+  D3DVALUE dist; /* the distance on the ray */
+  D3DRMPICKDESC2 desc;
+} rm_pick;
 
 /* An array of objects (IDirect3DRMFrameArray and the others). */
 struct rm_array {
@@ -369,6 +389,7 @@ struct rm_array {
   ULONG refs;
   int type;
   rm_list items; /* references */
+  rm_pick *picks; /* the picked arrays: one pick for each item */
 };
 
 /* An entry of the vtable table of thunks.c. */
@@ -442,6 +463,7 @@ rm_dev *rm_dev_new(rm_d3drm *rm);
 rm_vp *rm_vp_new(rm_d3drm *rm);
 rm_anim *rm_anim_new(rm_d3drm *rm);
 rm_aset *rm_aset_new(rm_d3drm *rm);
+rm_uvis *rm_uvis_new(rm_d3drm *rm);
 
 /* ---- math.c ---- */
 
@@ -517,6 +539,20 @@ void rm_tex_drop(rm_tex *t, rm_dev *dev);
  * path of rm (rm can be NULL). Gives NULL when it cannot. The caller
  * frees the data. */
 unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
+
+/* ---- clone.c ---- */
+
+/* Makes a copy of an object with one reference. Gives E_NOTIMPL for a
+ * kind of object that has no copies. */
+HRESULT rm_clone(rm_obj *o, rm_obj **out);
+
+/* ---- pick.c ---- */
+
+/* Gives the visuals of a frame hierarchy that a ray in world space
+ * hits, nearest first, in a picked array of a type (RM_ARR_PICKED or
+ * RM_ARR_PICKED2). The direction has length 1. */
+HRESULT rm_pick_ray(rm_frame *root, D3DVECTOR org, D3DVECTOR dir, DWORD flags, int type,
+                    rm_array **out);
 
 /* ---- deflate.c ---- */
 
