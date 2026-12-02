@@ -84,6 +84,7 @@ static void test_create(void) {
   LPDIRECTINPUT2A di2;
   LPDIRECTINPUT7A di7;
   LPDIRECTINPUTDEVICEA dev;
+  LPDIRECTINPUTDEVICE7A dev7;
   enum_data e;
   int n = 0;
   CHECK(DirectInputCreateA(NULL, 0x0800, &di, NULL) == DIERR_OLDDIRECTINPUTVERSION);
@@ -93,8 +94,8 @@ static void test_create(void) {
   CHECK(IDirectInput2_Release(di2) == 1);
   CHECK(IDirectInput_QueryInterface(di, &IID_IDirectInput7A, (LPVOID *)&di7) == DI_OK);
   CHECK(IDirectInput7_CreateDeviceEx(di7, &GUID_SysMouse, &IID_IDirectInputDevice7A,
-                                     (LPVOID *)&dev, NULL) == DI_OK);
-  IDirectInputDevice_Release(dev);
+                                     (LPVOID *)&dev7, NULL) == DI_OK);
+  IDirectInputDevice7_Release(dev7);
   CHECK(IDirectInput7_Release(di7) == 1);
 
   memset(&e, 0, sizeof(e));
