@@ -75,7 +75,7 @@ static int need_norms(rm_mb *mb, int n) {
 
 /* Adds a face object to the mesh builder (the face is empty, or has
  * indices of this mesh builder). Gives 0, or -1 when no memory. */
-static int attach(rm_mb *mb, rm_face *f) {
+int rm_mb_attach(rm_mb *mb, rm_face *f) {
   if (rm_list_add(&mb->faces, f, 1))
     return -1;
   f->mb = mb;
@@ -277,7 +277,7 @@ HRESULT rm_mb_AddFace(rm_mb *mb, rm_face *f) {
     if (f->nrm[i].x != 0.0f || f->nrm[i].y != 0.0f || f->nrm[i].z != 0.0f)
       f->ni[i] = rm_mb_AddNormal(mb, f->nrm[i].x, f->nrm[i].y, f->nrm[i].z);
   }
-  if (attach(mb, f))
+  if (rm_mb_attach(mb, f))
     return D3DRMERR_BADALLOC;
   return D3DRM_OK;
 }
@@ -315,7 +315,7 @@ HRESULT rm_mb_AddFaces(rm_mb *mb, DWORD nv, D3DVECTOR FAR *verts, DWORD nn,
   for (i = 0; data[i] && hr == D3DRM_OK;) {
     DWORD k, c = data[i++];
     rm_face *f = rm_face_new(mb->hdr.rm);
-    if (!f || attach(mb, f)) {
+    if (!f || rm_mb_attach(mb, f)) {
       rm_unref(f);
       hr = D3DRMERR_BADALLOC;
       break;
@@ -361,7 +361,7 @@ HRESULT rm_mb_AddFacesIndexed(rm_mb *mb, DWORD flags, DWORD FAR *data, DWORD FAR
   for (i = 0; data[i];) {
     DWORD k, c = data[i++];
     rm_face *f = rm_face_new(mb->hdr.rm);
-    if (!f || attach(mb, f)) {
+    if (!f || rm_mb_attach(mb, f)) {
       rm_unref(f);
       return D3DRMERR_BADALLOC;
     }
@@ -432,7 +432,7 @@ HRESULT rm_mb_AddTriangles(rm_mb *mb, DWORD flags, DWORD format, DWORD count, LP
     }
     f = rm_face_new(mb->hdr.rm);
     /* The first growth gives room for 4 vertices. */
-    if (!f || attach(mb, f) || rm_face_grow(f)) {
+    if (!f || rm_mb_attach(mb, f) || rm_face_grow(f)) {
       rm_unref(f);
       return D3DRMERR_BADALLOC;
     }
@@ -454,7 +454,7 @@ HRESULT rm_mb_CreateFace(rm_mb *mb, rm_face **out) {
   rm_face *f = rm_face_new(mb->hdr.rm);
   if (!f)
     return D3DRMERR_BADALLOC;
-  if (attach(mb, f)) {
+  if (rm_mb_attach(mb, f)) {
     rm_unref(f);
     return D3DRMERR_BADALLOC;
   }
@@ -829,7 +829,7 @@ static HRESULT add_copy(rm_mb *mb, rm_mb *src) {
   mb->nnorms += src->nnorms;
   for (i = 0; i < src->faces.n; i++) {
     rm_face *s = (rm_face *)src->faces.v[i], *f = rm_face_new(mb->hdr.rm);
-    if (!f || attach(mb, f)) {
+    if (!f || rm_mb_attach(mb, f)) {
       rm_unref(f);
       return D3DRMERR_BADALLOC;
     }
@@ -884,7 +884,7 @@ HRESULT rm_mb_AddMesh(rm_mb *mb, rm_mesh *m) {
     for (i = 0; i < gr->nidx;) {
       unsigned c = gr->idx[i++];
       rm_face *f = rm_face_new(mb->hdr.rm);
-      if (!f || attach(mb, f)) {
+      if (!f || rm_mb_attach(mb, f)) {
         rm_unref(f);
         return D3DRMERR_BADALLOC;
       }
@@ -1099,34 +1099,4 @@ HRESULT rm_mb_GetParentMesh(rm_mb *mb, DWORD flags, LPUNKNOWN FAR *out) {
   *out = p ? (LPUNKNOWN)(void *)&p->if3 : NULL;
   rm_ref(p);
   return D3DRM_OK;
-}
-
-/* ---- Files: a later part ---- */
-
-/* IDirect3DRMMeshBuilder::Load: .x files come in a later part. */
-HRESULT rm_mb_Load(rm_mb *mb, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
-                   D3DRMLOADTEXTURECALLBACK cb, LPVOID arg) {
-  (void)mb;
-  (void)src;
-  (void)name;
-  (void)opt;
-  (void)cb;
-  (void)arg;
-  return E_NOTIMPL;
-}
-
-/* IDirect3DRMMeshBuilder3::Load: .x files come in a later part. */
-HRESULT rm_mb_Load3(rm_mb *mb, LPVOID src, LPVOID name, D3DRMLOADOPTIONS opt,
-                    D3DRMLOADTEXTURE3CALLBACK cb, LPVOID arg) {
-  (void)cb;
-  return rm_mb_Load(mb, src, name, opt, NULL, arg);
-}
-
-/* IDirect3DRMMeshBuilder::Save: .x files come in a later part. */
-HRESULT rm_mb_Save(rm_mb *mb, LPCSTR name, D3DRMXOFFORMAT fmt, D3DRMSAVEOPTIONS opt) {
-  (void)mb;
-  (void)name;
-  (void)fmt;
-  (void)opt;
-  return E_NOTIMPL;
 }

@@ -403,32 +403,6 @@ HRESULT rm_d3drm_EnumerateObjects(rm_d3drm *rm, D3DRMOBJECTCALLBACK cb, LPVOID a
   return D3DRM_OK;
 }
 
-/* IDirect3DRM::Load: .x files come in a later part. */
-HRESULT rm_d3drm_Load(rm_d3drm *rm, LPVOID src, LPVOID name, LPIID FAR *iids, DWORD n,
-                      D3DRMLOADOPTIONS opt, D3DRMLOADCALLBACK cb, LPVOID arg,
-                      D3DRMLOADTEXTURECALLBACK tcb, LPVOID targ, rm_frame *parent) {
-  (void)rm;
-  (void)src;
-  (void)name;
-  (void)iids;
-  (void)n;
-  (void)opt;
-  (void)cb;
-  (void)arg;
-  (void)tcb;
-  (void)targ;
-  (void)parent;
-  return E_NOTIMPL;
-}
-
-/* IDirect3DRM3::Load: .x files come in a later part. */
-HRESULT rm_d3drm_Load3(rm_d3drm *rm, LPVOID src, LPVOID name, LPIID FAR *iids, DWORD n,
-                       D3DRMLOADOPTIONS opt, D3DRMLOADCALLBACK cb, LPVOID arg,
-                       D3DRMLOADTEXTURE3CALLBACK tcb, LPVOID targ, rm_frame *parent) {
-  (void)tcb;
-  return rm_d3drm_Load(rm, src, name, iids, n, opt, cb, arg, NULL, targ, parent);
-}
-
 /* IDirect3DRM::Tick: moves all the frames, draws all the viewports and
  * updates all the devices. */
 HRESULT rm_d3drm_Tick(rm_d3drm *rm, D3DVALUE delta) {

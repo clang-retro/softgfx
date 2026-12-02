@@ -454,6 +454,9 @@ void rm_groups_free(rm_group *g, unsigned n);
 int rm_mb_groups(rm_mb *mb, int flat, rm_group **out, unsigned *n);
 /* Gives the box of a mesh builder. Gives 0 when it has no vertices. */
 int rm_mb_box(rm_mb *mb, D3DRMBOX *box);
+/* Adds a face object to a mesh builder (the face is empty, or has
+ * indices of this mesh builder). Gives 0, or -1 when no memory. */
+int rm_mb_attach(rm_mb *mb, rm_face *f);
 
 /* ---- face.c ---- */
 
@@ -475,6 +478,37 @@ void rm_face_detach(rm_face *f);
 D3DTEXTUREHANDLE rm_tex_handle(rm_tex *t, rm_dev *dev);
 /* Releases the copies of a texture for a device (all devices: NULL). */
 void rm_tex_drop(rm_tex *t, rm_dev *dev);
+/* Reads a whole file, by its name or from each directory of the search
+ * path of rm (rm can be NULL). Gives NULL when it cannot. The caller
+ * frees the data. */
+unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
+
+/* ---- xfile.c, xload.c, xsave.c: DirectX files ---- */
+
+/* A node of a DirectX file: a data object, or a reference to one. */
+typedef struct rm_xnode rm_xnode;
+struct rm_xnode {
+  char *type; /* the name of the template; NULL for a reference */
+  char *name; /* the name of the object, or NULL */
+  GUID guid;
+  int has_guid;
+  double *num; /* all the numbers of the data, in order */
+  unsigned nnum, capnum;
+  char **str; /* all the strings of the data, in order */
+  unsigned nstr;
+  rm_xnode **kids; /* the child objects and the references */
+  unsigned nkids, capkids;
+  rm_xnode *target; /* of a reference: its object, or NULL */
+};
+
+/* Reads a DirectX file in memory (the text or the binary format). The
+ * children of *root are the top level data objects. */
+HRESULT rm_x_parse(const unsigned char *d, long n, rm_xnode **root);
+/* Frees a node and its children. */
+void rm_x_free(rm_xnode *n);
+/* Gives the data object of a node: the object of a reference, or the
+ * node itself. */
+rm_xnode *rm_x_deref(rm_xnode *n);
 
 /* ---- viewport.c ---- */
 
