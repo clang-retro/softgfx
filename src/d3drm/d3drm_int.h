@@ -45,6 +45,7 @@ enum {
   RM_KIND_ANIM,
   RM_KIND_ASET,
   RM_KIND_UVIS,
+  RM_KIND_SHADOW,
   RM_KIND_ARRAY
 };
 
@@ -63,6 +64,7 @@ typedef struct rm_mat rm_mat;
 typedef struct rm_anim rm_anim;
 typedef struct rm_aset rm_aset;
 typedef struct rm_uvis rm_uvis;
+typedef struct rm_shadow rm_shadow;
 typedef struct rm_array rm_array;
 
 /* Gives the structure of an interface pointer p: the interface is the
@@ -359,6 +361,17 @@ struct rm_uvis {
   LPVOID arg;
 };
 
+/* A shadow: a visual drawn flat on a plane, away from a light. */
+struct rm_shadow {
+  rm_obj hdr;
+  IDirect3DRMShadow if1;
+  IDirect3DRMShadow2 if2;
+  rm_obj *visual;  /* a reference, or NULL */
+  rm_light *light; /* a reference, or NULL */
+  D3DVECTOR p, n;  /* a point of the plane and its normal */
+  DWORD options;
+};
+
 /* The kinds of arrays. */
 enum {
   RM_ARR_DEVICE,
@@ -464,6 +477,7 @@ rm_vp *rm_vp_new(rm_d3drm *rm);
 rm_anim *rm_anim_new(rm_d3drm *rm);
 rm_aset *rm_aset_new(rm_d3drm *rm);
 rm_uvis *rm_uvis_new(rm_d3drm *rm);
+rm_shadow *rm_shadow_new(rm_d3drm *rm);
 
 /* ---- math.c ---- */
 

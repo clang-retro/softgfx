@@ -383,6 +383,86 @@ static void draw_decal(ctx *c, rm_tex *t, D3DRMMATRIX4D world) {
                                c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
 }
 
+/* Draws the shadow of a visual: the groups go through the projection
+ * r after the transform of their frame. */
+static void shadow_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, D3DRMMATRIX4D r, D3DCOLOR col,
+                          int depth) {
+  D3DRMMATRIX4D m;
+  rm_group *gs = NULL;
+  unsigned n = 0, g;
+  int i;
+  if (depth > MAX_DEPTH)
+    return;
+  rm_mul(m, world, r);
+  if (v->kind == RM_KIND_MESH) {
+    rm_mesh *me = (rm_mesh *)v;
+    for (g = 0; g < me->ngroups; g++)
+      draw(c, me->groups[g].verts, me->groups[g].nverts, me->groups[g].idx, me->groups[g].nidx,
+           col, 1, NULL, NULL, 0, D3DRMRENDER_UNLITFLAT, m);
+  } else if (v->kind == RM_KIND_MB) {
+    if (rm_mb_groups((rm_mb *)v, 1, &gs, &n))
+      return;
+    for (g = 0; g < n; g++)
+      draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, col, 1, NULL, NULL, 0,
+           D3DRMRENDER_UNLITFLAT, m);
+    rm_groups_free(gs, n);
+  } else if (v->kind == RM_KIND_FRAME) {
+    rm_frame *f = (rm_frame *)v;
+    D3DRMMATRIX4D fw;
+    rm_mul(fw, f->m, world);
+    for (i = 0; i < f->visuals.n; i++)
+      shadow_visual(c, f->visuals.v[i], fw, r, col, depth + 1);
+    for (i = 0; i < f->children.n; i++)
+      shadow_visual(c, f->children.v[i], fw, r, col, depth + 1);
+  }
+}
+
+/* Draws a shadow: the visual of the shadow, flat on the plane of the
+ * shadow, away from the light. The light must be in the scene. */
+static void draw_shadow(ctx *c, rm_shadow *s, D3DRMMATRIX4D world) {
+  D3DRMMATRIX4D r;
+  D3DVECTOR p, n;
+  D3DVALUE pl[4], l[4], dot;
+  const rlight *L = NULL;
+  int i, j;
+  if (!s->visual || !s->light)
+    return;
+  for (i = 0; i < c->nlights; i++)
+    if (c->lights[i].l == s->light)
+      L = &c->lights[i];
+  if (!L)
+    return;
+  /* The plane in world space, a little above the plane so that the
+   * shadow is in front of it. */
+  n = rm_norm(rm_xdir(world, &s->n));
+  p = rm_xform(world, &s->p);
+  pl[0] = n.x;
+  pl[1] = n.y;
+  pl[2] = n.z;
+  pl[3] = -rm_dot(&n, &p) - 0.002f;
+  if (L->l->type == D3DRMLIGHT_DIRECTIONAL) {
+    l[0] = -L->dir.x;
+    l[1] = -L->dir.y;
+    l[2] = -L->dir.z;
+    l[3] = 0.0f;
+  } else {
+    l[0] = L->pos.x;
+    l[1] = L->pos.y;
+    l[2] = L->pos.z;
+    l[3] = 1.0f;
+  }
+  dot = pl[0] * l[0] + pl[1] * l[1] + pl[2] * l[2] + pl[3] * l[3];
+  /* The projection from the light onto the plane, for row vectors. */
+  for (i = 0; i < 4; i++)
+    for (j = 0; j < 4; j++)
+      r[i][j] = (i == j ? dot : 0.0f) - l[j] * pl[i];
+  c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+  shadow_visual(c, s->visual, world, r,
+                (s->options & D3DRMSHADOW_TRUEALPHA) ? 0x80000000UL : 0xFF000000UL, 0);
+  c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_CULLMODE,
+                               c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
+}
+
 /* Sets the fog of a scene (below). */
 static void set_fog(ctx *c, rm_frame *scene);
 
@@ -462,6 +542,9 @@ static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override
       break;
     case RM_KIND_TEX:
       draw_decal(c, (rm_tex *)v, world);
+      break;
+    case RM_KIND_SHADOW:
+      draw_shadow(c, (rm_shadow *)v, world);
       break;
     case RM_KIND_UVIS:
       draw_user(c, (rm_uvis *)v, world);

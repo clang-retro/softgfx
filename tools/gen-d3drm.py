@@ -1013,6 +1013,7 @@ IMPL = {
     "IDirect3DRMAnimation": ("anim", "if1"), "IDirect3DRMAnimation2": ("anim", "if2"),
     "IDirect3DRMAnimationSet": ("aset", "if1"), "IDirect3DRMAnimationSet2": ("aset", "if2"),
     "IDirect3DRMUserVisual": ("uvis", "if1"),
+    "IDirect3DRMShadow": ("shadow", "if1"), "IDirect3DRMShadow2": ("shadow", "if2"),
 }
 
 # The pointer types of the interfaces -> (kind, field).
