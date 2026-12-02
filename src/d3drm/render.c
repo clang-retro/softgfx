@@ -456,6 +456,19 @@ static void draw_mesh(ctx *c, rm_mesh *m, const override *ov, D3DRMMATRIX4D worl
   }
 }
 
+/* Draws a progressive mesh at its level of detail. */
+static void draw_pmesh(ctx *c, rm_pmesh *pm, const override *ov, D3DRMMATRIX4D world) {
+  D3DRMRENDERQUALITY q = quality(c->dev->quality, pm->quality);
+  rm_group *gs = NULL;
+  unsigned n = 0, g;
+  if (rm_pmesh_groups(pm, &gs, &n))
+    return;
+  for (g = 0; g < n; g++)
+    draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, ov ? ov->color : 0, ov != NULL,
+         ov ? ov->mat : gs[g].material, ov ? ov->tex : gs[g].texture, gs[g].mapping, q, world);
+  rm_groups_free(gs, n);
+}
+
 /* Draws the faces of a mesh builder. */
 static void draw_mb(ctx *c, rm_mb *mb, const override *ov, D3DRMMATRIX4D world) {
   D3DRMRENDERQUALITY q = quality(c->dev->quality, mb->quality);
@@ -643,6 +656,9 @@ static void draw_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, const override *
   switch (v->kind) {
   case RM_KIND_MESH:
     draw_mesh(c, (rm_mesh *)v, use, world);
+    break;
+  case RM_KIND_PMESH:
+    draw_pmesh(c, (rm_pmesh *)v, use, world);
     break;
   case RM_KIND_MB:
     draw_mb(c, (rm_mb *)v, use, world);

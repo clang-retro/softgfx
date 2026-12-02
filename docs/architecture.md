@@ -102,6 +102,8 @@ use the internal data of `src/d3d/`.
   projection onto the plane.
 - `clip.c` implements the clipped visuals. `render.c` cuts the faces
   with their planes before it draws them.
+- `pmesh.c` implements the progressive meshes and calculates their
+  edge collapses.
 - `uvis.c` implements the user visuals. `render.c` calls their
   callbacks.
 - `pick.c` sends a ray through the frame tree and makes the picked

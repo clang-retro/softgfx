@@ -1015,6 +1015,7 @@ IMPL = {
     "IDirect3DRMUserVisual": ("uvis", "if1"),
     "IDirect3DRMShadow": ("shadow", "if1"), "IDirect3DRMShadow2": ("shadow", "if2"),
     "IDirect3DRMClippedVisual": ("clip", "if1"),
+    "IDirect3DRMProgressiveMesh": ("pmesh", "if1"),
 }
 
 # The pointer types of the interfaces -> (kind, field).

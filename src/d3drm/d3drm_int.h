@@ -47,6 +47,7 @@ enum {
   RM_KIND_UVIS,
   RM_KIND_SHADOW,
   RM_KIND_CLIP,
+  RM_KIND_PMESH,
   RM_KIND_ARRAY
 };
 
@@ -67,6 +68,7 @@ typedef struct rm_aset rm_aset;
 typedef struct rm_uvis rm_uvis;
 typedef struct rm_shadow rm_shadow;
 typedef struct rm_clip rm_clip;
+typedef struct rm_pmesh rm_pmesh;
 typedef struct rm_array rm_array;
 
 /* Gives the structure of an interface pointer p: the interface is the
@@ -392,6 +394,33 @@ struct rm_clip {
   DWORD next_id;
 };
 
+/* The data of a progressive mesh that does not change: its triangles
+ * and the order of the edge collapses. Copies of the mesh share it. */
+typedef struct rm_pmdata {
+  int refs;
+  rm_mb *base;     /* the mesh at full detail (a reference) */
+  int ntris;
+  int *tv;         /* the 3 vertices of each triangle (mesh builder indices) */
+  int *tn;         /* the 3 normals of each triangle, or -1 */
+  int *tf;         /* the face of each triangle */
+  int *parent;     /* the vertex that a vertex goes into */
+  int *step;       /* the collapse step of a vertex, or INT_MAX */
+  int nsteps;      /* the count of collapses */
+  DWORD *nfaces;   /* the triangle count after each count of collapses */
+  DWORD nverts;    /* the vertices at full detail */
+} rm_pmdata;
+
+/* A progressive mesh: a mesh with a level of detail. */
+struct rm_pmesh {
+  rm_obj hdr;
+  IDirect3DRMProgressiveMesh if1;
+  rm_pmdata *data; /* NULL before Load */
+  int level;       /* the count of collapses that apply */
+  D3DRMRENDERQUALITY quality;
+  D3DVALUE min_detail;
+  HRESULT load_result;
+};
+
 /* The kinds of arrays. */
 enum {
   RM_ARR_DEVICE,
@@ -499,6 +528,7 @@ rm_aset *rm_aset_new(rm_d3drm *rm);
 rm_uvis *rm_uvis_new(rm_d3drm *rm);
 rm_shadow *rm_shadow_new(rm_d3drm *rm);
 rm_clip *rm_clip_new(rm_d3drm *rm);
+rm_pmesh *rm_pmesh_new(rm_d3drm *rm);
 
 /* ---- math.c ---- */
 
@@ -580,6 +610,12 @@ unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
 /* Makes a copy of an object with one reference. Gives E_NOTIMPL for a
  * kind of object that has no copies. */
 HRESULT rm_clone(rm_obj *o, rm_obj **out);
+
+/* ---- pmesh.c ---- */
+
+/* Makes groups of the triangles of a progressive mesh at its level of
+ * detail. Gives 0, or -1 when no memory or no data. */
+int rm_pmesh_groups(rm_pmesh *pm, rm_group **out, unsigned *n);
 
 /* ---- pick.c ---- */
 

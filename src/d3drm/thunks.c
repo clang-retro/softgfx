@@ -634,9 +634,12 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_Tick(IDirect3DRM2 *This, D3DVALU
 
 /* IDirect3DRM2::CreateProgressiveMesh. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM2_CreateProgressiveMesh(IDirect3DRM2 *This, LPDIRECT3DRMPROGRESSIVEMESH FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_pmesh *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateProgressiveMesh(RM_SELF(This, rm_d3drm, if2), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::QueryInterface. */
@@ -952,9 +955,12 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_Tick(IDirect3DRM3 *This, D3DVALU
 
 /* IDirect3DRM3::CreateProgressiveMesh. */
 static HRESULT STDMETHODCALLTYPE t_IDirect3DRM3_CreateProgressiveMesh(IDirect3DRM3 *This, LPDIRECT3DRMPROGRESSIVEMESH FAR * a0) {
-  (void)This;
-  (void)a0;
-  return E_NOTIMPL;
+  rm_pmesh *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_d3drm_CreateProgressiveMesh(RM_SELF(This, rm_d3drm, if3), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
 }
 
 /* IDirect3DRM3::RegisterClient. */
@@ -6749,6 +6755,161 @@ static HRESULT STDMETHODCALLTYPE t_IDirect3DRMClippedVisual_SetPlane(IDirect3DRM
   return rm_clip_SetPlane(RM_SELF(This, rm_clip, if1), a0, x1, a2, a3, a4);
 }
 
+/* IDirect3DRMProgressiveMesh::QueryInterface. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_QueryInterface(IDirect3DRMProgressiveMesh *This, REFIID a0, LPVOID FAR * a1) {
+  return rm_obj_QueryInterface(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::AddRef. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_AddRef(IDirect3DRMProgressiveMesh *This) {
+  return rm_obj_AddRef(&RM_SELF(This, rm_pmesh, if1)->hdr);
+}
+
+/* IDirect3DRMProgressiveMesh::Release. */
+static ULONG STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_Release(IDirect3DRMProgressiveMesh *This) {
+  return rm_obj_Release(&RM_SELF(This, rm_pmesh, if1)->hdr);
+}
+
+/* IDirect3DRMProgressiveMesh::Clone. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_Clone(IDirect3DRMProgressiveMesh *This, LPUNKNOWN a0, REFIID a1, LPVOID FAR * a2) {
+  return rm_obj_Clone(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1, a2);
+}
+
+/* IDirect3DRMProgressiveMesh::AddDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_AddDestroyCallback(IDirect3DRMProgressiveMesh *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_AddDestroyCallback(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::DeleteDestroyCallback. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_DeleteDestroyCallback(IDirect3DRMProgressiveMesh *This, D3DRMOBJECTCALLBACK a0, LPVOID a1) {
+  return rm_obj_DeleteDestroyCallback(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::SetAppData. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetAppData(IDirect3DRMProgressiveMesh *This, DWORD a0) {
+  return rm_obj_SetAppData(&RM_SELF(This, rm_pmesh, if1)->hdr, a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetAppData. */
+static DWORD STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetAppData(IDirect3DRMProgressiveMesh *This) {
+  return rm_obj_GetAppData(&RM_SELF(This, rm_pmesh, if1)->hdr);
+}
+
+/* IDirect3DRMProgressiveMesh::SetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetName(IDirect3DRMProgressiveMesh *This, LPCSTR a0) {
+  return rm_obj_SetName(&RM_SELF(This, rm_pmesh, if1)->hdr, a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetName(IDirect3DRMProgressiveMesh *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetName(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::GetClassName. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetClassName(IDirect3DRMProgressiveMesh *This, LPDWORD a0, LPSTR a1) {
+  return rm_obj_GetClassName(&RM_SELF(This, rm_pmesh, if1)->hdr, a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::Load. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_Load(IDirect3DRMProgressiveMesh *This, LPVOID a0, LPVOID a1, D3DRMLOADOPTIONS a2, D3DRMLOADTEXTURECALLBACK a3, LPVOID a4) {
+  return rm_pmesh_Load(RM_SELF(This, rm_pmesh, if1), a0, a1, a2, a3, a4);
+}
+
+/* IDirect3DRMProgressiveMesh::GetLoadStatus. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetLoadStatus(IDirect3DRMProgressiveMesh *This, LPD3DRMPMESHLOADSTATUS a0) {
+  return rm_pmesh_GetLoadStatus(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::SetMinRenderDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetMinRenderDetail(IDirect3DRMProgressiveMesh *This, D3DVALUE a0) {
+  return rm_pmesh_SetMinRenderDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::Abort. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_Abort(IDirect3DRMProgressiveMesh *This, DWORD a0) {
+  return rm_pmesh_Abort(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetFaceDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetFaceDetail(IDirect3DRMProgressiveMesh *This, LPDWORD a0) {
+  return rm_pmesh_GetFaceDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetVertexDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetVertexDetail(IDirect3DRMProgressiveMesh *This, LPDWORD a0) {
+  return rm_pmesh_GetVertexDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::SetFaceDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetFaceDetail(IDirect3DRMProgressiveMesh *This, DWORD a0) {
+  return rm_pmesh_SetFaceDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::SetVertexDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetVertexDetail(IDirect3DRMProgressiveMesh *This, DWORD a0) {
+  return rm_pmesh_SetVertexDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetFaceDetailRange. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetFaceDetailRange(IDirect3DRMProgressiveMesh *This, LPDWORD a0, LPDWORD a1) {
+  return rm_pmesh_GetFaceDetailRange(RM_SELF(This, rm_pmesh, if1), a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::GetVertexDetailRange. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetVertexDetailRange(IDirect3DRMProgressiveMesh *This, LPDWORD a0, LPDWORD a1) {
+  return rm_pmesh_GetVertexDetailRange(RM_SELF(This, rm_pmesh, if1), a0, a1);
+}
+
+/* IDirect3DRMProgressiveMesh::GetDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetDetail(IDirect3DRMProgressiveMesh *This, D3DVALUE FAR * a0) {
+  return rm_pmesh_GetDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::SetDetail. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetDetail(IDirect3DRMProgressiveMesh *This, D3DVALUE a0) {
+  return rm_pmesh_SetDetail(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::RegisterEvents. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_RegisterEvents(IDirect3DRMProgressiveMesh *This, HANDLE a0, DWORD a1, DWORD a2) {
+  return rm_pmesh_RegisterEvents(RM_SELF(This, rm_pmesh, if1), a0, a1, a2);
+}
+
+/* IDirect3DRMProgressiveMesh::CreateMesh. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_CreateMesh(IDirect3DRMProgressiveMesh *This, LPDIRECT3DRMMESH FAR * a0) {
+  rm_mesh *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_pmesh_CreateMesh(RM_SELF(This, rm_pmesh, if1), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
+}
+
+/* IDirect3DRMProgressiveMesh::Duplicate. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_Duplicate(IDirect3DRMProgressiveMesh *This, LPDIRECT3DRMPROGRESSIVEMESH FAR * a0) {
+  rm_pmesh *x0 = NULL;
+  if (!a0)
+    return D3DRMERR_BADVALUE;
+  HRESULT r = rm_pmesh_Duplicate(RM_SELF(This, rm_pmesh, if1), &x0);
+  *a0 = x0 ? &x0->if1 : NULL;
+  return r;
+}
+
+/* IDirect3DRMProgressiveMesh::GetBox. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetBox(IDirect3DRMProgressiveMesh *This, LPD3DRMBOX a0) {
+  return rm_pmesh_GetBox(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::SetQuality. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_SetQuality(IDirect3DRMProgressiveMesh *This, D3DRMRENDERQUALITY a0) {
+  return rm_pmesh_SetQuality(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
+/* IDirect3DRMProgressiveMesh::GetQuality. */
+static HRESULT STDMETHODCALLTYPE t_IDirect3DRMProgressiveMesh_GetQuality(IDirect3DRMProgressiveMesh *This, LPD3DRMRENDERQUALITY a0) {
+  return rm_pmesh_GetQuality(RM_SELF(This, rm_pmesh, if1), a0);
+}
+
 /* The vtable of IDirect3DRM. */
 static const IDirect3DRMVtbl IDirect3DRM_vtbl = {
     t_IDirect3DRM_QueryInterface,
@@ -8019,6 +8180,39 @@ static const IDirect3DRMClippedVisualVtbl IDirect3DRMClippedVisual_vtbl = {
     t_IDirect3DRMClippedVisual_SetPlane,
 };
 
+/* The vtable of IDirect3DRMProgressiveMesh. */
+static const IDirect3DRMProgressiveMeshVtbl IDirect3DRMProgressiveMesh_vtbl = {
+    t_IDirect3DRMProgressiveMesh_QueryInterface,
+    t_IDirect3DRMProgressiveMesh_AddRef,
+    t_IDirect3DRMProgressiveMesh_Release,
+    t_IDirect3DRMProgressiveMesh_Clone,
+    t_IDirect3DRMProgressiveMesh_AddDestroyCallback,
+    t_IDirect3DRMProgressiveMesh_DeleteDestroyCallback,
+    t_IDirect3DRMProgressiveMesh_SetAppData,
+    t_IDirect3DRMProgressiveMesh_GetAppData,
+    t_IDirect3DRMProgressiveMesh_SetName,
+    t_IDirect3DRMProgressiveMesh_GetName,
+    t_IDirect3DRMProgressiveMesh_GetClassName,
+    t_IDirect3DRMProgressiveMesh_Load,
+    t_IDirect3DRMProgressiveMesh_GetLoadStatus,
+    t_IDirect3DRMProgressiveMesh_SetMinRenderDetail,
+    t_IDirect3DRMProgressiveMesh_Abort,
+    t_IDirect3DRMProgressiveMesh_GetFaceDetail,
+    t_IDirect3DRMProgressiveMesh_GetVertexDetail,
+    t_IDirect3DRMProgressiveMesh_SetFaceDetail,
+    t_IDirect3DRMProgressiveMesh_SetVertexDetail,
+    t_IDirect3DRMProgressiveMesh_GetFaceDetailRange,
+    t_IDirect3DRMProgressiveMesh_GetVertexDetailRange,
+    t_IDirect3DRMProgressiveMesh_GetDetail,
+    t_IDirect3DRMProgressiveMesh_SetDetail,
+    t_IDirect3DRMProgressiveMesh_RegisterEvents,
+    t_IDirect3DRMProgressiveMesh_CreateMesh,
+    t_IDirect3DRMProgressiveMesh_Duplicate,
+    t_IDirect3DRMProgressiveMesh_GetBox,
+    t_IDirect3DRMProgressiveMesh_SetQuality,
+    t_IDirect3DRMProgressiveMesh_GetQuality,
+};
+
 /* All the vtables, their kinds, the places of their interfaces and
  * their IIDs. */
 const rm_vtbl_entry rm_vtbls[] = {
@@ -8055,6 +8249,7 @@ const rm_vtbl_entry rm_vtbls[] = {
     {&IDirect3DRMShadow_vtbl, RM_KIND_SHADOW, offsetof(rm_shadow, if1), &IID_IDirect3DRMShadow},
     {&IDirect3DRMShadow2_vtbl, RM_KIND_SHADOW, offsetof(rm_shadow, if2), &IID_IDirect3DRMShadow2},
     {&IDirect3DRMClippedVisual_vtbl, RM_KIND_CLIP, offsetof(rm_clip, if1), &IID_IDirect3DRMClippedVisual},
+    {&IDirect3DRMProgressiveMesh_vtbl, RM_KIND_PMESH, offsetof(rm_pmesh, if1), &IID_IDirect3DRMProgressiveMesh},
     {NULL, 0, 0, NULL}};
 
 /* Puts the vtables of the interfaces into an object of a kind. */

@@ -77,6 +77,8 @@ HRESULT rm_d3drm_CreateObject(rm_d3drm *rm, REFCLSID clsid, LPUNKNOWN outer, REF
     o = (rm_obj *)rm_shadow_new(rm);
   else if (rm_guid_eq(c, &CLSID_CDirect3DRMClippedVisual))
     o = (rm_obj *)rm_clip_new(rm);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMProgressiveMesh))
+    o = (rm_obj *)rm_pmesh_new(rm);
   else
     return CLASS_E_CLASSNOTAVAILABLE;
   if (!o)
