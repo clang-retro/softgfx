@@ -1,6 +1,6 @@
 # Direct3D
 
-`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 5
+`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 3 and 5
 (`d3d.h`, `d3dtypes.h` and `d3dcaps.h`). It draws with
 [softgl](https://github.com/clang-retro/softgl).
 
@@ -14,7 +14,10 @@
 | `IDirect3DMaterial2` | Implemented |
 | `IDirect3DTexture2` | Implemented, but mipmaps |
 | `IDirect3DLight` | Implemented |
-| `IDirect3D`, `IDirect3DDevice` and execute buffers (DirectX 3) | Not yet |
+| `IDirect3D` (DirectX 3) | Implemented |
+| `IDirect3DDevice` (DirectX 3) | Implemented, but `Pick` |
+| `IDirect3DExecuteBuffer` | Implemented, but `Validate` |
+| `IDirect3DViewport`, `IDirect3DMaterial`, `IDirect3DTexture` (DirectX 3) | Implemented, as the DirectX 5 interfaces |
 | `IDirect3D3`, `IDirect3D7` and their devices (DirectX 6 and 7) | Not yet |
 
 ## How to get the interfaces
@@ -32,6 +35,20 @@
    viewport.
 7. For a texture, make a surface with `DDSCAPS_TEXTURE`. Call
    `QueryInterface` of the surface with `IID_IDirect3DTexture2`.
+
+DirectX 3 programs get the interfaces in a different way:
+
+1. Call `QueryInterface` of `IDirectDraw` with `IID_IDirect3D`.
+2. Call `QueryInterface` of the render target with the GUID of the
+   device (`IID_IDirect3DHALDevice` or `IID_IDirect3DRGBDevice`). The
+   result is an `IDirect3DDevice`.
+3. For a texture, call `QueryInterface` of the surface with
+   `IID_IDirect3DTexture`.
+
+Each object has the two interfaces. For example, `QueryInterface` of
+an `IDirect3DDevice2` with `IID_IDirect3DDevice` gives the
+`IDirect3DDevice` of the same device. A handle (material, texture or
+matrix) is the same for the two interfaces.
 
 ## Linking
 
@@ -82,6 +99,50 @@ DirectDraw before `main` starts. The compiler must be GCC or Clang.
 - `TransformVertices` uses the matrices of the device. It does not
   write `lpHOut`.
 
+## Execute buffers
+
+An execute buffer holds vertices and instructions. Do these steps:
+
+1. Call `CreateExecuteBuffer` of `IDirect3DDevice`. Set
+   `D3DDEB_BUFSIZE` and `dwBufferSize` (16 MB maximum).
+2. Call `Lock`. Write the vertices and the instructions to `lpData`.
+   Call `Unlock`.
+3. Call `SetExecuteData`. Give the vertex offset, the vertex count, the
+   instruction offset and the instruction length. Each vertex is 32
+   bytes.
+4. Call `Execute` between `BeginScene` and `EndScene`. Give a viewport
+   of the device.
+
+`Execute` uses the given viewport and its lights. After `Execute`, the
+current viewport of the device does not change.
+
+| Instruction | How softgfx runs it |
+| --- | --- |
+| `D3DOP_PROCESSVERTICES` | Transforms the vertices on the CPU. Writes screen vertices (`D3DTLVERTEX`) to the vertex array of the device, from `wDest`. `TRANSFORMLIGHT` reads `D3DVERTEX` and lights it. `TRANSFORM` reads `D3DLVERTEX`. `COPY` reads `D3DTLVERTEX`. |
+| `D3DOP_TRIANGLE`, `D3DOP_LINE`, `D3DOP_POINT` | Draws the screen vertices of the vertex array. The edge flags of the triangles are not used. |
+| `D3DOP_SPAN` | Draws each span as a row of points |
+| `D3DOP_MATRIXLOAD`, `D3DOP_MATRIXMULTIPLY` | Changes a matrix of `CreateMatrix`. `MATRIXMULTIPLY` sets the destination to source 1 x source 2. |
+| `D3DOP_STATETRANSFORM` | Sets the world, view or projection matrix to a matrix handle. A later change of that matrix also changes the transform. |
+| `D3DOP_STATELIGHT`, `D3DOP_STATERENDER` | Sets a light state or a render state |
+| `D3DOP_TEXTURELOAD` | Copies the source texture to the destination texture |
+| `D3DOP_SETSTATUS` | Sets the status and the extents |
+| `D3DOP_BRANCHFORWARD` | Compares the status with `dwMask` and `dwValue`. When the branch is taken, the next instruction is at `dwOffset` bytes from the start of the branch instruction. An offset of 0 stops the buffer. |
+| `D3DOP_EXIT` | Stops the buffer |
+
+- An unknown instruction, or a vertex index out of range, stops the
+  buffer. `Execute` then gives `D3DERR_EXECUTE_FAILED`.
+- `D3DOP_PROCESSVERTICES` sets the clip flags of the status
+  (`D3DSTATUS_CLIPUNIONALL` and `D3DSTATUS_CLIPINTERSECTIONALL`). With
+  `D3DPROCESSVERTICES_UPDATEEXTENTS`, it also adds the vertices to the
+  extents. `GetExecuteData` gives the status.
+- With lighting, the vertex fog of the light states (`FOGMODE`,
+  `FOGSTART`, `FOGEND`, `FOGDENSITY`) goes into the alpha of the
+  specular color.
+- softgl clips the triangles. The `D3DEXECUTE_CLIPPED` and
+  `D3DEXECUTE_UNCLIPPED` flags have no effect.
+- `Validate` gives `DDERR_UNSUPPORTED`. `Optimize` does nothing.
+- `Pick` does nothing, and `GetPickRecords` gives no records.
+
 ## Lights and materials
 
 - A viewport uses its first 8 active lights.
@@ -125,5 +186,8 @@ DirectDraw before `main` starts. The compiler must be GCC or Clang.
 
 ## Example
 
-`examples/d3dcube.c` sets a 16-bit mode and draws a cube with a texture
-and a light, and a band of screen vertices with alpha blending.
+- `examples/d3dcube.c` sets a 16-bit mode and draws a cube with a
+  texture and a light, and a band of screen vertices with alpha
+  blending (DirectX 5).
+- `examples/d3dexec.c` draws a cube with a texture and a light with
+  one execute buffer (DirectX 3).

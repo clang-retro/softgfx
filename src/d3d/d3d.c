@@ -93,6 +93,7 @@ void d3d_device_desc(D3DDEVICEDESC *d, int hw) {
 /* Gives the object of an IDirect3D2 pointer. */
 #define D3DOBJ(p) ((d3d_object *)(void *)(p))
 
+/* Gives an interface of the object. */
 static HRESULT STDMETHODCALLTYPE d3d_QueryInterface(IDirect3D2 FAR *This, REFIID riid,
                                                     LPVOID FAR *ppv);
 
@@ -244,18 +245,142 @@ static HRESULT STDMETHODCALLTYPE d3d_QueryInterface(IDirect3D2 FAR *This, REFIID
     *ppv = &d->iface;
     return D3D_OK;
   }
+  if (d3d_guid_equal(g, &IID_IDirect3D)) {
+    d->ref++;
+    *ppv = &d->iface1;
+    return D3D_OK;
+  }
   return d->dd->iface1.lpVtbl->QueryInterface(&d->dd->iface1, riid, ppv);
 }
 
-/* Makes the IDirect3D2 object of dd. */
-HRESULT d3d_create(dd_object *dd, void **ppv) {
+/* The methods of IDirect3D (DirectX 3). They call the methods of
+ * IDirect3D2. */
+
+/* Gives the object of an IDirect3D pointer. */
+#define D3DOBJ1(p) ((d3d_object *)(void *)((char *)(p)-offsetof(d3d_object, iface1)))
+
+/* Gives an interface of the object (the version 1 interface). */
+static HRESULT STDMETHODCALLTYPE d3d1_QueryInterface(IDirect3D FAR *This, REFIID riid,
+                                                     LPVOID FAR *ppv) {
+  return d3d_QueryInterface(&D3DOBJ1(This)->iface, riid, ppv);
+}
+
+/* Adds a reference to the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE d3d1_AddRef(IDirect3D FAR *This) {
+  return d3d_AddRef(&D3DOBJ1(This)->iface);
+}
+
+/* Removes a reference from the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE d3d1_Release(IDirect3D FAR *This) {
+  return d3d_Release(&D3DOBJ1(This)->iface);
+}
+
+/* The object is ready when it is made. */
+static HRESULT STDMETHODCALLTYPE d3d1_Initialize(IDirect3D FAR *This, REFIID riid) {
+  (void)This;
+  (void)riid;
+  return DDERR_ALREADYINITIALIZED;
+}
+
+/* IDirect3D::EnumDevices. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE d3d1_EnumDevices(IDirect3D FAR *This, LPD3DENUMDEVICESCALLBACK cb,
+                                                  LPVOID ctx) {
+  return d3d_EnumDevices(&D3DOBJ1(This)->iface, cb, ctx);
+}
+
+/* IDirect3D::CreateLight. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE d3d1_CreateLight(IDirect3D FAR *This, LPDIRECT3DLIGHT FAR *out,
+                                                  IUnknown FAR *outer) {
+  return d3d_CreateLight(&D3DOBJ1(This)->iface, out, outer);
+}
+
+/* Makes a material and gives its IDirect3DMaterial interface. */
+static HRESULT STDMETHODCALLTYPE d3d1_CreateMaterial(IDirect3D FAR *This,
+                                                     LPDIRECT3DMATERIAL FAR *out,
+                                                     IUnknown FAR *outer) {
+  LPDIRECT3DMATERIAL2 m;
+  HRESULT hr;
+  (void)This;
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  if (outer)
+    return CLASS_E_NOAGGREGATION;
+  hr = d3d_material_create(&m);
+  if (FAILED(hr))
+    return hr;
+  *out = &((d3d_material *)(void *)m)->iface1;
+  return D3D_OK;
+}
+
+/* Makes a viewport and gives its IDirect3DViewport interface. */
+static HRESULT STDMETHODCALLTYPE d3d1_CreateViewport(IDirect3D FAR *This,
+                                                     LPDIRECT3DVIEWPORT FAR *out,
+                                                     IUnknown FAR *outer) {
+  LPDIRECT3DVIEWPORT2 v;
+  HRESULT hr;
+  (void)This;
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  if (outer)
+    return CLASS_E_NOAGGREGATION;
+  hr = d3d_viewport_create(&v);
+  if (FAILED(hr))
+    return hr;
+  *out = &((d3d_viewport *)(void *)v)->iface1;
+  return D3D_OK;
+}
+
+/* IDirect3D::FindDevice. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE d3d1_FindDevice(IDirect3D FAR *This, LPD3DFINDDEVICESEARCH s,
+                                                 LPD3DFINDDEVICERESULT r) {
+  return d3d_FindDevice(&D3DOBJ1(This)->iface, s, r);
+}
+
+static const IDirect3DVtbl d3d1_vtbl = {
+    d3d1_QueryInterface, d3d1_AddRef,          d3d1_Release,
+    d3d1_Initialize,     d3d1_EnumDevices,     d3d1_CreateLight,
+    d3d1_CreateMaterial, d3d1_CreateViewport,  d3d1_FindDevice};
+
+/* Gives 1 when guid is the IID of a device type. */
+int d3d_is_device_guid(const GUID *guid) {
+  return d3d_guid_equal(guid, &IID_IDirect3DRGBDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DHALDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DMMXDevice) ||
+         d3d_guid_equal(guid, &IID_IDirect3DRampDevice);
+}
+
+/* Makes a device for the surface s and gives IDirect3DDevice. */
+HRESULT d3d_device_query(dd_surface *s, const GUID *guid, void **ppv) {
+  IDirect3D2 FAR *d3d;
+  LPDIRECT3DDEVICE2 dev;
+  HRESULT hr;
+  if (!s->dd)
+    return D3DERR_INVALID_DEVICE;
+  hr = d3d_create(s->dd, 0, (void **)&d3d);
+  if (FAILED(hr))
+    return hr;
+  hr = d3d_device_create(D3DOBJ(d3d), guid, s, &dev);
+  /* The device keeps its own reference to the Direct3D object. */
+  d3d_Release(d3d);
+  if (FAILED(hr))
+    return hr;
+  *ppv = &((d3d_device *)(void *)dev)->iface1;
+  return D3D_OK;
+}
+
+/* Makes the Direct3D object of dd. */
+HRESULT d3d_create(dd_object *dd, int v1, void **ppv) {
   d3d_object *d = (d3d_object *)calloc(1, sizeof(*d));
   if (!d)
     return E_OUTOFMEMORY;
-  d->iface.lpVtbl = (void *)&d3d_vtbl; /* const in some headers only */
+  d->iface.lpVtbl = (void *)&d3d_vtbl;   /* const in some headers only */
+  d->iface1.lpVtbl = (void *)&d3d1_vtbl; /* const in some headers only */
   d->ref = 1;
   d->dd = dd;
   dd->iface1.lpVtbl->AddRef(&dd->iface1);
-  *ppv = &d->iface;
+  if (v1)
+    *ppv = &d->iface1;
+  else
+    *ppv = &d->iface;
   return D3D_OK;
 }

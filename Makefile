@@ -64,7 +64,7 @@ endif
 CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c src/platform/$(BACKEND).c
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
-D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/guids.c
+D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/guids.c
 
 # The libraries and the system libraries of a Direct3D program.
 D3D_LINK = $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
@@ -89,7 +89,7 @@ ifeq ($(WING),1)
 EXAMPLES += $(OUT)/examples/wingdemo$(EXE)
 endif
 ifeq ($(D3D),1)
-EXAMPLES += $(OUT)/examples/d3dcube$(EXE)
+EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE)
 endif
 
 HEADERS := $(wildcard include/*.h src/*.h src/*/*.h)
@@ -123,7 +123,7 @@ $(OUT)/libsgfx-d3d.a: $(call obj,$(D3D_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
-$(OUT)/examples/d3dcube$(EXE): examples/d3dcube.c $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+$(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE): $(OUT)/examples/%$(EXE): examples/%.c $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(D3D_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D3D_LIBS) $(LDLIBS) -o $@
 

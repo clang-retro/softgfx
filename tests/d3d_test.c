@@ -456,6 +456,370 @@ static void test_pipeline(LPDIRECTDRAW dd) {
   CHECK(d3d->lpVtbl->Release(d3d) == 0);
 }
 
+/* Writes the instructions of an execute buffer. */
+typedef struct writer {
+  BYTE *base;
+  BYTE *p;
+} writer;
+
+/* Writes an instruction header with count items of size bytes. */
+static void op(writer *w, BYTE opcode, BYTE size, WORD count) {
+  D3DINSTRUCTION i;
+  i.bOpcode = opcode;
+  i.bSize = size;
+  i.wCount = count;
+  memcpy(w->p, &i, sizeof(i));
+  w->p += sizeof(i);
+}
+
+/* Writes size bytes of data. */
+static void put(writer *w, const void *data, size_t size) {
+  memcpy(w->p, data, size);
+  w->p += size;
+}
+
+/* Writes one state instruction (D3DOP_STATETRANSFORM, D3DOP_STATELIGHT
+ * or D3DOP_STATERENDER). */
+static void state(writer *w, BYTE opcode, DWORD type, DWORD value) {
+  DWORD st[2];
+  st[0] = type;
+  st[1] = value;
+  op(w, opcode, sizeof(D3DSTATE), 1);
+  put(w, st, sizeof(st));
+}
+
+/* Writes one D3DOP_PROCESSVERTICES item. */
+static void process(writer *w, DWORD flags, WORD start, WORD dest, DWORD count) {
+  D3DPROCESSVERTICES pv;
+  memset(&pv, 0, sizeof(pv));
+  pv.dwFlags = flags;
+  pv.wStart = start;
+  pv.wDest = dest;
+  pv.dwCount = count;
+  op(w, D3DOP_PROCESSVERTICES, sizeof(pv), 1);
+  put(w, &pv, sizeof(pv));
+}
+
+/* Writes the two triangles of the square 0, 1, 2, 3 (clockwise on the
+ * screen). */
+static void square(writer *w) {
+  D3DTRIANGLE t[2];
+  memset(t, 0, sizeof(t));
+  t[0].v1 = 0;
+  t[0].v2 = 1;
+  t[0].v3 = 2;
+  t[0].wFlags = D3DTRIFLAG_START;
+  t[1].v1 = 2;
+  t[1].v2 = 1;
+  t[1].v3 = 3;
+  t[1].wFlags = D3DTRIFLAG_ODD;
+  op(w, D3DOP_TRIANGLE, sizeof(D3DTRIANGLE), 2);
+  put(w, t, sizeof(t));
+}
+
+/* Writes D3DOP_EXIT and gives the length of the instructions. */
+static DWORD finish(writer *w) {
+  op(w, D3DOP_EXIT, 0, 0);
+  return (DWORD)(w->p - w->base);
+}
+
+/* Sets the execute data of eb: count vertices at offset 0, then the
+ * instructions at ioff with the length ilen. */
+static HRESULT set_data(LPDIRECT3DEXECUTEBUFFER eb, DWORD count, DWORD ioff, DWORD ilen) {
+  D3DEXECUTEDATA ed;
+  memset(&ed, 0, sizeof(ed));
+  ed.dwSize = sizeof(ed);
+  ed.dwVertexOffset = 0;
+  ed.dwVertexCount = count;
+  ed.dwInstructionOffset = ioff;
+  ed.dwInstructionLength = ilen;
+  return eb->lpVtbl->SetExecuteData(eb, &ed);
+}
+
+/* Locks eb and gives its memory, or NULL. */
+static BYTE *lock(LPDIRECT3DEXECUTEBUFFER eb) {
+  D3DEXECUTEBUFFERDESC d;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  if (eb->lpVtbl->Lock(eb, &d) != D3D_OK)
+    return NULL;
+  CHECK(d.dwBufferSize == 4096);
+  return (BYTE *)d.lpData;
+}
+
+/* Clears the target of vp with its background material. */
+static void clear1(LPDIRECT3DVIEWPORT vp) {
+  D3DRECT r;
+  r.x1 = 0;
+  r.y1 = 0;
+  r.x2 = RT;
+  r.y2 = RT;
+  CHECK(vp->lpVtbl->Clear(vp, 1, &r, D3DCLEAR_TARGET) == D3D_OK);
+}
+
+/* Tests the interfaces of DirectX 3 and the execute buffers: the device
+ * of a surface, the matrix handles, the states, the transform and
+ * lighting of the vertices, the draw instructions, the status and the
+ * branches. */
+static void test_execute(LPDIRECTDRAW dd) {
+  LPDIRECT3D d3d, d3d_back = NULL;
+  LPDIRECT3DDEVICE dev = NULL;
+  LPDIRECT3DVIEWPORT vp, vp_next = NULL;
+  LPDIRECT3DMATERIAL mat, bg;
+  LPDIRECT3DLIGHT light;
+  LPDIRECT3DEXECUTEBUFFER eb, eb2;
+  LPDIRECT3DTEXTURE tex = NULL;
+  LPDIRECTDRAWSURFACE rt, ts;
+  D3DEXECUTEBUFFERDESC ebd;
+  D3DEXECUTEDATA ed;
+  D3DVIEWPORT v1;
+  D3DMATERIAL m;
+  D3DLIGHT l;
+  D3DMATERIALHANDLE mh, bgh;
+  D3DTEXTUREHANDLE th;
+  D3DMATRIXHANDLE hw, hv, hp, hs;
+  D3DMATRIX id, sc, got;
+  D3DVERTEX q[4];
+  D3DTLVERTEX tq[4];
+  D3DSTATUS st;
+  D3DBRANCH br;
+  D3DMATRIXMULTIPLY mm;
+  writer w;
+  BYTE *data;
+  DWORD ilen;
+  int i;
+
+  CHECK(dd->lpVtbl->QueryInterface(dd, &IID_IDirect3D, (void **)&d3d) == DD_OK);
+  if (!d3d)
+    return;
+  rt = surface(dd, RT, RT, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE, NULL);
+
+  /* DirectX 3 gets the device from the surface. */
+  CHECK(rt->lpVtbl->QueryInterface(rt, &IID_IDirect3DRGBDevice, (void **)&dev) == DD_OK);
+  if (!dev)
+    return;
+  CHECK(dev->lpVtbl->GetDirect3D(dev, &d3d_back) == D3D_OK && d3d_back != NULL);
+  if (d3d_back)
+    d3d_back->lpVtbl->Release(d3d_back);
+
+  CHECK(d3d->lpVtbl->CreateViewport(d3d, &vp, NULL) == D3D_OK);
+  CHECK(dev->lpVtbl->AddViewport(dev, vp) == D3D_OK);
+  CHECK(dev->lpVtbl->NextViewport(dev, NULL, &vp_next, D3DNEXT_HEAD) == D3D_OK);
+  CHECK(vp_next == vp);
+  if (vp_next)
+    vp_next->lpVtbl->Release(vp_next);
+  memset(&v1, 0, sizeof(v1));
+  v1.dwSize = sizeof(v1);
+  v1.dwWidth = RT;
+  v1.dwHeight = RT;
+  v1.dvScaleX = RT / 2;
+  v1.dvScaleY = RT / 2;
+  v1.dvMaxX = 1.0f;
+  v1.dvMaxY = 1.0f;
+  v1.dvMaxZ = 1.0f;
+  CHECK(vp->lpVtbl->SetViewport(vp, &v1) == D3D_OK);
+
+  /* A blue background and a white material. */
+  CHECK(d3d->lpVtbl->CreateMaterial(d3d, &bg, NULL) == D3D_OK);
+  memset(&m, 0, sizeof(m));
+  m.dwSize = sizeof(m);
+  m.diffuse.b = m.diffuse.a = 1.0f;
+  CHECK(bg->lpVtbl->SetMaterial(bg, &m) == D3D_OK);
+  CHECK(bg->lpVtbl->GetHandle(bg, dev, &bgh) == D3D_OK);
+  CHECK(vp->lpVtbl->SetBackground(vp, bgh) == D3D_OK);
+  CHECK(d3d->lpVtbl->CreateMaterial(d3d, &mat, NULL) == D3D_OK);
+  m.diffuse.r = m.diffuse.g = 1.0f;
+  CHECK(mat->lpVtbl->SetMaterial(mat, &m) == D3D_OK);
+  CHECK(mat->lpVtbl->GetHandle(mat, dev, &mh) == D3D_OK);
+  CHECK(mat->lpVtbl->Reserve(mat) == D3D_OK);
+  CHECK(mat->lpVtbl->Unreserve(mat) == D3D_OK);
+
+  /* A red light that points into the screen. */
+  CHECK(d3d->lpVtbl->CreateLight(d3d, &light, NULL) == D3D_OK);
+  memset(&l, 0, sizeof(l));
+  l.dwSize = sizeof(l);
+  l.dltType = D3DLIGHT_DIRECTIONAL;
+  l.dcvColor.r = 1.0f;
+  l.dvDirection.z = 1.0f;
+  CHECK(light->lpVtbl->SetLight(light, &l) == D3D_OK);
+  CHECK(vp->lpVtbl->AddLight(vp, light) == D3D_OK);
+
+  /* The matrix handles. */
+  memset(&id, 0, sizeof(id));
+  id._11 = id._22 = id._33 = id._44 = 1.0f;
+  sc = id;
+  sc._11 = sc._22 = 0.5f;
+  CHECK(dev->lpVtbl->CreateMatrix(dev, &hw) == D3D_OK);
+  CHECK(dev->lpVtbl->CreateMatrix(dev, &hv) == D3D_OK);
+  CHECK(dev->lpVtbl->CreateMatrix(dev, &hp) == D3D_OK);
+  CHECK(dev->lpVtbl->CreateMatrix(dev, &hs) == D3D_OK);
+  CHECK(hw && hv && hp && hs && hw != hv);
+  CHECK(dev->lpVtbl->SetMatrix(dev, hw, &id) == D3D_OK);
+  CHECK(dev->lpVtbl->SetMatrix(dev, hv, &id) == D3D_OK);
+  CHECK(dev->lpVtbl->SetMatrix(dev, hp, &id) == D3D_OK);
+  CHECK(dev->lpVtbl->SetMatrix(dev, hs, &sc) == D3D_OK);
+  CHECK(dev->lpVtbl->GetMatrix(dev, hs, &got) == D3D_OK && got._11 == 0.5f && got._44 == 1.0f);
+  CHECK(dev->lpVtbl->GetMatrix(dev, 999, &got) == DDERR_INVALIDPARAMS);
+
+  memset(&ebd, 0, sizeof(ebd));
+  ebd.dwSize = sizeof(ebd);
+  ebd.dwFlags = D3DDEB_BUFSIZE;
+  ebd.dwBufferSize = 4096;
+  CHECK(dev->lpVtbl->CreateExecuteBuffer(dev, &ebd, &eb, NULL) == D3D_OK);
+  CHECK(dev->lpVtbl->CreateExecuteBuffer(dev, &ebd, &eb2, NULL) == D3D_OK);
+
+  /* 1. Screen vertices: D3DPROCESSVERTICES_COPY and two triangles. */
+  data = lock(eb);
+  CHECK(data != NULL);
+  CHECK(lock(eb) == NULL);
+  tl(&tq[0], 16, 16, 0.5f, 0xFF00FF00UL, 0, 0);
+  tl(&tq[1], 48, 16, 0.5f, 0xFF00FF00UL, 1, 0);
+  tl(&tq[2], 16, 48, 0.5f, 0xFF00FF00UL, 0, 1);
+  tl(&tq[3], 48, 48, 0.5f, 0xFF00FF00UL, 1, 1);
+  memcpy(data, tq, sizeof(tq));
+  w.base = w.p = data + 256;
+  process(&w, D3DPROCESSVERTICES_COPY, 0, 0, 4);
+  square(&w);
+  ilen = finish(&w);
+  CHECK(eb->lpVtbl->Unlock(eb) == D3D_OK);
+  CHECK(eb->lpVtbl->Unlock(eb) == D3DERR_EXECUTE_NOT_LOCKED);
+  CHECK(set_data(eb, 4, 256, 5000) == DDERR_INVALIDPARAMS);
+  CHECK(set_data(eb, 200, 256, ilen) == DDERR_INVALIDPARAMS);
+  CHECK(set_data(eb, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->BeginScene(dev) == D3D_OK);
+  clear1(vp);
+  CHECK(dev->lpVtbl->Execute(dev, eb, vp, D3DEXECUTE_CLIPPED) == D3D_OK);
+  CHECK(dev->lpVtbl->EndScene(dev) == D3D_OK);
+  CHECK(pixel(rt, 32, 32) == 0x07E0);
+  CHECK(pixel(rt, 8, 8) == 0x001F);
+
+  /* 2. Model vertices: the matrix states, the material, D3DOP_
+   * PROCESSVERTICES with lighting and a matrix multiply. The square is
+   * from -0.5 to 0.5 and the normals point to the camera (-z). */
+  data = lock(eb);
+  for (i = 0; i < 4; i++) {
+    memset(&q[i], 0, sizeof(q[i]));
+    q[i].x = (i & 1) ? 0.5f : -0.5f;
+    q[i].y = (i & 2) ? -0.5f : 0.5f;
+    q[i].z = 0.5f;
+    q[i].nz = -1.0f;
+  }
+  memcpy(data, q, sizeof(q));
+  w.base = w.p = data + 256;
+  state(&w, D3DOP_STATETRANSFORM, D3DTRANSFORMSTATE_WORLD, hw);
+  state(&w, D3DOP_STATETRANSFORM, D3DTRANSFORMSTATE_VIEW, hv);
+  state(&w, D3DOP_STATETRANSFORM, D3DTRANSFORMSTATE_PROJECTION, hp);
+  state(&w, D3DOP_STATELIGHT, D3DLIGHTSTATE_MATERIAL, mh);
+  state(&w, D3DOP_STATERENDER, D3DRENDERSTATE_ZENABLE, FALSE);
+  st.dwFlags = D3DSETSTATUS_ALL;
+  st.dwStatus = 0;
+  st.drExtent.x1 = st.drExtent.y1 = st.drExtent.x2 = st.drExtent.y2 = 0;
+  op(&w, D3DOP_SETSTATUS, sizeof(st), 1);
+  put(&w, &st, sizeof(st));
+  process(&w, D3DPROCESSVERTICES_TRANSFORMLIGHT | D3DPROCESSVERTICES_UPDATEEXTENTS, 0, 0, 4);
+  square(&w);
+  ilen = finish(&w);
+  CHECK(dev->lpVtbl->Execute(dev, eb, vp, D3DEXECUTE_CLIPPED) == D3DERR_EXECUTE_LOCKED);
+  CHECK(eb->lpVtbl->Unlock(eb) == D3D_OK);
+  CHECK(set_data(eb, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->BeginScene(dev) == D3D_OK);
+  clear1(vp);
+  CHECK(dev->lpVtbl->Execute(dev, eb, vp, D3DEXECUTE_CLIPPED) == D3D_OK);
+  CHECK(dev->lpVtbl->EndScene(dev) == D3D_OK);
+  CHECK(pixel(rt, 32, 32) == 0xF800);
+  CHECK(pixel(rt, 20, 20) == 0xF800);
+  CHECK(pixel(rt, 8, 8) == 0x001F);
+  memset(&ed, 0, sizeof(ed));
+  ed.dwSize = sizeof(ed);
+  CHECK(eb->lpVtbl->GetExecuteData(eb, &ed) == D3D_OK);
+  CHECK((ed.dsStatus.dwStatus & D3DSTATUS_CLIPUNIONALL) == 0);
+  CHECK(ed.dsStatus.drExtent.x1 == 16 && ed.dsStatus.drExtent.y1 == 16);
+  CHECK(ed.dsStatus.drExtent.x2 == 49 && ed.dsStatus.drExtent.y2 == 49);
+
+  /* 3. The world matrix becomes scale x world (a quarter of the screen
+   * from 24 to 40). */
+  data = lock(eb2);
+  memcpy(data, q, sizeof(q));
+  w.base = w.p = data + 256;
+  mm.hDestMatrix = hw;
+  mm.hSrcMatrix1 = hs;
+  mm.hSrcMatrix2 = hw;
+  op(&w, D3DOP_MATRIXMULTIPLY, sizeof(mm), 1);
+  put(&w, &mm, sizeof(mm));
+  process(&w, D3DPROCESSVERTICES_TRANSFORMLIGHT, 0, 0, 4);
+  square(&w);
+  ilen = finish(&w);
+  CHECK(eb2->lpVtbl->Unlock(eb2) == D3D_OK);
+  CHECK(set_data(eb2, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->BeginScene(dev) == D3D_OK);
+  clear1(vp);
+  CHECK(dev->lpVtbl->Execute(dev, eb2, vp, D3DEXECUTE_CLIPPED) == D3D_OK);
+  CHECK(dev->lpVtbl->EndScene(dev) == D3D_OK);
+  CHECK(pixel(rt, 32, 32) == 0xF800);
+  CHECK(pixel(rt, 20, 20) == 0x001F);
+  CHECK(dev->lpVtbl->GetMatrix(dev, hw, &got) == D3D_OK && got._11 == 0.5f);
+
+  /* 4. A branch that is always taken jumps over the draw. */
+  data = lock(eb2);
+  w.base = w.p = data + 256;
+  process(&w, D3DPROCESSVERTICES_TRANSFORMLIGHT, 0, 0, 4);
+  memset(&br, 0, sizeof(br));
+  br.dwMask = 0;
+  br.dwValue = 0;
+  br.dwOffset = sizeof(D3DINSTRUCTION) + sizeof(br) + sizeof(D3DINSTRUCTION) +
+                2 * sizeof(D3DTRIANGLE);
+  op(&w, D3DOP_BRANCHFORWARD, sizeof(br), 1);
+  put(&w, &br, sizeof(br));
+  square(&w);
+  ilen = finish(&w);
+  CHECK(eb2->lpVtbl->Unlock(eb2) == D3D_OK);
+  CHECK(set_data(eb2, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->BeginScene(dev) == D3D_OK);
+  clear1(vp);
+  CHECK(dev->lpVtbl->Execute(dev, eb2, vp, D3DEXECUTE_CLIPPED) == D3D_OK);
+  CHECK(dev->lpVtbl->EndScene(dev) == D3D_OK);
+  CHECK(pixel(rt, 32, 32) == 0x001F);
+
+  /* 5. An unknown instruction and a bad vertex range fail. */
+  data = lock(eb2);
+  w.base = w.p = data + 256;
+  op(&w, 99, 0, 0);
+  ilen = finish(&w);
+  CHECK(eb2->lpVtbl->Unlock(eb2) == D3D_OK);
+  CHECK(set_data(eb2, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->Execute(dev, eb2, vp, D3DEXECUTE_CLIPPED) == D3DERR_EXECUTE_FAILED);
+  data = lock(eb2);
+  w.base = w.p = data + 256;
+  process(&w, D3DPROCESSVERTICES_TRANSFORM, 2, 0, 4);
+  ilen = finish(&w);
+  CHECK(eb2->lpVtbl->Unlock(eb2) == D3D_OK);
+  CHECK(set_data(eb2, 4, 256, ilen) == D3D_OK);
+  CHECK(dev->lpVtbl->Execute(dev, eb2, vp, D3DEXECUTE_CLIPPED) == D3DERR_EXECUTE_FAILED);
+
+  /* The texture interface of DirectX 3. */
+  ts = surface(dd, 8, 8, DDSCAPS_TEXTURE, NULL);
+  CHECK(ts->lpVtbl->QueryInterface(ts, &IID_IDirect3DTexture, (void **)&tex) == DD_OK);
+  if (tex) {
+    CHECK(tex->lpVtbl->GetHandle(tex, dev, &th) == D3D_OK && th != 0);
+    CHECK(tex->lpVtbl->Unload(tex) == D3D_OK);
+    tex->lpVtbl->Release(tex);
+  }
+  CHECK(ts->lpVtbl->Release(ts) == 0);
+
+  CHECK(dev->lpVtbl->DeleteMatrix(dev, hs) == D3D_OK);
+  CHECK(dev->lpVtbl->DeleteMatrix(dev, hs) == DDERR_INVALIDPARAMS);
+  CHECK(eb->lpVtbl->Release(eb) == 0);
+  CHECK(eb2->lpVtbl->Release(eb2) == 0);
+  light->lpVtbl->Release(light);
+  mat->lpVtbl->Release(mat);
+  bg->lpVtbl->Release(bg);
+  vp->lpVtbl->Release(vp);
+  CHECK(dev->lpVtbl->Release(dev) == 0);
+  CHECK(rt->lpVtbl->Release(rt) == 0);
+  CHECK(d3d->lpVtbl->Release(d3d) == 0);
+}
+
+/* Runs the tests. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3d test", 320, 200);
   LPDIRECTDRAW dd = NULL;
@@ -466,6 +830,7 @@ int main(void) {
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);
     test_draw(dd);
     test_pipeline(dd);
+    test_execute(dd);
     CHECK(dd->lpVtbl->Release(dd) == 0);
     SgfxDestroyWindow(hwnd);
   }
