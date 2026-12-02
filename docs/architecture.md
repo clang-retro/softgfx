@@ -75,6 +75,29 @@ function: DirectDraw calls it before it uses the pixels, and the
 Direct3D device writes what it drew. Refer to
 [direct3d.md](direct3d.md).
 
+## Direct3D retained mode
+
+`src/d3drm/` implements `d3drm.h` on the public Direct3D interfaces
+(`IDirect3D2`, `IDirect3DDevice2` and `IDirect3DViewport3`). It does not
+use the internal data of `src/d3d/`.
+
+- `tools/gen-d3drm.py` makes the headers `d3drm.h`, `d3drmobj.h` and
+  `d3drmwin.h`, and the files `src/d3drm/thunks.c` and
+  `src/d3drm/thunks.h`. `include/d3drmdef.h` is not generated.
+- Each object is a structure. Its first field is an `rm_obj`. The other
+  interface pointers of the object (for example `IDirect3DRMFrame2`
+  and `IDirect3DRMFrame3`) are fields of the structure.
+- A thunk in `thunks.c` finds the object of an interface pointer and
+  calls an internal function `rm_<kind>_<Method>`. One internal
+  function serves all the versions of a method.
+- The table `rm_vtbls` gives the kind of object and the offset for
+  each vtable. `QueryInterface` uses it.
+- `render.c` goes through the frame tree. It calculates the lights
+  of the vertices in world space and draws `D3DLVERTEX` vertices with
+  `DrawIndexedPrimitive`.
+
+Refer to [direct3drm.md](direct3drm.md).
+
 ## Glide
 
 `src/glide/` implements `glide.h` and `glideutl.h` on softgl and the
@@ -117,6 +140,7 @@ systems that are not Windows.
 | `include/wing.h` | WinG 1.0 |
 | `include/ddraw.h` | DirectDraw of DirectX 3 to 7 |
 | `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
+| `include/d3drm.h`, `include/d3drmobj.h`, `include/d3drmdef.h`, `include/d3drmwin.h` | Direct3D retained mode of DirectX 3 to 7 |
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |
 | `include/glide.h`, `include/glideutl.h`, `include/3dfx.h`, `include/sst1vid.h`, `include/glidesys.h` | Glide 2.x |

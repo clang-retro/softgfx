@@ -84,6 +84,9 @@ DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/formats.c src/
 DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c
+D3DRM_SRCS := src/d3drm/d3drm.c src/d3drm/object.c src/d3drm/math.c src/d3drm/frame.c \
+  src/d3drm/face.c src/d3drm/mb.c src/d3drm/mesh.c src/d3drm/light.c src/d3drm/texture.c \
+  src/d3drm/device.c src/d3drm/viewport.c src/d3drm/render.c src/d3drm/thunks.c src/d3drm/guids.c
 GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
   src/glide/gu.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
@@ -96,6 +99,9 @@ DPLAY_LIBS ?=
 # The libraries and the system libraries of a Direct3D program.
 D3D_LINK = $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
 D3D_LIBS ?= -lm
+
+# The libraries of a Direct3D retained mode program.
+D3DRM_LINK = $(OUT)/libsgfx-d3drm.a $(D3D_LINK)
 
 # The libraries of a Glide program.
 GLIDE_LINK = $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
@@ -114,7 +120,7 @@ ifeq ($(DSOUND),1)
 LIBS += $(OUT)/libsgfx-dsound.a
 endif
 ifeq ($(D3D),1)
-LIBS += $(OUT)/libsgfx-d3d.a
+LIBS += $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-d3drm.a
 endif
 ifeq ($(GLIDE),1)
 LIBS += $(OUT)/libsgfx-glide.a
@@ -138,6 +144,7 @@ EXAMPLES += $(OUT)/examples/dsplay$(EXE)
 endif
 ifeq ($(D3D),1)
 EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/examples/d3dstage$(EXE) $(OUT)/examples/d3dtnl$(EXE)
+EXAMPLES += $(OUT)/examples/rmscene$(EXE)
 endif
 ifeq ($(GLIDE),1)
 EXAMPLES += $(OUT)/examples/grdemo$(EXE)
@@ -194,6 +201,15 @@ $(OUT)/libsgfx-d3d.a: $(call obj,$(D3D_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
+$(OUT)/libsgfx-d3drm.a: $(call obj,$(D3DRM_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/rmscene$(EXE): examples/rmscene.c $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a \
+  $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(D3DRM_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D3D_LIBS) $(LDLIBS) -o $@
+
 # Glide uses the headers of softgl.
 $(call obj,$(GLIDE_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
 
@@ -240,7 +256,7 @@ ifeq ($(DSOUND),1)
 TESTS += dsound_test
 endif
 ifeq ($(D3D),1)
-TESTS += d3d_test
+TESTS += d3d_test d3drm_test
 endif
 ifeq ($(GLIDE),1)
 TESTS += glide_test
@@ -259,6 +275,11 @@ tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
 $(OUT)/tests/d3d_test$(EXE): tests/d3d_test.c tests/harness.h $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3D_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
+
+$(OUT)/tests/d3drm_test$(EXE): tests/d3drm_test.c tests/harness.h $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d.a \
+  $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3DRM_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
 
 $(OUT)/tests/glide_test$(EXE): tests/glide_test.c tests/harness.h $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
