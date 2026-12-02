@@ -48,6 +48,12 @@ enum {
   RM_KIND_SHADOW,
   RM_KIND_CLIP,
   RM_KIND_PMESH,
+  RM_KIND_IK_VP, /* the interpolators */
+  RM_KIND_IK_FRAME,
+  RM_KIND_IK_MESH,
+  RM_KIND_IK_LIGHT,
+  RM_KIND_IK_MAT,
+  RM_KIND_IK_TEX,
   RM_KIND_ARRAY
 };
 
@@ -69,6 +75,7 @@ typedef struct rm_uvis rm_uvis;
 typedef struct rm_shadow rm_shadow;
 typedef struct rm_clip rm_clip;
 typedef struct rm_pmesh rm_pmesh;
+typedef struct rm_ik rm_ik;
 typedef struct rm_array rm_array;
 
 /* Gives the structure of an interface pointer p: the interface is the
@@ -377,6 +384,10 @@ struct rm_shadow {
 };
 
 /* A clip plane of a clipped visual. */
+/* The largest count of clip planes that apply at one time (render and
+ * pick). */
+#define RM_MAX_CLIP 32
+
 typedef struct rm_plane {
   DWORD id;
   rm_frame *ref; /* the frame of the plane (a reference), or NULL (the
@@ -419,6 +430,32 @@ struct rm_pmesh {
   D3DRMRENDERQUALITY quality;
   D3DVALUE min_detail;
   HRESULT load_result;
+};
+
+/* A key of an interpolator: the values of one call of a method. */
+typedef struct rm_ikey {
+  int method;     /* the method (IK_* of ik.c) */
+  rm_obj *ref;    /* the reference frame of the method (a reference), or NULL */
+  DWORD chain[3]; /* the other arguments that select the key chain */
+  D3DVALUE index;
+  D3DVALUE *v;    /* the values */
+  int nv;
+} rm_ikey;
+
+/* The interface field of an interpolator for an object interface. */
+typedef struct rm_ikif {
+  const void *lpVtbl;
+} rm_ikif;
+
+/* An interpolator: keys of the methods of one kind of object. */
+struct rm_ik {
+  rm_obj hdr;
+  IDirect3DRMInterpolator ifi;
+  rm_ikif ik1, ik2, ik3; /* the object interfaces that record keys */
+  rm_list attached;      /* references */
+  rm_ikey *keys;
+  int nkeys, capkeys;
+  D3DVALUE index;
 };
 
 /* The kinds of arrays. */
@@ -529,6 +566,11 @@ rm_uvis *rm_uvis_new(rm_d3drm *rm);
 rm_shadow *rm_shadow_new(rm_d3drm *rm);
 rm_clip *rm_clip_new(rm_d3drm *rm);
 rm_pmesh *rm_pmesh_new(rm_d3drm *rm);
+/* Makes an interpolator of a kind (RM_KIND_IK_*). */
+rm_ik *rm_ik_new(rm_d3drm *rm, int kind);
+/* Makes a copy of an interpolator and its keys, without the attached
+ * objects. Gives NULL when there is no memory. */
+rm_ik *rm_ik_clone(rm_ik *ik);
 
 /* ---- math.c ---- */
 

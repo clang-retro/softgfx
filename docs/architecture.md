@@ -104,10 +104,13 @@ use the internal data of `src/d3d/`.
   with their planes before it draws them.
 - `pmesh.c` implements the progressive meshes and calculates their
   edge collapses.
+- `ik.c` implements the interpolators: the keys, the key chains and
+  `Interpolate`. `tools/gen-d3drm.py` makes the vtables of their
+  object interfaces.
 - `uvis.c` implements the user visuals. `render.c` calls their
   callbacks.
 - `pick.c` sends a ray through the frame tree and makes the picked
-  arrays.
+  arrays. It cuts the hits with the planes of clipped visuals.
 - `render.c` goes through the frame tree. It calculates the lights
   of the vertices in world space and draws `D3DLVERTEX` vertices with
   `DrawIndexedPrimitive`.

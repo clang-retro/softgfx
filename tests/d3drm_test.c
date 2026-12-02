@@ -1425,6 +1425,113 @@ static void test_pick(LPDIRECT3DRM rm) {
   CHECK(IDirect3DRMFrame_Release(scene) == 0);
 }
 
+/* Gives the count of picks of a ray along +z from (x, y, -10) through a
+ * frame. Puts the visual and the z position of the nearest pick in
+ * *vis and *z. */
+static DWORD pick_z(LPDIRECT3DRMFRAME2 root, D3DVALUE x, D3DVALUE y, DWORD flags,
+                    LPDIRECT3DRMVISUAL *vis, D3DVALUE *z) {
+  LPDIRECT3DRMPICKED2ARRAY picks = NULL;
+  D3DRMPICKDESC2 pd;
+  D3DRMRAY ray;
+  DWORD n = 0;
+  *vis = NULL;
+  *z = -1000.0f;
+  ray.dvPos = (D3DVECTOR){{x}, {y}, {-10.0f}};
+  ray.dvDir = (D3DVECTOR){{0.0f}, {0.0f}, {1.0f}};
+  CHECK(IDirect3DRMFrame2_RayPick(root, NULL, &ray, flags, &picks) == D3DRM_OK);
+  if (!picks)
+    return 0;
+  n = IDirect3DRMPicked2Array_GetSize(picks);
+  if (n > 0 && IDirect3DRMPicked2Array_GetPick(picks, 0, vis, NULL, &pd) == D3DRM_OK)
+    *z = pd.dvPosition.z;
+  IDirect3DRMPicked2Array_Release(picks);
+  return n;
+}
+
+/* Tests the picks of progressive meshes and clipped visuals, and the
+ * copy of a clipped visual. */
+static void test_pick2(LPDIRECT3DRM rm) {
+  LPDIRECT3DRM3 rm3 = NULL;
+  LPDIRECT3DRMFRAME scene = NULL, fp = NULL, fc = NULL;
+  LPDIRECT3DRMFRAME2 root2 = NULL;
+  LPDIRECT3DRMPROGRESSIVEMESH pm = bowl_pmesh(rm);
+  LPDIRECT3DRMMESHBUILDER mb = square(rm);
+  LPDIRECT3DRMCLIPPEDVISUAL cv = NULL, cv2 = NULL;
+  LPDIRECT3DRMVISUAL vis = NULL;
+  D3DVECTOR cp = {{0.0f}, {0.0f}, {0.0f}}, cn = {{1.0f}, {0.0f}, {0.0f}}, gp, gn;
+  DWORD id = 0, count = 0;
+  D3DVALUE z = 0.0f;
+
+  CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM3, (void **)&rm3) == D3DRM_OK);
+  if (rm3) {
+    CHECK(IDirect3DRM3_CreateClippedVisual(rm3, (LPDIRECT3DRMVISUAL)mb, &cv) == D3DRM_OK);
+    IDirect3DRM3_Release(rm3);
+  }
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &fp) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &fc) == D3DRM_OK);
+  if (!pm || !cv || !scene || !fp || !fc)
+    return;
+  /* The bowl at the origin, the clipped square at z = 5. The plane
+   * keeps the half with x >= 0 (world coordinates). */
+  CHECK(IDirect3DRMClippedVisual_AddPlane(cv, NULL, &cp, &cn, 0, &id) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(fc, scene, 0.0f, 0.0f, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(fp, (LPDIRECT3DRMVISUAL)pm) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(fc, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(scene, &IID_IDirect3DRMFrame2, (void **)&root2) ==
+        D3DRM_OK);
+  if (!root2)
+    return;
+
+  /* The bowl first, then the kept half of the square. */
+  CHECK(pick_z(root2, 0.1f, 0.1f, 0, &vis, &z) == 2);
+  CHECK(vis == (LPDIRECT3DRMVISUAL)pm && z > -0.01f && z < 0.1f);
+  if (vis)
+    IDirect3DRMProgressiveMesh_Release((LPDIRECT3DRMPROGRESSIVEMESH)vis);
+  /* The plane removes the other half of the square. */
+  CHECK(pick_z(root2, -0.5f, 0.1f, 0, &vis, &z) == 1);
+  if (vis)
+    IDirect3DRMProgressiveMesh_Release((LPDIRECT3DRMPROGRESSIVEMESH)vis);
+  CHECK(pick_z(root2, -0.5f, 0.1f, D3DRMRAYPICK_ONLYBOUNDINGBOXES, &vis, &z) == 1);
+  if (vis)
+    IDirect3DRMProgressiveMesh_Release((LPDIRECT3DRMPROGRESSIVEMESH)vis);
+  /* Out of the bowl: only the square, as the visual of the clipped
+   * visual. */
+  CHECK(IDirect3DRMFrame_DeleteVisual(fp, (LPDIRECT3DRMVISUAL)pm) == D3DRM_OK);
+  CHECK(pick_z(root2, 0.5f, 0.5f, 0, &vis, &z) == 1);
+  CHECK(vis == (LPDIRECT3DRMVISUAL)mb && near(z, 5.0f));
+  if (vis)
+    IDirect3DRMMeshBuilder_Release((LPDIRECT3DRMMESHBUILDER)vis);
+  /* The least detail of the bowl is also picked. */
+  CHECK(IDirect3DRMProgressiveMesh_SetDetail(pm, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(fp, (LPDIRECT3DRMVISUAL)pm) == D3DRM_OK);
+  CHECK(pick_z(root2, 0.0f, 0.0f, 0, &vis, &z) >= 1);
+  CHECK(vis == (LPDIRECT3DRMVISUAL)pm);
+  if (vis)
+    IDirect3DRMProgressiveMesh_Release((LPDIRECT3DRMPROGRESSIVEMESH)vis);
+
+  /* A copy of the clipped visual has the planes. */
+  CHECK(IDirect3DRMClippedVisual_Clone(cv, NULL, &IID_IDirect3DRMClippedVisual, (void **)&cv2) ==
+        D3DRM_OK);
+  if (cv2) {
+    CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv2, &count, NULL, 0) == D3DRM_OK && count == 1);
+    CHECK(IDirect3DRMClippedVisual_GetPlane(cv2, id, NULL, &gp, &gn, 0) == D3DRM_OK);
+    CHECK(vnear(&gp, 0.0f, 0.0f, 0.0f) && vnear(&gn, 1.0f, 0.0f, 0.0f));
+    CHECK(IDirect3DRMClippedVisual_DeletePlane(cv2, id, 0) == D3DRM_OK);
+    count = 0;
+    CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv, &count, NULL, 0) == D3DRM_OK && count == 1);
+    CHECK(IDirect3DRMClippedVisual_Release(cv2) == 0);
+  }
+
+  IDirect3DRMFrame2_Release(root2);
+  IDirect3DRMFrame_Release(fp);
+  IDirect3DRMFrame_Release(fc);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+  IDirect3DRMClippedVisual_Release(cv);
+  IDirect3DRMProgressiveMesh_Release(pm);
+  IDirect3DRMMeshBuilder_Release(mb);
+}
+
 /* Tests Clone of mesh builders, faces, meshes, frames and materials. */
 static void test_clone(LPDIRECT3DRM rm) {
   LPDIRECT3DRMMESHBUILDER mb = square(rm), mb2 = NULL;
@@ -1537,6 +1644,189 @@ static void test_clone(LPDIRECT3DRM rm) {
 }
 
 /* Runs all retained mode tests and prints PASS d3drm when they pass. */
+/* Makes an interpolator of a class. Gives NULL on an error. */
+static LPDIRECT3DRMINTERPOLATOR make_ik(LPDIRECT3DRM rm, REFCLSID clsid) {
+  LPDIRECT3DRM3 rm3 = NULL;
+  LPDIRECT3DRMINTERPOLATOR ik = NULL;
+  if (IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM3, (void **)&rm3) != D3DRM_OK)
+    return NULL;
+  CHECK(IDirect3DRM3_CreateObject(rm3, clsid, NULL, &IID_IDirect3DRMInterpolator, (void **)&ik) ==
+        D3DRM_OK);
+  IDirect3DRM3_Release(rm3);
+  return ik;
+}
+
+/* Gives the x position of a frame, relative to its parent. */
+static D3DVALUE frame_x(LPDIRECT3DRMFRAME f) {
+  D3DVECTOR p;
+  p.x = -1000.0f;
+  IDirect3DRMFrame_GetPosition(f, NULL, &p);
+  return p.x;
+}
+
+/* Tests the interpolators: keys, key chains, the interpolation options,
+ * nested interpolators and the copies. */
+static void test_interp(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMINTERPOLATOR ik, outer, lik, mik, cik = NULL;
+  LPDIRECT3DRMFRAME kf = NULL, frame = NULL, frame2 = NULL;
+  LPDIRECT3DRMLIGHT kl = NULL, light = NULL;
+  LPDIRECT3DRMMATERIAL km = NULL, mat = NULL;
+  LPDIRECT3DRMOBJECTARRAY arr = NULL;
+  LPDIRECT3DRMOBJECT obj = NULL;
+  char name[40];
+  DWORD size = sizeof(name);
+
+  ik = make_ik(rm, &CLSID_CDirect3DRMFrameInterpolator);
+  if (!ik)
+    return;
+  CHECK(IDirect3DRMInterpolator_GetClassName(ik, &size, name) == D3DRM_OK &&
+        strcmp(name, "FrameInterpolator") == 0);
+  CHECK(IDirect3DRMInterpolator_QueryInterface(ik, &IID_IDirect3DRMLight, (void **)&kl) ==
+        E_NOINTERFACE);
+  CHECK(IDirect3DRMInterpolator_QueryInterface(ik, &IID_IDirect3DRMFrame, (void **)&kf) ==
+        D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &frame) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &frame2) == D3DRM_OK);
+  if (!kf || !frame || !frame2)
+    return;
+
+  /* Keys: SetIndex, then a call of the object interface. */
+  CHECK(IDirect3DRMInterpolator_SetIndex(ik, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(kf, NULL, 0.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMInterpolator_SetIndex(ik, 10.0f) == D3DRM_OK);
+  CHECK(near(IDirect3DRMInterpolator_GetIndex(ik), 10.0f));
+  CHECK(IDirect3DRMFrame_SetPosition(kf, NULL, 10.0f, 0.0f, 0.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMInterpolator_SetIndex(ik, 20.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(kf, NULL, 20.0f, 0.0f, 0.0f) == D3DRM_OK);
+  /* A method that does not make keys. */
+  CHECK(IDirect3DRMFrame_AddChild(kf, frame2) == D3DRMERR_BADOBJECT);
+  /* The frame is the only attached object kind. */
+  CHECK(IDirect3DRM_CreateLightRGB(rm, D3DRMLIGHT_POINT, 1.0f, 1.0f, 1.0f, &light) == D3DRM_OK);
+  CHECK(IDirect3DRMInterpolator_AttachObject(ik, (LPDIRECT3DRMOBJECT)light) == D3DRMERR_BADOBJECT);
+  CHECK(IDirect3DRMInterpolator_AttachObject(ik, (LPDIRECT3DRMOBJECT)frame) == D3DRM_OK);
+  CHECK(IDirect3DRMInterpolator_GetAttachedObjects(ik, &arr) == D3DRM_OK);
+  if (arr) {
+    CHECK(IDirect3DRMObjectArray_GetSize(arr) == 1);
+    CHECK(IDirect3DRMObjectArray_GetElement(arr, 0, &obj) == D3DRM_OK && obj);
+    if (obj)
+      IDirect3DRMFrame_Release((LPDIRECT3DRMFRAME)obj);
+    IDirect3DRMObjectArray_Release(arr);
+  }
+
+  /* Linear (the default), and open: the ends keep their values. */
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 5.0f, NULL, 0) == D3DRM_OK);
+  CHECK(near(frame_x(frame), 5.0f));
+  CHECK(near(IDirect3DRMInterpolator_GetIndex(ik), 20.0f));
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 25.0f, NULL, D3DRMINTERPOLATION_OPEN) == D3DRM_OK);
+  CHECK(near(frame_x(frame), 20.0f));
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, -5.0f, NULL, 0) == D3DRM_OK);
+  CHECK(near(frame_x(frame), 0.0f));
+  /* Nearest. */
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 4.0f, NULL, D3DRMINTERPOLATION_NEAREST) ==
+        D3DRM_OK);
+  CHECK(near(frame_x(frame), 0.0f));
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 6.0f, NULL, D3DRMINTERPOLATION_NEAREST) ==
+        D3DRM_OK);
+  CHECK(near(frame_x(frame), 10.0f));
+  /* Closed: the key at the end of the span is not used. */
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 15.0f, NULL, D3DRMINTERPOLATION_CLOSED) ==
+        D3DRM_OK);
+  CHECK(near(frame_x(frame), 5.0f));
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 25.0f, NULL, D3DRMINTERPOLATION_CLOSED) ==
+        D3DRM_OK);
+  CHECK(near(frame_x(frame), 5.0f));
+  /* Spline: a B-spline of the keys. */
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 10.0f, NULL, D3DRMINTERPOLATION_SPLINE) ==
+        D3DRM_OK);
+  CHECK(near(frame_x(frame), 10.0f));
+  /* An object in the call: only that object moves. */
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 2.0f, (LPDIRECT3DRMOBJECT)frame2, 0) == D3DRM_OK);
+  CHECK(near(frame_x(frame2), 2.0f) && near(frame_x(frame), 10.0f));
+  CHECK(IDirect3DRMInterpolator_Interpolate(ik, 2.0f, (LPDIRECT3DRMOBJECT)light, 0) ==
+        D3DRMERR_BADOBJECT);
+
+  /* A copy has the keys, but no attached objects. */
+  CHECK(IDirect3DRMInterpolator_Clone(ik, NULL, &IID_IDirect3DRMInterpolator, (void **)&cik) ==
+        D3DRM_OK);
+  if (cik) {
+    CHECK(IDirect3DRMInterpolator_GetAttachedObjects(cik, &arr) == D3DRM_OK);
+    if (arr) {
+      CHECK(IDirect3DRMObjectArray_GetSize(arr) == 0);
+      IDirect3DRMObjectArray_Release(arr);
+    }
+    CHECK(IDirect3DRMInterpolator_Interpolate(cik, 7.0f, (LPDIRECT3DRMOBJECT)frame2, 0) ==
+          D3DRM_OK);
+    CHECK(near(frame_x(frame2), 7.0f));
+    IDirect3DRMInterpolator_Release(cik);
+  }
+
+  /* An interpolator in an interpolator. No cycles. */
+  outer = make_ik(rm, &CLSID_CDirect3DRMFrameInterpolator);
+  if (outer) {
+    CHECK(IDirect3DRMInterpolator_AttachObject(outer, (LPDIRECT3DRMOBJECT)ik) == D3DRM_OK);
+    CHECK(IDirect3DRMInterpolator_AttachObject(ik, (LPDIRECT3DRMOBJECT)outer) ==
+          D3DRMERR_BADOBJECT);
+    CHECK(IDirect3DRMInterpolator_SetIndex(outer, 3.0f) == D3DRM_OK);
+    CHECK(near(IDirect3DRMInterpolator_GetIndex(ik), 3.0f));
+    CHECK(IDirect3DRMInterpolator_Interpolate(outer, 12.0f, NULL, 0) == D3DRM_OK);
+    CHECK(near(frame_x(frame), 12.0f));
+    CHECK(IDirect3DRMInterpolator_DetachObject(outer, (LPDIRECT3DRMOBJECT)ik) == D3DRM_OK);
+    CHECK(IDirect3DRMInterpolator_DetachObject(outer, (LPDIRECT3DRMOBJECT)ik) ==
+          D3DRMERR_BADOBJECT);
+    IDirect3DRMInterpolator_Release(outer);
+  }
+
+  /* A light interpolator. */
+  lik = make_ik(rm, &CLSID_CDirect3DRMLightInterpolator);
+  if (lik && light) {
+    CHECK(IDirect3DRMInterpolator_QueryInterface(lik, &IID_IDirect3DRMLight, (void **)&kl) ==
+          D3DRM_OK);
+    if (kl) {
+      CHECK(IDirect3DRMInterpolator_SetIndex(lik, 0.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMLight_SetRange(kl, 1.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMLight_SetColorRGB(kl, 0.0f, 0.0f, 0.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMInterpolator_SetIndex(lik, 1.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMLight_SetRange(kl, 3.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMLight_SetColorRGB(kl, 1.0f, 0.0f, 0.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMInterpolator_AttachObject(lik, (LPDIRECT3DRMOBJECT)light) == D3DRM_OK);
+      CHECK(IDirect3DRMInterpolator_Interpolate(lik, 0.5f, NULL, 0) == D3DRM_OK);
+      CHECK(near(IDirect3DRMLight_GetRange(light), 2.0f));
+      CHECK(fabs(D3DRMColorGetRed(IDirect3DRMLight_GetColor(light)) - 0.5f) < 0.01f);
+      IDirect3DRMLight_Release(kl);
+    }
+  }
+  if (lik)
+    IDirect3DRMInterpolator_Release(lik);
+
+  /* A material interpolator. */
+  mik = make_ik(rm, &CLSID_CDirect3DRMMaterialInterpolator);
+  CHECK(IDirect3DRM_CreateMaterial(rm, 1.0f, &mat) == D3DRM_OK);
+  if (mik && mat) {
+    CHECK(IDirect3DRMInterpolator_QueryInterface(mik, &IID_IDirect3DRMMaterial, (void **)&km) ==
+          D3DRM_OK);
+    if (km) {
+      CHECK(IDirect3DRMInterpolator_SetIndex(mik, 0.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMMaterial_SetPower(km, 10.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMInterpolator_SetIndex(mik, 2.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMMaterial_SetPower(km, 20.0f) == D3DRM_OK);
+      CHECK(IDirect3DRMInterpolator_Interpolate(mik, 1.0f, (LPDIRECT3DRMOBJECT)mat, 0) ==
+            D3DRM_OK);
+      CHECK(near(IDirect3DRMMaterial_GetPower(mat), 15.0f));
+      IDirect3DRMMaterial_Release(km);
+    }
+  }
+  if (mik)
+    IDirect3DRMInterpolator_Release(mik);
+  if (mat)
+    IDirect3DRMMaterial_Release(mat);
+  if (light)
+    IDirect3DRMLight_Release(light);
+  IDirect3DRMFrame_Release(kf);
+  CHECK(IDirect3DRMInterpolator_Release(ik) == 0);
+  IDirect3DRMFrame_Release(frame);
+  IDirect3DRMFrame_Release(frame2);
+}
+
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
   LPDIRECTDRAW dd = NULL;
@@ -1551,8 +1841,10 @@ int main(void) {
     test_xfile(rm);
     test_anim(rm);
     test_pick(rm);
+    test_pick2(rm);
     test_clone(rm);
     test_pmesh(rm);
+    test_interp(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);

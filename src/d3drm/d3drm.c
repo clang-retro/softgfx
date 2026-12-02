@@ -79,6 +79,18 @@ HRESULT rm_d3drm_CreateObject(rm_d3drm *rm, REFCLSID clsid, LPUNKNOWN outer, REF
     o = (rm_obj *)rm_clip_new(rm);
   else if (rm_guid_eq(c, &CLSID_CDirect3DRMProgressiveMesh))
     o = (rm_obj *)rm_pmesh_new(rm);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMViewportInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_VP);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMFrameInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_FRAME);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMMeshInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_MESH);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMLightInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_LIGHT);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMMaterialInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_MAT);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMTextureInterpolator))
+    o = (rm_obj *)rm_ik_new(rm, RM_KIND_IK_TEX);
   else
     return CLASS_E_CLASSNOTAVAILABLE;
   if (!o)
@@ -182,8 +194,10 @@ HRESULT rm_d3drm_CreateMaterial(rm_d3drm *rm, D3DVALUE power, rm_mat **out) {
   return D3DRM_OK;
 }
 
-/* IDirect3DRM::CreateDevice: a device without a surface. This library
- * does not make such devices. */
+/* IDirect3DRM::CreateDevice: a device without a surface. The original
+ * library does not implement this method on Windows, and this library
+ * does the same. Use CreateDeviceFromSurface, CreateDeviceFromD3D or
+ * CreateDeviceFromClipper. */
 HRESULT rm_d3drm_CreateDevice(rm_d3drm *rm, DWORD w, DWORD h, rm_dev **out) {
   (void)rm;
   (void)w;

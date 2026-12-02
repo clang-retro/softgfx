@@ -24,6 +24,11 @@ typedef struct pick_ctx {
   rm_frame *stack[MAX_DEPTH + 1]; /* the frames from the root */
   int depth;
   int nomem;
+  D3DVECTOR clip_p[RM_MAX_CLIP], clip_n[RM_MAX_CLIP]; /* the planes of the
+                                                       clipped visuals,
+                                                       in world space */
+  int nclip;
+  int nest; /* the depth of visuals in visuals */
 } pick_ctx;
 
 /* The nearest hit on one visual. */
@@ -82,6 +87,18 @@ static D3DCOLOR mix_color(const D3DCOLOR c[3], const D3DVALUE w[3]) {
 
 /* Tests one triangle of a visual with local vertices and keeps the hit
  * when it is the nearest on the visual. */
+/* Gives 1 when a point in world space is on the kept side of all the
+ * planes of the clipped visuals. */
+static int clip_keeps(const pick_ctx *c, const D3DVECTOR *p) {
+  int i;
+  for (i = 0; i < c->nclip; i++) {
+    D3DVECTOR d = sub(*p, c->clip_p[i]);
+    if (d.x * c->clip_n[i].x + d.y * c->clip_n[i].y + d.z * c->clip_n[i].z < 0.0f)
+      return 0;
+  }
+  return 1;
+}
+
 static void test_tri(const pick_ctx *c, const D3DVECTOR *o, const D3DVECTOR *d,
                      const D3DRMVERTEX *const vt[3], ULONG face, LONG group, hit *h) {
   D3DVALUE t, u, v, w[3];
@@ -91,6 +108,11 @@ static void test_tri(const pick_ctx *c, const D3DVECTOR *o, const D3DVECTOR *d,
     return;
   if (h->found && t >= h->t)
     return;
+  if (c->nclip) {
+    D3DVECTOR wp = add_scaled(c->org, c->dir, t);
+    if (!clip_keeps(c, &wp))
+      return;
+  }
   w[0] = 1.0f - u - v;
   w[1] = u;
   w[2] = v;
@@ -192,14 +214,14 @@ static int box_hit(const D3DVECTOR *o, const D3DVECTOR *d, const D3DRMBOX *b, D3
   return 1;
 }
 
-/* Gives the box of the groups of a mesh. Gives 0 when it has no
+/* Gives the box of a list of groups. Gives 0 when they have no
  * vertices. */
-static int mesh_box(const rm_mesh *m, D3DRMBOX *b) {
+static int groups_box(const rm_group *gs, unsigned n, D3DRMBOX *b) {
   unsigned g, i;
   int any = 0;
-  for (g = 0; g < m->ngroups; g++) {
-    for (i = 0; i < m->groups[g].nverts; i++) {
-      D3DVECTOR p = m->groups[g].verts[i].position;
+  for (g = 0; g < n; g++) {
+    for (i = 0; i < gs[g].nverts; i++) {
+      D3DVECTOR p = gs[g].verts[i].position;
       if (!any) {
         b->min = b->max = p;
         any = 1;
@@ -254,30 +276,69 @@ static void add_pick(pick_ctx *c, rm_obj *vis, const hit *h, D3DRMMATRIX4D world
 }
 
 /* Tests one visual of a frame with the transform from the frame to the
- * world. */
+ * world. The visual is a mesh, a mesh builder or a progressive mesh. */
 static void test_visual(pick_ctx *c, rm_obj *vis, D3DRMMATRIX4D world, D3DRMMATRIX4D inv) {
   D3DVECTOR o = rm_xform(inv, &c->org), d = rm_xdir(inv, &c->dir);
   D3DRMBOX box;
+  rm_group *gs = NULL;
+  unsigned ng = 0, g;
   hit h;
-  unsigned g;
   memset(&h, 0, sizeof(h));
+  if (vis->kind == RM_KIND_MESH) {
+    gs = ((rm_mesh *)vis)->groups;
+    ng = ((rm_mesh *)vis)->ngroups;
+  } else if (vis->kind == RM_KIND_PMESH && rm_pmesh_groups((rm_pmesh *)vis, &gs, &ng)) {
+    c->nomem = 1;
+    return;
+  }
   if (c->flags & D3DRMRAYPICK_ONLYBOUNDINGBOXES) {
-    int has = vis->kind == RM_KIND_MB ? rm_mb_box((rm_mb *)vis, &box)
-                                      : mesh_box((rm_mesh *)vis, &box);
+    int has = vis->kind == RM_KIND_MB ? rm_mb_box((rm_mb *)vis, &box) : groups_box(gs, ng, &box);
     if (has && box_hit(&o, &d, &box, &h.t)) {
-      h.found = 1;
-      h.desc.lGroupIdx = -1;
       h.desc.dvPosition = add_scaled(c->org, c->dir, h.t);
+      h.found = clip_keeps(c, &h.desc.dvPosition);
+      h.desc.lGroupIdx = -1;
     }
   } else if (vis->kind == RM_KIND_MB) {
     test_mb(c, &o, &d, (rm_mb *)vis, &h);
   } else {
-    rm_mesh *m = (rm_mesh *)vis;
-    for (g = 0; g < m->ngroups; g++)
-      test_group(c, &o, &d, &m->groups[g], (LONG)g, &h);
+    for (g = 0; g < ng; g++)
+      test_group(c, &o, &d, &gs[g], (LONG)g, &h);
   }
+  if (vis->kind == RM_KIND_PMESH)
+    rm_groups_free(gs, ng);
   if (h.found)
     add_pick(c, vis, &h, world);
+}
+
+static void pick_frame(pick_ctx *c, rm_frame *f, D3DRMMATRIX4D parent, int visual);
+
+/* Tests one visual of a frame of any kind. A clipped visual adds its
+ * planes in world space while its visual is tested. */
+static void pick_visual(pick_ctx *c, rm_obj *v, D3DRMMATRIX4D world, D3DRMMATRIX4D inv,
+                        int depth) {
+  if (depth > MAX_DEPTH || c->nest > MAX_DEPTH)
+    return;
+  c->nest++;
+  if (v->kind == RM_KIND_MB && (((rm_mb *)v)->enable & D3DRMMESHBUILDER_PICKENABLE)) {
+    test_visual(c, v, world, inv);
+  } else if (v->kind == RM_KIND_MESH || v->kind == RM_KIND_PMESH) {
+    test_visual(c, v, world, inv);
+  } else if (v->kind == RM_KIND_FRAME) {
+    pick_frame(c, (rm_frame *)v, world, 1);
+  } else if (v->kind == RM_KIND_CLIP && ((rm_clip *)v)->visual) {
+    rm_clip *cv = (rm_clip *)v;
+    int i, base = c->nclip;
+    for (i = 0; i < cv->nplanes && c->nclip < RM_MAX_CLIP; i++) {
+      D3DRMMATRIX4D m;
+      rm_frame_world(cv->planes[i].ref, m);
+      c->clip_p[c->nclip] = rm_xform(m, &cv->planes[i].p);
+      c->clip_n[c->nclip] = rm_norm(rm_xdir(m, &cv->planes[i].n));
+      c->nclip++;
+    }
+    pick_visual(c, cv->visual, world, inv, depth + 1);
+    c->nclip = base;
+  }
+  c->nest--;
 }
 
 /* Tests the visuals of a frame and its children. A frame that is a
@@ -292,15 +353,8 @@ static void pick_frame(pick_ctx *c, rm_frame *f, D3DRMMATRIX4D parent, int visua
   rm_inverse(inv, world);
   if (!visual)
     c->stack[++c->depth] = f;
-  for (i = 0; i < f->visuals.n && !c->nomem; i++) {
-    rm_obj *v = f->visuals.v[i];
-    if (v->kind == RM_KIND_MB && (((rm_mb *)v)->enable & D3DRMMESHBUILDER_PICKENABLE))
-      test_visual(c, v, world, inv);
-    else if (v->kind == RM_KIND_MESH)
-      test_visual(c, v, world, inv);
-    else if (v->kind == RM_KIND_FRAME)
-      pick_frame(c, (rm_frame *)v, world, 1);
-  }
+  for (i = 0; i < f->visuals.n && !c->nomem; i++)
+    pick_visual(c, f->visuals.v[i], world, inv, c->depth);
   for (i = 0; i < f->children.n && !c->nomem; i++)
     pick_frame(c, (rm_frame *)f->children.v[i], world, 0);
   if (!visual)

@@ -19,8 +19,6 @@
 
 /* The largest depth of frames in frames. */
 #define MAX_DEPTH 64
-/* The largest count of planes of clipped visuals in a visual. */
-#define RM_MAX_CLIP 32
 
 /* A light of the scene, in world space. */
 typedef struct rlight {

@@ -238,8 +238,9 @@ fail:
   return D3DRMERR_BADDEVICE;
 }
 
-/* IDirect3DRMDevice::Init: a device without a surface. This library
- * does not make such devices. */
+/* IDirect3DRMDevice::Init: a device without a surface. The original
+ * library does not implement this method on Windows, and this library
+ * does the same. */
 HRESULT rm_dev_Init(rm_dev *d, ULONG w, ULONG h) {
   (void)d;
   (void)w;
