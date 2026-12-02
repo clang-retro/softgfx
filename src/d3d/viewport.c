@@ -50,6 +50,7 @@ static D3DMATERIALHANDLE mat_new_handle(d3d_material *m) {
   return i + 1;
 }
 
+/* Gives an interface of the object. */
 static HRESULT STDMETHODCALLTYPE mat_QueryInterface(IDirect3DMaterial2 FAR *This, REFIID riid,
                                                     LPVOID FAR *ppv) {
   if (!ppv)
@@ -59,10 +60,16 @@ static HRESULT STDMETHODCALLTYPE mat_QueryInterface(IDirect3DMaterial2 FAR *This
     *ppv = This;
     return D3D_OK;
   }
+  if (d3d_guid_equal(riid, &IID_IDirect3DMaterial)) {
+    MAT(This)->ref++;
+    *ppv = &MAT(This)->iface1;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
 
+/* Adds a reference to the object. */
 static ULONG STDMETHODCALLTYPE mat_AddRef(IDirect3DMaterial2 FAR *This) {
   return ++MAT(This)->ref;
 }
@@ -117,6 +124,68 @@ static const IDirect3DMaterial2Vtbl mat_vtbl = {mat_QueryInterface, mat_AddRef,
                                                 mat_Release,        mat_SetMaterial,
                                                 mat_GetMaterial,    mat_GetHandle};
 
+/* The methods of IDirect3DMaterial (DirectX 3). */
+
+/* Gives the IDirect3DMaterial2 pointer of an IDirect3DMaterial pointer. */
+#define M2(p) (&((d3d_material *)(void *)((char *)(p)-offsetof(d3d_material, iface1)))->iface)
+
+/* Gives an interface of the object (the version 1 interface). */
+static HRESULT STDMETHODCALLTYPE mat1_QueryInterface(IDirect3DMaterial FAR *This, REFIID riid,
+                                                     LPVOID FAR *ppv) {
+  return mat_QueryInterface(M2(This), riid, ppv);
+}
+
+/* Adds a reference to the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE mat1_AddRef(IDirect3DMaterial FAR *This) {
+  return mat_AddRef(M2(This));
+}
+
+/* Removes a reference from the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE mat1_Release(IDirect3DMaterial FAR *This) {
+  return mat_Release(M2(This));
+}
+
+/* The material is ready when it is made. */
+static HRESULT STDMETHODCALLTYPE mat1_Initialize(IDirect3DMaterial FAR *This, LPDIRECT3D d3d) {
+  (void)This;
+  (void)d3d;
+  return DDERR_ALREADYINITIALIZED;
+}
+
+/* IDirect3DMaterial::SetMaterial. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE mat1_SetMaterial(IDirect3DMaterial FAR *This, LPD3DMATERIAL d) {
+  return mat_SetMaterial(M2(This), d);
+}
+
+/* IDirect3DMaterial::GetMaterial. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE mat1_GetMaterial(IDirect3DMaterial FAR *This, LPD3DMATERIAL d) {
+  return mat_GetMaterial(M2(This), d);
+}
+
+/* Gives the handle of the material. The handle does not depend on the
+ * device. */
+static HRESULT STDMETHODCALLTYPE mat1_GetHandle(IDirect3DMaterial FAR *This, LPDIRECT3DDEVICE dev,
+                                                LPD3DMATERIALHANDLE h) {
+  (void)dev;
+  return mat_GetHandle(M2(This), NULL, h);
+}
+
+/* Only for palettes of ramp devices: nothing to do. */
+static HRESULT STDMETHODCALLTYPE mat1_Reserve(IDirect3DMaterial FAR *This) {
+  (void)This;
+  return D3D_OK;
+}
+
+/* Only for palettes of ramp devices: nothing to do. */
+static HRESULT STDMETHODCALLTYPE mat1_Unreserve(IDirect3DMaterial FAR *This) {
+  (void)This;
+  return D3D_OK;
+}
+
+static const IDirect3DMaterialVtbl mat1_vtbl = {
+    mat1_QueryInterface, mat1_AddRef,    mat1_Release,  mat1_Initialize, mat1_SetMaterial,
+    mat1_GetMaterial,    mat1_GetHandle, mat1_Reserve,  mat1_Unreserve};
+
 /* Makes a material. */
 HRESULT d3d_material_create(LPDIRECT3DMATERIAL2 FAR *out) {
   d3d_material *m;
@@ -125,7 +194,8 @@ HRESULT d3d_material_create(LPDIRECT3DMATERIAL2 FAR *out) {
   m = (d3d_material *)calloc(1, sizeof(*m));
   if (!m)
     return E_OUTOFMEMORY;
-  m->iface.lpVtbl = (void *)&mat_vtbl; /* const in some headers only */
+  m->iface.lpVtbl = (void *)&mat_vtbl;   /* const in some headers only */
+  m->iface1.lpVtbl = (void *)&mat1_vtbl; /* const in some headers only */
   m->ref = 1;
   m->m.dwSize = sizeof(m->m);
   *out = &m->iface;
@@ -147,6 +217,7 @@ static HRESULT STDMETHODCALLTYPE light_QueryInterface(IDirect3DLight FAR *This, 
   return E_NOINTERFACE;
 }
 
+/* Adds a reference to the object. */
 static ULONG STDMETHODCALLTYPE light_AddRef(IDirect3DLight FAR *This) {
   return ++LIGHT(This)->ref;
 }
@@ -244,6 +315,7 @@ void d3d_viewport_detach(d3d_viewport *vp) {
   vp->iface.lpVtbl->Release(&vp->iface);
 }
 
+/* Gives an interface of the object. */
 static HRESULT STDMETHODCALLTYPE vp_QueryInterface(IDirect3DViewport2 FAR *This, REFIID riid,
                                                    LPVOID FAR *ppv) {
   if (!ppv)
@@ -253,10 +325,16 @@ static HRESULT STDMETHODCALLTYPE vp_QueryInterface(IDirect3DViewport2 FAR *This,
     *ppv = This;
     return D3D_OK;
   }
+  if (d3d_guid_equal(riid, &IID_IDirect3DViewport)) {
+    VP(This)->ref++;
+    *ppv = &VP(This)->iface1;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
 
+/* Adds a reference to the object. */
 static ULONG STDMETHODCALLTYPE vp_AddRef(IDirect3DViewport2 FAR *This) {
   return ++VP(This)->ref;
 }
@@ -599,12 +677,118 @@ static const IDirect3DViewport2Vtbl vp_vtbl = {
     vp_Clear,              vp_AddLight,       vp_DeleteLight,       vp_NextLight,
     vp_GetViewport2,       vp_SetViewport2};
 
-/* Gives the viewport of an IDirect3DViewport2 pointer of softgfx. */
+/* The methods of IDirect3DViewport (DirectX 3). */
+
+/* Gives the IDirect3DViewport2 pointer of an IDirect3DViewport pointer. */
+#define V2(p) (&((d3d_viewport *)(void *)((char *)(p)-offsetof(d3d_viewport, iface1)))->iface)
+
+/* Gives an interface of the object (the version 1 interface). */
+static HRESULT STDMETHODCALLTYPE vp1_QueryInterface(IDirect3DViewport FAR *This, REFIID riid,
+                                                    LPVOID FAR *ppv) {
+  return vp_QueryInterface(V2(This), riid, ppv);
+}
+
+/* Adds a reference to the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE vp1_AddRef(IDirect3DViewport FAR *This) {
+  return vp_AddRef(V2(This));
+}
+
+/* Removes a reference from the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE vp1_Release(IDirect3DViewport FAR *This) {
+  return vp_Release(V2(This));
+}
+
+/* IDirect3DViewport::Initialize. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_Initialize(IDirect3DViewport FAR *This, LPDIRECT3D d3d) {
+  return vp_Initialize(V2(This), d3d);
+}
+
+/* IDirect3DViewport::GetViewport. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_GetViewport(IDirect3DViewport FAR *This, LPD3DVIEWPORT d) {
+  return vp_GetViewport(V2(This), d);
+}
+
+/* IDirect3DViewport::SetViewport. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_SetViewport(IDirect3DViewport FAR *This, LPD3DVIEWPORT d) {
+  return vp_SetViewport(V2(This), d);
+}
+
+/* IDirect3DViewport::TransformVertices. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_TransformVertices(IDirect3DViewport FAR *This, DWORD count,
+                                                       LPD3DTRANSFORMDATA td, DWORD flags,
+                                                       LPDWORD off) {
+  return vp_TransformVertices(V2(This), count, td, flags, off);
+}
+
+/* IDirect3DViewport::LightElements. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_LightElements(IDirect3DViewport FAR *This, DWORD count,
+                                                   LPD3DLIGHTDATA d) {
+  return vp_LightElements(V2(This), count, d);
+}
+
+/* IDirect3DViewport::SetBackground. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_SetBackground(IDirect3DViewport FAR *This,
+                                                   D3DMATERIALHANDLE h) {
+  return vp_SetBackground(V2(This), h);
+}
+
+/* IDirect3DViewport::GetBackground. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_GetBackground(IDirect3DViewport FAR *This,
+                                                   LPD3DMATERIALHANDLE h, LPBOOL valid) {
+  return vp_GetBackground(V2(This), h, valid);
+}
+
+/* IDirect3DViewport::SetBackgroundDepth. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_SetBackgroundDepth(IDirect3DViewport FAR *This,
+                                                        LPDIRECTDRAWSURFACE s) {
+  return vp_SetBackgroundDepth(V2(This), s);
+}
+
+/* IDirect3DViewport::GetBackgroundDepth. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_GetBackgroundDepth(IDirect3DViewport FAR *This,
+                                                        LPDIRECTDRAWSURFACE FAR *s, LPBOOL valid) {
+  return vp_GetBackgroundDepth(V2(This), s, valid);
+}
+
+/* IDirect3DViewport::Clear. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_Clear(IDirect3DViewport FAR *This, DWORD count, LPD3DRECT r,
+                                           DWORD flags) {
+  return vp_Clear(V2(This), count, r, flags);
+}
+
+/* IDirect3DViewport::AddLight. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_AddLight(IDirect3DViewport FAR *This, LPDIRECT3DLIGHT l) {
+  return vp_AddLight(V2(This), l);
+}
+
+/* IDirect3DViewport::DeleteLight. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_DeleteLight(IDirect3DViewport FAR *This, LPDIRECT3DLIGHT l) {
+  return vp_DeleteLight(V2(This), l);
+}
+
+/* IDirect3DViewport::NextLight. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE vp1_NextLight(IDirect3DViewport FAR *This, LPDIRECT3DLIGHT ref,
+                                               LPDIRECT3DLIGHT FAR *out, DWORD flags) {
+  return vp_NextLight(V2(This), ref, out, flags);
+}
+
+static const IDirect3DViewportVtbl vp1_vtbl = {
+    vp1_QueryInterface,    vp1_AddRef,        vp1_Release,          vp1_Initialize,
+    vp1_GetViewport,       vp1_SetViewport,   vp1_TransformVertices, vp1_LightElements,
+    vp1_SetBackground,     vp1_GetBackground, vp1_SetBackgroundDepth, vp1_GetBackgroundDepth,
+    vp1_Clear,             vp1_AddLight,      vp1_DeleteLight,      vp1_NextLight};
+
+/* Gives the viewport of an IDirect3DViewport2 or IDirect3DViewport
+ * pointer of softgfx. */
 d3d_viewport *d3d_viewport_from(const void FAR *p) {
   const IDirect3DViewport2 FAR *i = (const IDirect3DViewport2 FAR *)p;
-  if (!i || i->lpVtbl != (const void *)&vp_vtbl)
+  if (!i)
     return NULL;
-  return VP(i);
+  if (i->lpVtbl == (const void *)&vp_vtbl)
+    return VP(i);
+  if (i->lpVtbl == (const void *)&vp1_vtbl)
+    return (d3d_viewport *)(void *)((char *)(void *)i - offsetof(d3d_viewport, iface1));
+  return NULL;
 }
 
 /* Makes a viewport. */
@@ -615,7 +799,8 @@ HRESULT d3d_viewport_create(LPDIRECT3DVIEWPORT2 FAR *out) {
   vp = (d3d_viewport *)calloc(1, sizeof(*vp));
   if (!vp)
     return E_OUTOFMEMORY;
-  vp->iface.lpVtbl = (void *)&vp_vtbl; /* const in some headers only */
+  vp->iface.lpVtbl = (void *)&vp_vtbl;   /* const in some headers only */
+  vp->iface1.lpVtbl = (void *)&vp1_vtbl; /* const in some headers only */
   vp->ref = 1;
   *out = &vp->iface;
   return D3D_OK;

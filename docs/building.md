@@ -9,7 +9,7 @@ for a different folder).
 | `libsgfx-wing.a` | WinG. Set `WING=0` to not build it. |
 | `libsgfx-ddraw.a` | DirectDraw. Set `DDRAW=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube` | The examples (`make examples`) |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec` | The examples (`make examples`) |
 
 ## Variables
 

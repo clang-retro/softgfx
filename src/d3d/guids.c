@@ -31,14 +31,20 @@ const int sgfx_d3d_linked = 1;
 /* QueryInterface of IDirectDraw for the Direct3D IIDs. */
 static HRESULT ext_dd_query(dd_object *dd, const GUID *riid, void **ppv) {
   if (d3d_guid_equal(riid, &IID_IDirect3D2))
-    return d3d_create(dd, ppv);
+    return d3d_create(dd, 0, ppv);
+  if (d3d_guid_equal(riid, &IID_IDirect3D))
+    return d3d_create(dd, 1, ppv);
   return E_NOINTERFACE;
 }
 
 /* QueryInterface of a surface for IDirect3DTexture2. */
 static HRESULT ext_surf_query(dd_surface *s, const GUID *riid, void **ppv) {
   if (d3d_guid_equal(riid, &IID_IDirect3DTexture2))
-    return d3d_texture_query(s, ppv);
+    return d3d_texture_query(s, 0, ppv);
+  if (d3d_guid_equal(riid, &IID_IDirect3DTexture))
+    return d3d_texture_query(s, 1, ppv);
+  if (d3d_is_device_guid(riid))
+    return d3d_device_query(s, riid, ppv);
   return E_NOINTERFACE;
 }
 

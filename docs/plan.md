@@ -91,8 +91,11 @@ Part 1 is done: the DirectX 5 interfaces (`IDirect3D2`,
 `IDirect3DTexture2` and `IDirect3DLight`), Z-buffers, textures, lights
 and fog. Refer to [direct3d.md](direct3d.md).
 
-Part 2: execute buffers and the DirectX 3 interfaces (`IDirect3D`,
-`IDirect3DDevice`). Part 3: the DirectX 6 and 7 interfaces.
+Part 2 is done: execute buffers and the DirectX 3 interfaces
+(`IDirect3D`, `IDirect3DDevice`, `IDirect3DExecuteBuffer`, and the
+version 1 viewport, material and texture interfaces).
+
+Part 3: the DirectX 6 and 7 interfaces.
 
 ## Milestone 3
 

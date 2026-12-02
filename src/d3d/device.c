@@ -48,7 +48,7 @@ static void identity(D3DMATRIX *m) {
 }
 
 /* Sets out to a * b (row vectors: v * a * b). out can be a or b. */
-static void mat_mul(D3DMATRIX *out, const D3DMATRIX *a, const D3DMATRIX *b) {
+void d3d_mat_mul(D3DMATRIX *out, const D3DMATRIX *a, const D3DMATRIX *b) {
   const float *pa = &a->_11, *pb = &b->_11;
   float r[16];
   int i, j, k;
@@ -909,10 +909,16 @@ static HRESULT STDMETHODCALLTYPE dev_QueryInterface(IDirect3DDevice2 FAR *This, 
     *ppv = &dev->iface;
     return D3D_OK;
   }
+  if (d3d_guid_equal(g, &IID_IDirect3DDevice)) {
+    dev->ref++;
+    *ppv = &dev->iface1;
+    return D3D_OK;
+  }
   *ppv = NULL;
   return E_NOINTERFACE;
 }
 
+/* Adds a reference to the object. */
 static ULONG STDMETHODCALLTYPE dev_AddRef(IDirect3DDevice2 FAR *This) {
   return ++DEV(This)->ref;
 }
@@ -933,6 +939,9 @@ static ULONG STDMETHODCALLTYPE dev_Release(IDirect3DDevice2 FAR *This) {
   free(dev->shadow);
   free(dev->begin_verts);
   free(dev->begin_idx);
+  free(dev->mats);
+  free(dev->mat_used);
+  free(dev->tlv);
   dev->d3d->iface.lpVtbl->Release(&dev->d3d->iface);
   free(dev);
   return 0;
@@ -1270,15 +1279,21 @@ static HRESULT STDMETHODCALLTYPE dev_GetRenderState(IDirect3DDevice2 FAR *This,
 /* Changes a render state. TEXTUREADDRESS sets the U and V states. */
 static HRESULT STDMETHODCALLTYPE dev_SetRenderState(IDirect3DDevice2 FAR *This,
                                                     D3DRENDERSTATETYPE t, DWORD v) {
-  d3d_device *dev = DEV(This);
   if (t < 1 || t >= D3D_NUM_RS)
     return DDERR_INVALIDPARAMS;
+  d3d_device_set_rs(DEV(This), t, v);
+  return D3D_OK;
+}
+
+/* Changes a render state of dev. */
+void d3d_device_set_rs(d3d_device *dev, DWORD t, DWORD v) {
+  if (t < 1 || t >= D3D_NUM_RS)
+    return;
   dev->rs[t] = v;
   if (t == D3DRENDERSTATE_TEXTUREADDRESS) {
     dev->rs[D3DRENDERSTATE_TEXTUREADDRESSU] = v;
     dev->rs[D3DRENDERSTATE_TEXTUREADDRESSV] = v;
   }
-  return D3D_OK;
 }
 
 /* Gives a light state. */
@@ -1341,7 +1356,7 @@ static HRESULT STDMETHODCALLTYPE dev_MultiplyTransform(IDirect3DDevice2 FAR *Thi
   D3DMATRIX *x = xform(DEV(This), t);
   if (!x || !m)
     return DDERR_INVALIDPARAMS;
-  mat_mul(x, m, x);
+  d3d_mat_mul(x, m, x);
   return D3D_OK;
 }
 
@@ -1397,15 +1412,270 @@ static const IDirect3DDevice2Vtbl dev_vtbl = {
     dev_GetTransform,       dev_MultiplyTransform, dev_DrawPrimitive,
     dev_DrawIndexedPrimitive, dev_SetClipStatus,  dev_GetClipStatus};
 
+/* Draws a primitive with the device. */
+HRESULT d3d_device_draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const BYTE *verts,
+                        DWORD nverts, const WORD *idx, DWORD nidx, DWORD flags) {
+  return draw(dev, pt, vt, verts, nverts, idx, nidx, flags);
+}
+
+/* ---- The matrix handles of DirectX 3 ---- */
+
+/* Gives the matrix of a matrix handle of dev, or NULL. */
+D3DMATRIX *d3d_device_matrix(d3d_device *dev, D3DMATRIXHANDLE h) {
+  if (!h || h > dev->nmats || !dev->mat_used[h - 1])
+    return NULL;
+  return &dev->mats[h - 1];
+}
+
+/* Copies the matrix h to the transform states that use h. */
+void d3d_device_matrix_changed(d3d_device *dev, D3DMATRIXHANDLE h) {
+  D3DMATRIX *m = d3d_device_matrix(dev, h);
+  int t;
+  if (!m)
+    return;
+  for (t = D3DTRANSFORMSTATE_WORLD; t <= D3DTRANSFORMSTATE_PROJECTION; t++)
+    if (dev->xform_handle[t] == h)
+      *xform(dev, (D3DTRANSFORMSTATETYPE)t) = *m;
+}
+
+/* ---- IDirect3DDevice (DirectX 3) ---- */
+
+/* Gives the device of an IDirect3DDevice pointer. */
+#define DEV1(p) ((d3d_device *)(void *)((char *)(p)-offsetof(d3d_device, iface1)))
+/* Gives the IDirect3DDevice2 pointer of an IDirect3DDevice pointer. */
+#define D2(p) (&DEV1(p)->iface)
+
+/* Gives an interface of the object (the version 1 interface). */
+static HRESULT STDMETHODCALLTYPE dev1_QueryInterface(IDirect3DDevice FAR *This, REFIID riid,
+                                                     LPVOID FAR *ppv) {
+  return dev_QueryInterface(D2(This), riid, ppv);
+}
+
+/* Adds a reference to the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE dev1_AddRef(IDirect3DDevice FAR *This) {
+  return dev_AddRef(D2(This));
+}
+
+/* Removes a reference from the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE dev1_Release(IDirect3DDevice FAR *This) {
+  return dev_Release(D2(This));
+}
+
+/* The device is ready when it is made. */
+static HRESULT STDMETHODCALLTYPE dev1_Initialize(IDirect3DDevice FAR *This, LPDIRECT3D d3d,
+                                                 LPGUID guid, LPD3DDEVICEDESC desc) {
+  (void)This;
+  (void)d3d;
+  (void)guid;
+  (void)desc;
+  return DDERR_ALREADYINITIALIZED;
+}
+
+/* IDirect3DDevice::GetCaps. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_GetCaps(IDirect3DDevice FAR *This, LPD3DDEVICEDESC hw,
+                                              LPD3DDEVICEDESC hel) {
+  return dev_GetCaps(D2(This), hw, hel);
+}
+
+/* IDirect3DDevice::SwapTextureHandles. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_SwapTextureHandles(IDirect3DDevice FAR *This,
+                                                         LPDIRECT3DTEXTURE a, LPDIRECT3DTEXTURE b) {
+  d3d_texture *ta = d3d_texture_from(a), *tb = d3d_texture_from(b);
+  if (!ta || !tb)
+    return DDERR_INVALIDPARAMS;
+  return dev_SwapTextureHandles(D2(This), &ta->iface, &tb->iface);
+}
+
+/* Makes an execute buffer. */
+static HRESULT STDMETHODCALLTYPE dev1_CreateExecuteBuffer(IDirect3DDevice FAR *This,
+                                                          LPD3DEXECUTEBUFFERDESC desc,
+                                                          LPDIRECT3DEXECUTEBUFFER FAR *out,
+                                                          IUnknown FAR *outer) {
+  if (outer)
+    return CLASS_E_NOAGGREGATION;
+  return d3d_exec_create(DEV1(This), desc, out);
+}
+
+/* IDirect3DDevice::GetStats. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_GetStats(IDirect3DDevice FAR *This, LPD3DSTATS s) {
+  return dev_GetStats(D2(This), s);
+}
+
+/* Runs an execute buffer with a viewport of the device. */
+static HRESULT STDMETHODCALLTYPE dev1_Execute(IDirect3DDevice FAR *This, LPDIRECT3DEXECUTEBUFFER b,
+                                              LPDIRECT3DVIEWPORT v, DWORD flags) {
+  d3d_device *dev = DEV1(This);
+  d3d_exec *eb = d3d_exec_from(b);
+  d3d_viewport *vp = d3d_viewport_from(v);
+  (void)flags;
+  if (!eb || !vp || eb->dev != dev)
+    return DDERR_INVALIDPARAMS;
+  if (vp->dev != dev)
+    return D3DERR_VIEWPORTHASNODEVICE;
+  return d3d_exec_run(dev, eb, vp);
+}
+
+/* IDirect3DDevice::AddViewport. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_AddViewport(IDirect3DDevice FAR *This, LPDIRECT3DVIEWPORT v) {
+  d3d_viewport *vp = d3d_viewport_from(v);
+  if (!vp)
+    return DDERR_INVALIDPARAMS;
+  return dev_AddViewport(D2(This), &vp->iface);
+}
+
+/* IDirect3DDevice::DeleteViewport. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_DeleteViewport(IDirect3DDevice FAR *This,
+                                                     LPDIRECT3DVIEWPORT v) {
+  d3d_viewport *vp = d3d_viewport_from(v);
+  if (!vp)
+    return DDERR_INVALIDPARAMS;
+  return dev_DeleteViewport(D2(This), &vp->iface);
+}
+
+/* Gives a viewport of the list of the device, as IDirect3DViewport. */
+static HRESULT STDMETHODCALLTYPE dev1_NextViewport(IDirect3DDevice FAR *This, LPDIRECT3DVIEWPORT ref,
+                                                   LPDIRECT3DVIEWPORT FAR *out, DWORD flags) {
+  d3d_viewport *r = d3d_viewport_from(ref);
+  LPDIRECT3DVIEWPORT2 v2 = NULL;
+  HRESULT hr;
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  *out = NULL;
+  hr = dev_NextViewport(D2(This), r ? &r->iface : NULL, &v2, flags);
+  if (SUCCEEDED(hr) && v2)
+    *out = &d3d_viewport_from(v2)->iface1;
+  return hr;
+}
+
+/* softgfx does not support picking: it finds no primitives. */
+static HRESULT STDMETHODCALLTYPE dev1_Pick(IDirect3DDevice FAR *This, LPDIRECT3DEXECUTEBUFFER b,
+                                           LPDIRECT3DVIEWPORT v, DWORD flags, LPD3DRECT r) {
+  (void)This;
+  (void)b;
+  (void)v;
+  (void)flags;
+  (void)r;
+  return D3D_OK;
+}
+
+/* Gives no pick records. */
+static HRESULT STDMETHODCALLTYPE dev1_GetPickRecords(IDirect3DDevice FAR *This, LPDWORD count,
+                                                     LPD3DPICKRECORD recs) {
+  (void)This;
+  (void)recs;
+  if (!count)
+    return DDERR_INVALIDPARAMS;
+  *count = 0;
+  return D3D_OK;
+}
+
+/* IDirect3DDevice::EnumTextureFormats. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_EnumTextureFormats(IDirect3DDevice FAR *This,
+                                                        LPD3DENUMTEXTUREFORMATSCALLBACK cb,
+                                                        LPVOID ctx) {
+  return dev_EnumTextureFormats(D2(This), cb, ctx);
+}
+
+/* Makes a matrix (the identity matrix) and gives its handle. */
+static HRESULT STDMETHODCALLTYPE dev1_CreateMatrix(IDirect3DDevice FAR *This,
+                                                   LPD3DMATRIXHANDLE h) {
+  d3d_device *dev = DEV1(This);
+  DWORD i;
+  if (!h)
+    return DDERR_INVALIDPARAMS;
+  for (i = 0; i < dev->nmats && dev->mat_used[i]; i++)
+    ;
+  if (i == dev->nmats) {
+    DWORD n = dev->nmats + 16;
+    D3DMATRIX *m = (D3DMATRIX *)realloc(dev->mats, (size_t)n * sizeof(*m));
+    BYTE *u;
+    if (!m)
+      return E_OUTOFMEMORY;
+    dev->mats = m;
+    u = (BYTE *)realloc(dev->mat_used, n);
+    if (!u)
+      return E_OUTOFMEMORY;
+    memset(u + dev->nmats, 0, 16);
+    dev->mat_used = u;
+    dev->nmats = n;
+  }
+  dev->mat_used[i] = 1;
+  identity(&dev->mats[i]);
+  *h = i + 1;
+  return D3D_OK;
+}
+
+/* Changes a matrix. */
+static HRESULT STDMETHODCALLTYPE dev1_SetMatrix(IDirect3DDevice FAR *This, D3DMATRIXHANDLE h,
+                                                LPD3DMATRIX m) {
+  d3d_device *dev = DEV1(This);
+  D3DMATRIX *d = d3d_device_matrix(dev, h);
+  if (!d || !m)
+    return DDERR_INVALIDPARAMS;
+  *d = *m;
+  d3d_device_matrix_changed(dev, h);
+  return D3D_OK;
+}
+
+/* Gives a matrix. */
+static HRESULT STDMETHODCALLTYPE dev1_GetMatrix(IDirect3DDevice FAR *This, D3DMATRIXHANDLE h,
+                                                LPD3DMATRIX m) {
+  D3DMATRIX *d = d3d_device_matrix(DEV1(This), h);
+  if (!d || !m)
+    return DDERR_INVALIDPARAMS;
+  *m = *d;
+  return D3D_OK;
+}
+
+/* Frees a matrix handle. */
+static HRESULT STDMETHODCALLTYPE dev1_DeleteMatrix(IDirect3DDevice FAR *This, D3DMATRIXHANDLE h) {
+  d3d_device *dev = DEV1(This);
+  int t;
+  if (!d3d_device_matrix(dev, h))
+    return DDERR_INVALIDPARAMS;
+  dev->mat_used[h - 1] = 0;
+  for (t = 0; t < 4; t++)
+    if (dev->xform_handle[t] == h)
+      dev->xform_handle[t] = 0;
+  return D3D_OK;
+}
+
+/* IDirect3DDevice::BeginScene. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_BeginScene(IDirect3DDevice FAR *This) {
+  return dev_BeginScene(D2(This));
+}
+
+/* IDirect3DDevice::EndScene. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE dev1_EndScene(IDirect3DDevice FAR *This) {
+  return dev_EndScene(D2(This));
+}
+
+/* Gives the IDirect3D interface of the Direct3D object. */
+static HRESULT STDMETHODCALLTYPE dev1_GetDirect3D(IDirect3DDevice FAR *This, LPDIRECT3D FAR *out) {
+  d3d_device *dev = DEV1(This);
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  dev->d3d->iface.lpVtbl->AddRef(&dev->d3d->iface);
+  *out = &dev->d3d->iface1;
+  return D3D_OK;
+}
+
+static const IDirect3DDeviceVtbl dev1_vtbl = {
+    dev1_QueryInterface,    dev1_AddRef,           dev1_Release,
+    dev1_Initialize,        dev1_GetCaps,          dev1_SwapTextureHandles,
+    dev1_CreateExecuteBuffer, dev1_GetStats,       dev1_Execute,
+    dev1_AddViewport,       dev1_DeleteViewport,   dev1_NextViewport,
+    dev1_Pick,              dev1_GetPickRecords,   dev1_EnumTextureFormats,
+    dev1_CreateMatrix,      dev1_SetMatrix,        dev1_GetMatrix,
+    dev1_DeleteMatrix,      dev1_BeginScene,       dev1_EndScene,
+    dev1_GetDirect3D};
+
 /* Makes a device that draws to the surface rt. */
 HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
                           LPDIRECT3DDEVICE2 FAR *out) {
   d3d_device *dev;
   sgl_context *root;
-  if (!guid || !(d3d_guid_equal(guid, &IID_IDirect3DRGBDevice) ||
-                 d3d_guid_equal(guid, &IID_IDirect3DHALDevice) ||
-                 d3d_guid_equal(guid, &IID_IDirect3DMMXDevice) ||
-                 d3d_guid_equal(guid, &IID_IDirect3DRampDevice)))
+  if (!guid || !d3d_is_device_guid(guid))
     return D3DERR_INVALID_DEVICE;
   if (rt->bits.fmt.bpp < 16)
     return DDERR_INVALIDPIXELFORMAT;
@@ -1420,7 +1690,8 @@ HRESULT d3d_device_create(d3d_object *d3d, const GUID *guid, dd_surface *rt,
     free(dev);
     return E_OUTOFMEMORY;
   }
-  dev->iface.lpVtbl = (void *)&dev_vtbl; /* const in some headers only */
+  dev->iface.lpVtbl = (void *)&dev_vtbl;   /* const in some headers only */
+  dev->iface1.lpVtbl = (void *)&dev1_vtbl; /* const in some headers only */
   dev->ref = 1;
   dev->d3d = d3d;
   d3d->iface.lpVtbl->AddRef(&d3d->iface);

@@ -129,14 +129,21 @@ static HRESULT STDMETHODCALLTYPE tex_QueryInterface(IDirect3DTexture2 FAR *This,
     *ppv = &t->iface;
     return D3D_OK;
   }
+  if (d3d_guid_equal(riid, &IID_IDirect3DTexture)) {
+    t->surf->iface1.lpVtbl->AddRef(&t->surf->iface1);
+    *ppv = &t->iface1;
+    return D3D_OK;
+  }
   return t->surf->iface1.lpVtbl->QueryInterface(&t->surf->iface1, riid, ppv);
 }
 
+/* Adds a reference to the object. */
 static ULONG STDMETHODCALLTYPE tex_AddRef(IDirect3DTexture2 FAR *This) {
   dd_surface *s = TEX(This)->surf;
   return s->iface1.lpVtbl->AddRef(&s->iface1);
 }
 
+/* Removes a reference from the object. */
 static ULONG STDMETHODCALLTYPE tex_Release(IDirect3DTexture2 FAR *This) {
   dd_surface *s = TEX(This)->surf;
   return s->iface1.lpVtbl->Release(&s->iface1);
@@ -171,12 +178,17 @@ static HRESULT STDMETHODCALLTYPE tex_PaletteChanged(IDirect3DTexture2 FAR *This,
 /* Copies the pixels (and the palette) of the texture src to this
  * texture. The two surfaces must have the same size. */
 static HRESULT STDMETHODCALLTYPE tex_Load(IDirect3DTexture2 FAR *This, LPDIRECT3DTEXTURE2 src) {
-  d3d_texture *t = TEX(This), *st = d3d_texture_from(src);
+  d3d_texture *st = d3d_texture_from(src);
+  if (!st)
+    return DDERR_INVALIDPARAMS;
+  return d3d_texture_load(TEX(This), st);
+}
+
+/* Copies the pixels of the texture st to the texture t. */
+HRESULT d3d_texture_load(d3d_texture *t, d3d_texture *st) {
   dd_surface *d, *s;
   sgfx_irect r;
   int x, y;
-  if (!st)
-    return DDERR_INVALIDPARAMS;
   d = t->surf;
   s = st->surf;
   if (s == d)
@@ -216,27 +228,99 @@ static const IDirect3DTexture2Vtbl tex_vtbl = {tex_QueryInterface, tex_AddRef,
                                                tex_Release,        tex_GetHandle,
                                                tex_PaletteChanged, tex_Load};
 
-/* Gives the texture of an IDirect3DTexture2 pointer of softgfx. */
+/* The methods of IDirect3DTexture (DirectX 3). */
+
+/* Gives the texture of an IDirect3DTexture pointer. */
+#define TEX1(p) ((d3d_texture *)(void *)((char *)(p)-offsetof(d3d_texture, iface1)))
+
+/* Gives an interface of the object (the version 1 interface). */
+static HRESULT STDMETHODCALLTYPE tex1_QueryInterface(IDirect3DTexture FAR *This, REFIID riid,
+                                                     LPVOID FAR *ppv) {
+  return tex_QueryInterface(&TEX1(This)->iface, riid, ppv);
+}
+
+/* Adds a reference to the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE tex1_AddRef(IDirect3DTexture FAR *This) {
+  return tex_AddRef(&TEX1(This)->iface);
+}
+
+/* Removes a reference from the object (the version 1 interface). */
+static ULONG STDMETHODCALLTYPE tex1_Release(IDirect3DTexture FAR *This) {
+  return tex_Release(&TEX1(This)->iface);
+}
+
+/* The texture is ready when it is made. */
+static HRESULT STDMETHODCALLTYPE tex1_Initialize(IDirect3DTexture FAR *This, LPDIRECT3DDEVICE dev,
+                                                 LPDIRECTDRAWSURFACE s) {
+  (void)This;
+  (void)dev;
+  (void)s;
+  return DDERR_ALREADYINITIALIZED;
+}
+
+/* Gives the handle of the texture. The handle does not depend on the
+ * device. */
+static HRESULT STDMETHODCALLTYPE tex1_GetHandle(IDirect3DTexture FAR *This, LPDIRECT3DDEVICE dev,
+                                                LPD3DTEXTUREHANDLE h) {
+  (void)dev;
+  return tex_GetHandle(&TEX1(This)->iface, NULL, h);
+}
+
+/* IDirect3DTexture::PaletteChanged. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE tex1_PaletteChanged(IDirect3DTexture FAR *This, DWORD start,
+                                                     DWORD count) {
+  return tex_PaletteChanged(&TEX1(This)->iface, start, count);
+}
+
+/* IDirect3DTexture::Load. Calls the method of the newer interface. */
+static HRESULT STDMETHODCALLTYPE tex1_Load(IDirect3DTexture FAR *This, LPDIRECT3DTEXTURE src) {
+  d3d_texture *st = d3d_texture_from(src);
+  if (!st)
+    return DDERR_INVALIDPARAMS;
+  return d3d_texture_load(TEX1(This), st);
+}
+
+/* softgfx keeps textures in system memory: nothing to do. */
+static HRESULT STDMETHODCALLTYPE tex1_Unload(IDirect3DTexture FAR *This) {
+  (void)This;
+  return D3D_OK;
+}
+
+static const IDirect3DTextureVtbl tex1_vtbl = {tex1_QueryInterface, tex1_AddRef,
+                                               tex1_Release,        tex1_Initialize,
+                                               tex1_GetHandle,      tex1_PaletteChanged,
+                                               tex1_Load,           tex1_Unload};
+
+/* Gives the texture of an IDirect3DTexture2 or IDirect3DTexture pointer
+ * of softgfx. */
 d3d_texture *d3d_texture_from(const void FAR *p) {
   const IDirect3DTexture2 FAR *i = (const IDirect3DTexture2 FAR *)p;
-  if (!i || i->lpVtbl != (const void *)&tex_vtbl)
+  if (!i)
     return NULL;
-  return TEX(i);
+  if (i->lpVtbl == (const void *)&tex_vtbl)
+    return TEX(i);
+  if (i->lpVtbl == (const void *)&tex1_vtbl)
+    return TEX1(i);
+  return NULL;
 }
 
 /* Makes the texture of the surface s if necessary and gives it. */
-HRESULT d3d_texture_query(dd_surface *s, void **ppv) {
+HRESULT d3d_texture_query(dd_surface *s, int v1, void **ppv) {
   d3d_texture *t = (d3d_texture *)s->ext;
   if (!t) {
     t = (d3d_texture *)calloc(1, sizeof(*t));
     if (!t)
       return E_OUTOFMEMORY;
-    t->iface.lpVtbl = (void *)&tex_vtbl; /* const in some headers only */
+    t->iface.lpVtbl = (void *)&tex_vtbl;   /* const in some headers only */
+    t->iface1.lpVtbl = (void *)&tex1_vtbl; /* const in some headers only */
     t->surf = s;
     s->ext = t;
   }
   s->iface1.lpVtbl->AddRef(&s->iface1);
-  *ppv = &t->iface;
+  if (v1)
+    *ppv = &t->iface1;
+  else
+    *ppv = &t->iface;
   return D3D_OK;
 }
 
