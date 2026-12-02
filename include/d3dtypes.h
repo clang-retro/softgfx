@@ -406,6 +406,9 @@ typedef enum _D3DTRANSFORMSTATETYPE {
   D3DTRANSFORMSTATE_WORLD = 1,
   D3DTRANSFORMSTATE_VIEW = 2,
   D3DTRANSFORMSTATE_PROJECTION = 3,
+  D3DTRANSFORMSTATE_WORLD1 = 4, /* DirectX 7: the matrices of vertex blending */
+  D3DTRANSFORMSTATE_WORLD2 = 5,
+  D3DTRANSFORMSTATE_WORLD3 = 6,
   /* DirectX 7: the matrix of the texture coordinates of each stage. */
   D3DTRANSFORMSTATE_TEXTURE0 = 16,
   D3DTRANSFORMSTATE_TEXTURE1 = 17,
@@ -1135,6 +1138,98 @@ typedef enum _D3DTEXTURETRANSFORMFLAGS {
 #define D3DVIS_MASK_BOTTOM (3 << 8)
 #define D3DVIS_MASK_NEAR (3 << 10)
 #define D3DVIS_MASK_FAR (3 << 12)
+
+/* ---- DirectX 7 ---- */
+
+/* The viewport of IDirect3DDevice7. */
+typedef struct _D3DVIEWPORT7 {
+  DWORD dwX;
+  DWORD dwY;
+  DWORD dwWidth;
+  DWORD dwHeight;
+  D3DVALUE dvMinZ;
+  D3DVALUE dvMaxZ;
+} D3DVIEWPORT7, FAR *LPD3DVIEWPORT7;
+
+/* The material of IDirect3DDevice7. */
+typedef struct _D3DMATERIAL7 {
+  union {
+    D3DCOLORVALUE diffuse;
+    D3DCOLORVALUE dcvDiffuse;
+  } SGFX_D3DU1;
+  union {
+    D3DCOLORVALUE ambient;
+    D3DCOLORVALUE dcvAmbient;
+  } SGFX_D3DU2;
+  union {
+    D3DCOLORVALUE specular;
+    D3DCOLORVALUE dcvSpecular;
+  } SGFX_D3DU3;
+  union {
+    D3DCOLORVALUE emissive;
+    D3DCOLORVALUE dcvEmissive;
+  } SGFX_D3DU4;
+  union {
+    D3DVALUE power;
+    D3DVALUE dvPower;
+  } SGFX_D3DU5;
+} D3DMATERIAL7, FAR *LPD3DMATERIAL7;
+
+/* A light of IDirect3DDevice7. */
+typedef struct _D3DLIGHT7 {
+  D3DLIGHTTYPE dltType;
+  D3DCOLORVALUE dcvDiffuse;
+  D3DCOLORVALUE dcvSpecular;
+  D3DCOLORVALUE dcvAmbient;
+  D3DVECTOR dvPosition;
+  D3DVECTOR dvDirection;
+  D3DVALUE dvRange;
+  D3DVALUE dvFalloff;
+  D3DVALUE dvAttenuation0;
+  D3DVALUE dvAttenuation1;
+  D3DVALUE dvAttenuation2;
+  D3DVALUE dvTheta;
+  D3DVALUE dvPhi;
+} D3DLIGHT7, FAR *LPD3DLIGHT7;
+
+/* The states that a state block records. */
+typedef enum _D3DSTATEBLOCKTYPE {
+  D3DSBT_ALL = 1,
+  D3DSBT_PIXELSTATE = 2,
+  D3DSBT_VERTEXSTATE = 3,
+  D3DSBT_FORCE_DWORD = 0x7FFFFFFF
+} D3DSTATEBLOCKTYPE;
+
+/* The values of D3DRENDERSTATE_VERTEXBLEND. */
+typedef enum _D3DVERTEXBLENDFLAGS {
+  D3DVBLEND_DISABLE = 0,
+  D3DVBLEND_1WEIGHT = 1,
+  D3DVBLEND_2WEIGHTS = 2,
+  D3DVBLEND_3WEIGHTS = 3
+} D3DVERTEXBLENDFLAGS;
+
+/* The values of the material source render states. */
+typedef enum _D3DMATERIALCOLORSOURCE {
+  D3DMCS_MATERIAL = 0,
+  D3DMCS_COLOR1 = 1,
+  D3DMCS_COLOR2 = 2,
+  D3DMCS_FORCE_DWORD = 0x7FFFFFFF
+} D3DMATERIALCOLORSOURCE;
+
+/* The bits of D3DRENDERSTATE_CLIPPLANEENABLE. */
+#define D3DCLIPPLANE0 (1 << 0)
+#define D3DCLIPPLANE1 (1 << 1)
+#define D3DCLIPPLANE2 (1 << 2)
+#define D3DCLIPPLANE3 (1 << 3)
+#define D3DCLIPPLANE4 (1 << 4)
+#define D3DCLIPPLANE5 (1 << 5)
+#define D3DMAXUSERCLIPPLANES 32
+
+/* The IDs of GetInfo. */
+#define D3DDEVINFOID_TEXTUREMANAGER 1
+#define D3DDEVINFOID_D3DTEXTUREMANAGER 2
+#define D3DDEVINFOID_TEXTURING 3
+
 
 #ifdef __cplusplus
 }

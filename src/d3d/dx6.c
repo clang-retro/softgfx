@@ -129,7 +129,7 @@ static HRESULT STDMETHODCALLTYPE obj3_CreateVertexBuffer(IDirect3D3 FAR *This,
   (void)flags;
   if (outer)
     return CLASS_E_NOAGGREGATION;
-  return d3d_vbuf_create(desc, out);
+  return d3d_vbuf_create(desc, 0, (void **)out);
 }
 
 /* Calls cb for each depth buffer format: 16-bit depth, 32-bit depth,

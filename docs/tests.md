@@ -10,7 +10,7 @@ No display is necessary.
 | `tests/core_test.c` | Pixel formats, fills, copies with overlap, color keys, stretches, mirrors, bottom-up bitmaps |
 | `tests/ddraw_test.c` | Cooperative levels, display modes, flip chains, palettes, color keys, stretched and mirrored blits, 16-bit modes, DirectX 7 interfaces, `DDSURFACEDESC2`, private data |
 | `tests/wing_test.c` | Top-down and bottom-up WinG bitmaps, color tables, stretches, the halftone palette and brush, 16-bit bitmaps |
-| `tests/d3d_test.c` | Devices, clears, screen vertices, culling, the Z-buffer, flat shading, transforms, lights, textures, color keys, fog, the DirectX 3 interfaces, execute buffers, matrix handles, the status, branches, the DirectX 6 interfaces, flexible vertices, texture stages, stencil, vertex buffers, `ProcessVertices` |
+| `tests/d3d_test.c` | Devices, clears, screen vertices, culling, the Z-buffer, flat shading, transforms, lights, textures, color keys, fog, the DirectX 3 interfaces, execute buffers, matrix handles, the status, branches, the DirectX 6 interfaces, flexible vertices, texture stages, stencil, vertex buffers, `ProcessVertices`, the DirectX 7 interfaces, the lights of the device, clip planes, vertex blending, texture transforms, state blocks |
 
 Each test writes `PASS name` or `FAIL name`.
 
@@ -18,7 +18,7 @@ Each test writes `PASS name` or `FAIL name`.
 
 The examples take a number of frames. They stop after that number and
 write `ddplasma: N frames`, `wingdemo: N frames`, `d3dcube: N frames`,
-`d3dexec: N frames` or `d3dstage: N frames`.
+`d3dexec: N frames`, `d3dstage: N frames` or `d3dtnl: N frames`.
 
 - `tools/run-dosbox.sh EXE PATTERN ARGS` runs a DOS program in
   DOSBox-X and looks for PATTERN in its output.

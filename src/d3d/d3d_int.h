@@ -42,6 +42,7 @@ typedef struct d3d_texture d3d_texture;
 typedef struct d3d_exec d3d_exec;
 typedef struct d3d_vbuf d3d_vbuf;
 typedef struct d3d_vsrc d3d_vsrc;
+typedef struct d3d_sblock d3d_sblock;
 
 /* The number of render states (D3DRENDERSTATE_CLIPPLANEENABLE + 1). */
 #define D3D_NUM_RS 153
@@ -56,6 +57,12 @@ typedef struct d3d_vsrc d3d_vsrc;
 #define D3D_GL_STAGES 2
 /* The number of lights that a viewport can use at one time. */
 #define D3D_MAX_LIGHTS 8
+/* The number of user clip planes (DirectX 7). */
+#define D3D_MAX_CLIP 6
+/* The number of transform states (D3DTRANSFORMSTATE_TEXTURE7 + 1). */
+#define D3D_NUM_XF 24
+/* The largest light index of DirectX 7 plus 1. */
+#define D3D_MAX_LIGHT7 4096
 /* The largest texture that softgl accepts. */
 #define D3D_MAX_TEX 1024
 
@@ -64,15 +71,33 @@ struct d3d_object {
   IDirect3D2 iface;
   IDirect3D iface1;  /* the interface of DirectX 3 */
   IDirect3D3 iface3; /* the interface of DirectX 6 */
+  IDirect3D7 iface7; /* the interface of DirectX 7 */
   ULONG ref;
   dd_object *dd; /* the DirectDraw object (one reference) */
 };
+
+/* A light of DirectX 7: an entry of the light array of a device. */
+typedef struct d3d_light7 {
+  D3DLIGHT7 l;
+  int set; /* SetLight or LightEnable made the light */
+  int on;  /* LightEnable turned the light on */
+} d3d_light7;
+
+/* The values of one light, for the lights of DirectX 5 and 7. The
+ * position and the direction are in world space. */
+typedef struct d3d_lightinfo {
+  DWORD type; /* D3DLIGHT_POINT, D3DLIGHT_SPOT or D3DLIGHT_DIRECTIONAL */
+  float diffuse[3], specular[3], ambient[3];
+  float pos[3], dir[3];
+  float range, falloff, att[3], theta, phi;
+} d3d_lightinfo;
 
 /* A device: IDirect3DDevice2. */
 struct d3d_device {
   IDirect3DDevice2 iface;
   IDirect3DDevice iface1; /* the interface of DirectX 3 */
   IDirect3DDevice3 iface3; /* the interface of DirectX 6 */
+  IDirect3DDevice7 iface7; /* the interface of DirectX 7 */
   ULONG ref;
   d3d_object *d3d;   /* one reference */
   dd_surface *rt;    /* the render target (one reference) */
@@ -88,6 +113,8 @@ struct d3d_device {
   DWORD rs[D3D_NUM_RS];
   DWORD ls[D3D_NUM_LS];
   D3DMATRIX world, view, proj;
+  D3DMATRIX worldn[3]; /* WORLD1 to WORLD3: the matrices of vertex blending */
+  D3DMATRIX texm[D3D_NUM_STAGES]; /* the texture transforms */
   /* Begin, BeginIndexed, Vertex, Index and End. */
   int in_begin, begin_indexed;
   D3DPRIMITIVETYPE begin_pt;
@@ -115,6 +142,19 @@ struct d3d_device {
   int stage_mode;
   DWORD tss[D3D_NUM_STAGES][D3D_NUM_TSS];
   d3d_texture *stage_tex[D3D_NUM_STAGES]; /* one reference each */
+  /* DirectX 7: the device keeps the viewport, the material and the
+   * lights. dx7 is 1 for a device of IDirect3D7. */
+  int dx7;
+  GUID guid7; /* the device type of CreateDevice */
+  D3DVIEWPORT7 vp7;
+  D3DMATERIAL7 mat7;
+  d3d_light7 *lights7; /* light i is entry i */
+  DWORD nlights7;      /* the number of entries */
+  float clip_plane[D3D_MAX_CLIP][4];
+  /* The state blocks: handle h is entry h - 1. */
+  d3d_sblock **sblocks;
+  DWORD nsblocks;
+  d3d_sblock *rec; /* the block of BeginStateBlock, or NULL */
 };
 
 /* A viewport: IDirect3DViewport2. */
@@ -178,6 +218,7 @@ struct d3d_exec {
 /* A vertex buffer: IDirect3DVertexBuffer. */
 struct d3d_vbuf {
   IDirect3DVertexBuffer iface;
+  IDirect3DVertexBuffer7 iface7; /* the interface of DirectX 7 */
   ULONG ref;
   DWORD caps, fvf, count;
   DWORD stride;  /* the size of one vertex */
@@ -195,6 +236,7 @@ struct d3d_vsrc {
   int ntex;      /* the number of sets of texture coordinates */
   const BYTE *pos, *normal, *diffuse, *specular;
   DWORD pos_stride, normal_stride, diffuse_stride, specular_stride;
+  int nblend; /* the number of blend weights: they follow the position */
   const BYTE *tex[D3DDP_MAXTEXCOORD];
   DWORD tex_stride[D3DDP_MAXTEXCOORD];
   int tex_dim[D3DDP_MAXTEXCOORD]; /* the number of values of each set */
@@ -211,13 +253,17 @@ extern const IDirect3D3Vtbl d3d_obj3_vtbl;
 extern const IDirect3DDevice3Vtbl d3d_dev3_vtbl;
 extern const IDirect3DViewport3Vtbl d3d_vp3_vtbl;
 extern const IDirect3DMaterial3Vtbl d3d_mat3_vtbl;
+/* The vtables of DirectX 7 (dx7.c). */
+extern const IDirect3D7Vtbl d3d_obj7_vtbl;
+extern const IDirect3DDevice7Vtbl d3d_dev7_vtbl;
 
 /* Makes the root softgl context if necessary, and gives it. All the
  * device contexts share its textures. Gives NULL on failure. */
 sgl_context *d3d_gl_root(void);
 
 /* Makes the Direct3D object of dd. Gives the interface of the version
- * ver: 1 (IDirect3D), 2 (IDirect3D2) or 3 (IDirect3D3). Gives DD_OK on
+ * ver: 1 (IDirect3D), 2 (IDirect3D2), 3 (IDirect3D3) or 7
+ * (IDirect3D7). Gives DD_OK on
  * success. */
 HRESULT d3d_create(dd_object *dd, int ver, void **ppv);
 
@@ -283,8 +329,35 @@ HRESULT d3d_device_validate(d3d_device *dev);
  * the texture render states to the stages. */
 void d3d_device_use_stages(d3d_device *dev);
 
-/* Makes a vertex buffer. Gives DD_OK on success. */
-HRESULT d3d_vbuf_create(const D3DVERTEXBUFFERDESC *desc, LPDIRECT3DVERTEXBUFFER FAR *out);
+/* Makes a vertex buffer. Gives IDirect3DVertexBuffer, or
+ * IDirect3DVertexBuffer7 when v7 is 1. Gives DD_OK on success. */
+HRESULT d3d_vbuf_create(const D3DVERTEXBUFFERDESC *desc, int v7, void **out);
+
+/* Gives the device of an IDirect3DDevice7 pointer of softgfx, or
+ * NULL. */
+d3d_device *d3d_device_from7(const void FAR *p);
+
+/* Gives the transform matrix of the transform state t, or NULL. */
+D3DMATRIX *d3d_device_xform(d3d_device *dev, DWORD t);
+
+/* Fills out with the lights that are on (at most D3D_MAX_LIGHTS).
+ * Gives their number. */
+int d3d_device_lights(const d3d_device *dev, d3d_lightinfo *out);
+
+/* Fills m with the material of the lights. Gives 0 when the device has
+ * no material. */
+int d3d_device_material(const d3d_device *dev, D3DMATERIAL7 *m);
+
+/* Gives the ambient light (0xAARRGGBB). */
+DWORD d3d_device_ambient(const d3d_device *dev);
+
+/* Gives the viewport of dev for drawing: the current viewport, the
+ * viewport of DirectX 7 or the full render target. Gives 0 when the
+ * device has no viewport for 3D vertices. */
+int d3d_device_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp);
+
+/* Frees the state blocks of dev. */
+void d3d_sblock_free_all(d3d_device *dev);
 
 /* Gives the vertex buffer of an interface pointer, or NULL. */
 d3d_vbuf *d3d_vbuf_from(const void FAR *p);

@@ -1,6 +1,6 @@
 # Direct3D
 
-`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 3, 5 and 6
+`libsgfx-d3d.a` implements Direct3D immediate mode of DirectX 3, 5, 6 and 7
 (`d3d.h`, `d3dtypes.h` and `d3dcaps.h`). It draws with
 [softgl](https://github.com/clang-retro/softgl).
 
@@ -22,7 +22,9 @@
 | `IDirect3DDevice3` (DirectX 6) | Implemented, with 2 texture stages |
 | `IDirect3DViewport3`, `IDirect3DMaterial3` (DirectX 6) | Implemented. `SetBackgroundDepth2` gives `DDERR_UNSUPPORTED`. |
 | `IDirect3DVertexBuffer` (DirectX 6) | Implemented. The vertices are in system memory. |
-| `IDirect3D7` and its interfaces (DirectX 7) | Not yet |
+| `IDirect3D7` (DirectX 7) | Implemented |
+| `IDirect3DDevice7` (DirectX 7) | Implemented, with 2 texture stages and 6 user clip planes |
+| `IDirect3DVertexBuffer7` (DirectX 7) | Implemented |
 
 ## How to get the interfaces
 
@@ -50,6 +52,17 @@ DirectX 6 programs use the same steps with these changes:
    also the same device.
 4. For a texture, call `QueryInterface` of the surface with
    `IID_IDirect3DTexture2`, and give it to `SetTexture`.
+
+DirectX 7 programs use these steps:
+
+1. Call `DirectDrawCreateEx` with `IID_IDirectDraw7`, or call
+   `QueryInterface` of `IDirectDraw` with `IID_IDirectDraw7`.
+2. Call `QueryInterface` of `IDirectDraw7` with `IID_IDirect3D7`.
+3. Make the Z-buffer as for DirectX 6, and attach it to the render
+   target.
+4. Call `CreateDevice` with the `IDirectDrawSurface7` of the render
+   target. `IID_IDirect3DTnLHalDevice` is also the same device.
+5. A texture is an `IDirectDrawSurface7`. Give it to `SetTexture`.
 
 DirectX 3 programs get the interfaces in a different way:
 
@@ -155,6 +168,90 @@ buffers of `IDirect3DDevice3` use a flexible vertex format (FVF).
 - `GetRenderTarget` gives the `IDirectDrawSurface4` of the render
   target.
 
+## DirectX 7
+
+A device of `IDirect3D7` has no viewport, light or material objects.
+The device keeps them.
+
+### Viewport
+
+- The default viewport is the full render target, with z 0 to 1.
+- `SetViewport` gives `DDERR_INVALIDPARAMS` when the viewport is not
+  in the render target.
+- `SetRenderTarget` sets the viewport to the full new render target.
+- `Clear` with no rectangles clears the full viewport.
+
+### Lights and the material
+
+- `SetLight` sets a light. The index of a light is less than 4096.
+  The types are point, spot and directional.
+- `LightEnable` turns a light on or off. For an index without a
+  light, it makes a white directional light that points along +z.
+- The device uses the first 8 lights that are on, in the order of
+  their indices.
+- The ambient color of a light adds to the ambient light.
+- softgl does not use the range of a light. `ProcessVertices` uses
+  it.
+- `D3DRENDERSTATE_LIGHTING` turns the lights on. A vertex without a
+  normal gets the ambient and the emissive color only.
+- With `D3DRENDERSTATE_COLORVERTEX`, the diffuse color of the vertex
+  replaces the material color of each material source state that is
+  `D3DMCS_COLOR1`. `SPECULARMATERIALSOURCE` is not used.
+- `D3DRENDERSTATE_FOGVERTEXMODE` gives the vertex fog. It uses
+  `FOGSTART`, `FOGEND` and `FOGDENSITY`.
+
+### Vertex blending
+
+- Set `D3DRENDERSTATE_VERTEXBLEND` to 1, 2 or 3 weights. Use the
+  position formats `D3DFVF_XYZB1` to `D3DFVF_XYZB5`.
+- softgfx blends the positions and the normals on the CPU with
+  `WORLD`, `WORLD1`, `WORLD2` and `WORLD3`. The weight of the last
+  matrix is 1 minus the sum of the other weights.
+
+### Texture coordinates
+
+- `D3DTSS_TEXCOORDINDEX` can have `D3DTSS_TCI_CAMERASPACENORMAL`,
+  `D3DTSS_TCI_CAMERASPACEPOSITION` or
+  `D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR`. softgl makes these
+  coordinates.
+- `D3DTSS_TEXTURETRANSFORMFLAGS` and the transforms
+  `D3DTRANSFORMSTATE_TEXTURE0` to `TEXTURE7` change the coordinates.
+  For 2D coordinates, the third row of the matrix moves the
+  coordinates, as in Direct3D. `D3DTTFF_PROJECTED` is supported.
+- The texture transforms are not used for screen vertices
+  (`D3DFVF_XYZRHW`).
+- A DirectX 6 device also uses these stage states.
+
+### User clip planes
+
+- `SetClipPlane` sets 6 planes in world space. A point is in when
+  a x + b y + c z + d >= 0.
+- `D3DRENDERSTATE_CLIPPLANEENABLE` turns the planes on. softgl clips
+  the primitives.
+- The planes are not used for screen vertices.
+
+### State blocks
+
+- Between `BeginStateBlock` and `EndStateBlock`, the `Set` methods
+  record the states in the block. They do not change the device.
+- `CreateStateBlock` records the states of a type
+  (`D3DSBT_ALL`, `D3DSBT_PIXELSTATE` or `D3DSBT_VERTEXSTATE`) with
+  their values now.
+- `ApplyStateBlock` sets the states of a block. `CaptureStateBlock`
+  copies the values of the device into a block.
+- A block keeps render states, texture stage states, textures,
+  transforms, the viewport, the material, lights and clip planes.
+- `D3DSBT_VERTEXSTATE` keeps the lights that exist when the block is
+  made.
+
+### Other DirectX 7 functions
+
+- `Load` copies a rectangle of a texture with `Blt`.
+- `PreLoad` and `EvictManagedTextures` do nothing.
+- `GetInfo` gives `S_FALSE`.
+- `IDirect3DVertexBuffer7` has `ProcessVerticesStrided`.
+  `DrawIndexedPrimitiveVB` uses the start vertex as index 0.
+
 ## Vertices and transforms
 
 | Vertex type | How softgfx uses it |
@@ -247,6 +344,8 @@ current viewport of the device does not change.
 | `TEXTUREPERSPECTIVE` | softgl always corrects the perspective |
 | `STENCILENABLE`, `STENCILFAIL`, `STENCILZFAIL`, `STENCILPASS`, `STENCILFUNC`, `STENCILREF`, `STENCILMASK`, `STENCILWRITEMASK` | Implemented, with 8 stencil bits |
 | `TEXTUREFACTOR` | Implemented. It is the color of `D3DTA_TFACTOR`. |
+| `LIGHTING`, `AMBIENT`, `COLORVERTEX`, `LOCALVIEWER`, `FOGVERTEXMODE`, `DIFFUSEMATERIALSOURCE`, `AMBIENTMATERIALSOURCE`, `EMISSIVEMATERIALSOURCE`, `VERTEXBLEND`, `CLIPPLANEENABLE` | Implemented (DirectX 7) |
+| `CLIPPING`, `EXTENTS`, `NORMALIZENORMALS`, `SPECULARMATERIALSOURCE`, `COLORKEYBLENDENABLE`, `RANGEFOGENABLE` | Kept, not used. softgfx always clips and always makes the normals unit vectors. |
 | `DITHERENABLE`, `ANTIALIAS`, `STIPPLE...`, `LINEPATTERN`, `ROP2`, `PLANEMASK`, `ZBIAS`, `WRAPU`, `WRAPV`, `WRAP0` to `WRAP7` | Kept, not used |
 
 ## Textures
@@ -269,3 +368,6 @@ current viewport of the device does not change.
   one execute buffer (DirectX 3).
 - `examples/d3dstage.c` draws a cube from a vertex buffer with 2
   texture stages: a checker texture and a light map (DirectX 6).
+- `examples/d3dtnl.c` draws a sphere from a vertex buffer with three
+  colored point lights, a texture transform and a state block
+  (DirectX 7).

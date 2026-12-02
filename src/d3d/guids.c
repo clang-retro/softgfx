@@ -30,6 +30,8 @@ const int sgfx_d3d_linked = 1;
 
 /* QueryInterface of IDirectDraw for the Direct3D IIDs. */
 static HRESULT ext_dd_query(dd_object *dd, const GUID *riid, void **ppv) {
+  if (d3d_guid_equal(riid, &IID_IDirect3D7))
+    return d3d_create(dd, 7, ppv);
   if (d3d_guid_equal(riid, &IID_IDirect3D3))
     return d3d_create(dd, 3, ppv);
   if (d3d_guid_equal(riid, &IID_IDirect3D2))

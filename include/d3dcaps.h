@@ -343,6 +343,48 @@ typedef struct _D3DExecuteBufferDesc {
 #define D3DDEBCAPS_VIDEOMEMORY 0x00000002L
 #define D3DDEBCAPS_MEM (D3DDEBCAPS_SYSTEMMEMORY | D3DDEBCAPS_VIDEOMEMORY)
 
+/* The description of a device of DirectX 7. */
+typedef struct _D3DDeviceDesc7 {
+  DWORD dwDevCaps;
+  D3DPRIMCAPS dpcLineCaps;
+  D3DPRIMCAPS dpcTriCaps;
+  DWORD dwDeviceRenderBitDepth;
+  DWORD dwDeviceZBufferBitDepth;
+  DWORD dwMinTextureWidth, dwMinTextureHeight;
+  DWORD dwMaxTextureWidth, dwMaxTextureHeight;
+  DWORD dwMaxTextureRepeat;
+  DWORD dwMaxTextureAspectRatio;
+  DWORD dwMaxAnisotropy;
+  D3DVALUE dvGuardBandLeft;
+  D3DVALUE dvGuardBandTop;
+  D3DVALUE dvGuardBandRight;
+  D3DVALUE dvGuardBandBottom;
+  D3DVALUE dvExtentsAdjust;
+  DWORD dwStencilCaps;
+  DWORD dwFVFCaps;
+  DWORD dwTextureOpCaps;
+  WORD wMaxTextureBlendStages;
+  WORD wMaxSimultaneousTextures;
+  DWORD dwMaxActiveLights;
+  D3DVALUE dvMaxVertexW;
+  GUID deviceGUID;
+  WORD wMaxUserClipPlanes;
+  WORD wMaxVertexBlendMatrices;
+  DWORD dwVertexProcessingCaps;
+  DWORD dwReserved1;
+  DWORD dwReserved2;
+  DWORD dwReserved3;
+  DWORD dwReserved4;
+} D3DDEVICEDESC7, FAR *LPD3DDEVICEDESC7;
+
+/* The bits of dwVertexProcessingCaps. */
+#define D3DVTXPCAPS_TEXGEN 0x00000001L
+#define D3DVTXPCAPS_MATERIALSOURCE7 0x00000002L
+#define D3DVTXPCAPS_VERTEXFOG 0x00000004L
+#define D3DVTXPCAPS_DIRECTIONALLIGHTS 0x00000008L
+#define D3DVTXPCAPS_POSITIONALLIGHTS 0x00000010L
+#define D3DVTXPCAPS_LOCALVIEWER 0x00000020L
+
 #ifdef __cplusplus
 }
 #endif
