@@ -26,7 +26,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectDraw (DirectX 3 to 7) | `ddraw.h` | `libsgfx-ddraw.a` | Milestone 1 |
 | Direct3D immediate mode (DirectX 3 to 7) | `d3d.h`, `d3dtypes.h`, `d3dcaps.h` | `libsgfx-d3d.a` | Milestone 2 (done) |
 | DirectSound | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 |
-| DirectInput | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 |
+| DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 |
 | Glide 2.x | `glide.h` | `libsgfx-glide.a` | Milestone 4 |
 | Direct3D retained mode | `d3drm.h` | `libsgfx-d3drm.a` | Later |
@@ -114,6 +114,13 @@ Milestone 2 is done.
   Sound Manager on Mac OS X, Sound Blaster on DOS.
 - DirectInput: keyboard, mouse and joystick. On DOS: the keyboard
   interrupt, the INT 33h mouse driver and the game port.
+
+Part 1 is done: DirectInput of DirectX 3, 5 and 7 (`IDirectInput`,
+`IDirectInput2`, `IDirectInput7` and the three device interfaces), the
+input core, and the input of each back end. Refer to
+[directinput.md](directinput.md).
+
+Part 2: DirectSound.
 
 ## Milestone 4
 

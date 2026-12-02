@@ -75,6 +75,16 @@ function: DirectDraw calls it before it uses the pixels, and the
 Direct3D device writes what it drew. Refer to
 [direct3d.md](direct3d.md).
 
+## Input
+
+`src/core/input.c` is the input core. The back ends send the changes
+of the keyboard, the mouse and the joysticks to it, and the input core
+sends each change to DirectInput. `src/dinput/` implements `dinput.h`
+on the input core. Refer to [directinput.md](directinput.md).
+
+`src/core/event.c` implements the event objects of `sgfx_win.h` on the
+systems that are not Windows.
+
 ## Headers
 
 | Header | Contents |
@@ -83,5 +93,6 @@ Direct3D device writes what it drew. Refer to
 | `include/softgfx.h` | The window and event functions for portable programs |
 | `include/wing.h` | WinG 1.0 |
 | `include/ddraw.h` | DirectDraw of DirectX 3 and 5 |
-| `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 5 |
+| `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
+| `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

@@ -3,6 +3,9 @@
  * (pixels 0x00RRGGBB) that XPutImage sends to the server. The display
  * must have a TrueColor visual with 24 or 32 bits.
  *
+ * The key and mouse events of the window go to the input core. On
+ * Linux, the joysticks are /dev/input/js0 to js3.
+ *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -16,6 +19,12 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 
+#ifdef __linux__
+#include <fcntl.h>
+#include <linux/joystick.h>
+#include <sys/ioctl.h>
+#endif
+
 #include "common.h"
 
 struct sgfx_window {
@@ -26,6 +35,8 @@ struct sgfx_window {
   int width, height;
   int closed;
   sgfx_keyq keys;
+  int have_pointer; /* px and py are valid */
+  int px, py;       /* the last position of the pointer */
 };
 
 static Display *dpy;
@@ -109,7 +120,9 @@ sgfx_hwnd sgfx_plat_create_window(const char *title, int width, int height) {
     return NULL;
   }
   XStoreName(dpy, w->win, title ? title : "softgfx");
-  XSelectInput(dpy, w->win, ExposureMask | KeyPressMask | StructureNotifyMask);
+  XSelectInput(dpy, w->win,
+               ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask |
+                   ButtonReleaseMask | PointerMotionMask | FocusChangeMask | StructureNotifyMask);
   XSetWMProtocols(dpy, w->win, &wm_delete, 1);
   x11_fix_size(w);
   w->gc = XCreateGC(dpy, w->win, 0, NULL);
@@ -152,6 +165,141 @@ static int x11_key(XKeyEvent *e) {
   }
 }
 
+/* Gives the key code (a DIK_ value) of an X11 key event, or 0. The code
+ * comes from the key symbol without modifiers, so that the code does not
+ * depend on the key codes of the server. */
+static int x11_dik(XKeyEvent *e) {
+  static const char row1[] = "qwertyuiop", row2[] = "asdfghjkl", row3[] = "zxcvbnm";
+  KeySym s = XLookupKeysym(e, 0);
+  const char *p;
+  if (s >= XK_a && s <= XK_z) {
+    if ((p = strchr(row1, (int)s)) != NULL)
+      return 0x10 + (int)(p - row1);
+    if ((p = strchr(row2, (int)s)) != NULL)
+      return 0x1E + (int)(p - row2);
+    if ((p = strchr(row3, (int)s)) != NULL)
+      return 0x2C + (int)(p - row3);
+  }
+  if (s >= XK_1 && s <= XK_9)
+    return 0x02 + (int)(s - XK_1);
+  if (s >= XK_F1 && s <= XK_F10)
+    return 0x3B + (int)(s - XK_F1);
+  switch (s) {
+  case XK_Escape: return 0x01;
+  case XK_0: return 0x0B;
+  case XK_minus: return 0x0C;
+  case XK_equal: return 0x0D;
+  case XK_BackSpace: return 0x0E;
+  case XK_Tab: case XK_ISO_Left_Tab: return 0x0F;
+  case XK_bracketleft: return 0x1A;
+  case XK_bracketright: return 0x1B;
+  case XK_Return: return 0x1C;
+  case XK_Control_L: return 0x1D;
+  case XK_semicolon: return 0x27;
+  case XK_apostrophe: return 0x28;
+  case XK_grave: return 0x29;
+  case XK_Shift_L: return 0x2A;
+  case XK_backslash: return 0x2B;
+  case XK_comma: return 0x33;
+  case XK_period: return 0x34;
+  case XK_slash: return 0x35;
+  case XK_Shift_R: return 0x36;
+  case XK_KP_Multiply: return 0x37;
+  case XK_Alt_L: case XK_Meta_L: return 0x38;
+  case XK_space: return 0x39;
+  case XK_Caps_Lock: return 0x3A;
+  case XK_Num_Lock: return 0x45;
+  case XK_Scroll_Lock: return 0x46;
+  case XK_KP_7: case XK_KP_Home: return 0x47;
+  case XK_KP_8: case XK_KP_Up: return 0x48;
+  case XK_KP_9: case XK_KP_Prior: return 0x49;
+  case XK_KP_Subtract: return 0x4A;
+  case XK_KP_4: case XK_KP_Left: return 0x4B;
+  case XK_KP_5: case XK_KP_Begin: return 0x4C;
+  case XK_KP_6: case XK_KP_Right: return 0x4D;
+  case XK_KP_Add: return 0x4E;
+  case XK_KP_1: case XK_KP_End: return 0x4F;
+  case XK_KP_2: case XK_KP_Down: return 0x50;
+  case XK_KP_3: case XK_KP_Next: return 0x51;
+  case XK_KP_0: case XK_KP_Insert: return 0x52;
+  case XK_KP_Decimal: case XK_KP_Delete: return 0x53;
+  case XK_less: return 0x56;
+  case XK_F11: return 0x57;
+  case XK_F12: return 0x58;
+  case XK_KP_Enter: return 0x9C;
+  case XK_Control_R: return 0x9D;
+  case XK_KP_Divide: return 0xB5;
+  case XK_Print: return 0xB7;
+  case XK_Alt_R: case XK_ISO_Level3_Shift: case XK_Meta_R: return 0xB8;
+  case XK_Pause: return 0xC5;
+  case XK_Home: return 0xC7;
+  case XK_Up: return 0xC8;
+  case XK_Prior: return 0xC9;
+  case XK_Left: return 0xCB;
+  case XK_Right: return 0xCD;
+  case XK_End: return 0xCF;
+  case XK_Down: return 0xD0;
+  case XK_Next: return 0xD1;
+  case XK_Insert: return 0xD2;
+  case XK_Delete: return 0xD3;
+  case XK_Super_L: return 0xDB;
+  case XK_Super_R: return 0xDC;
+  case XK_Menu: return 0xDD;
+  default: return 0;
+  }
+}
+
+/* Gives 1 when the key release e is a part of an automatic repeat: the
+ * next event is a press of the same key at the same time. */
+static int x11_is_repeat(XEvent *e) {
+  XEvent next;
+  if (!XEventsQueued(dpy, QueuedAfterReading))
+    return 0;
+  XPeekEvent(dpy, &next);
+  return next.type == KeyPress && next.xkey.keycode == e->xkey.keycode &&
+         next.xkey.time == e->xkey.time;
+}
+
+/* Sends a mouse button event to the input core. X11 buttons 4 and 5 are
+ * the wheel. */
+static void x11_button(XButtonEvent *e, int down) {
+  switch (e->button) {
+  case Button1:
+    sgfx_input_mouse_button(0, down);
+    break;
+  case Button2:
+    sgfx_input_mouse_button(2, down);
+    break;
+  case Button3:
+    sgfx_input_mouse_button(1, down);
+    break;
+  case Button4:
+    if (down)
+      sgfx_input_mouse_move(0, 0, 120);
+    break;
+  case Button5:
+    if (down)
+      sgfx_input_mouse_move(0, 0, -120);
+    break;
+  default:
+    if (e->button >= 8 && e->button <= 12)
+      sgfx_input_mouse_button((int)e->button - 5, down);
+    break;
+  }
+}
+
+/* Sets all the keys and the mouse buttons to up, when the window loses
+ * the focus. */
+static void x11_release_all(void) {
+  const uint8_t *keys = sgfx_input_keys();
+  int i;
+  for (i = 1; i < 256; i++)
+    if (keys[i])
+      sgfx_input_key(i, 0);
+  for (i = 0; i < 8; i++)
+    sgfx_input_mouse_button(i, 0);
+}
+
 /* Processes the X11 events of all windows. Gives 0 when w is closed. */
 int sgfx_plat_pump(sgfx_hwnd w) {
   while (XPending(dpy)) {
@@ -169,8 +317,28 @@ int sgfx_plat_pump(sgfx_hwnd w) {
       int k = x11_key(&e.xkey);
       if (k)
         sgfx_keyq_push(&w->keys, k);
+      sgfx_input_key(x11_dik(&e.xkey), 1);
       break;
     }
+    case KeyRelease:
+      if (!x11_is_repeat(&e))
+        sgfx_input_key(x11_dik(&e.xkey), 0);
+      break;
+    case ButtonPress:
+    case ButtonRelease:
+      x11_button(&e.xbutton, e.type == ButtonPress);
+      break;
+    case MotionNotify:
+      if (w->have_pointer)
+        sgfx_input_mouse_move(e.xmotion.x - w->px, e.xmotion.y - w->py, 0);
+      w->px = e.xmotion.x;
+      w->py = e.xmotion.y;
+      w->have_pointer = 1;
+      break;
+    case FocusOut:
+      x11_release_all();
+      w->have_pointer = 0;
+      break;
     case ClientMessage:
       if ((Atom)e.xclient.data.l[0] == wm_delete)
         w->closed = 1;
@@ -299,4 +467,119 @@ int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *heigh
   (void)width;
   (void)height;
   return 0;
+}
+
+#ifdef __linux__
+/* The open joysticks of Linux (file descriptors, -1 when closed), the
+ * map of their Linux axes, and the hat axes that are POVs. */
+static int joy_fd[SGFX_MAX_JOY] = {-1, -1, -1, -1};
+static signed char joy_axis_map[SGFX_MAX_JOY][64]; /* softgfx axis, or -1 */
+static signed char joy_hat_map[SGFX_MAX_JOY][64];  /* 2 * POV + (0 x, 1 y), or -1 */
+static int joy_hat[SGFX_MAX_JOY][SGFX_JOY_POVS][2];
+
+/* Gives the direction of a hat in hundredths of a degree, or -1. */
+static long hat_pov(int x, int y) {
+  static const long dir[3][3] = {{31500, 0, 4500}, {27000, -1, 9000}, {22500, 18000, 13500}};
+  int cx = x < 0 ? 0 : x > 0 ? 2 : 1, cy = y < 0 ? 0 : y > 0 ? 2 : 1;
+  return dir[cy][cx];
+}
+
+/* Opens the joysticks /dev/input/js0 to js3. */
+static void linux_joy_open(void) {
+  int j;
+  for (j = 0; j < SGFX_MAX_JOY; j++) {
+    char path[32], name[64];
+    unsigned char axes = 0, buttons = 0, map[64];
+    int fd, a, naxes = 0, npovs = 0;
+    snprintf(path, sizeof(path), "/dev/input/js%d", j);
+    fd = open(path, O_RDONLY | O_NONBLOCK);
+    if (fd < 0)
+      continue;
+    memset(name, 0, sizeof(name));
+    memset(map, 0, sizeof(map));
+    if (ioctl(fd, JSIOCGNAME(sizeof(name) - 1), name) < 0)
+      strcpy(name, "Joystick");
+    ioctl(fd, JSIOCGAXES, &axes);
+    ioctl(fd, JSIOCGBUTTONS, &buttons);
+    if (axes > 64)
+      axes = 64;
+    /* JSIOCGAXMAP gives the ABS_ code of each axis. ABS_HAT0X (0x10) to
+     * ABS_HAT3Y (0x17) are the hats. */
+    if (ioctl(fd, JSIOCGAXMAP, map) < 0)
+      memset(map, 0, sizeof(map));
+    for (a = 0; a < axes; a++) {
+      joy_axis_map[j][a] = -1;
+      joy_hat_map[j][a] = -1;
+      if (map[a] >= 0x10 && map[a] <= 0x17 && (map[a] - 0x10) / 2 < SGFX_JOY_POVS) {
+        int p = (map[a] - 0x10) / 2;
+        joy_hat_map[j][a] = (signed char)(p * 2 + (map[a] & 1));
+        if (p + 1 > npovs)
+          npovs = p + 1;
+      } else if (naxes < SGFX_JOY_AXES) {
+        joy_axis_map[j][a] = (signed char)naxes++;
+      }
+    }
+    joy_fd[j] = fd;
+    memset(joy_hat[j], 0, sizeof(joy_hat[j]));
+    sgfx_input_joy_attach(j, name, naxes, buttons, npovs);
+  }
+}
+
+/* Closes the joysticks. */
+static void linux_joy_close(void) {
+  int j;
+  for (j = 0; j < SGFX_MAX_JOY; j++)
+    if (joy_fd[j] >= 0) {
+      close(joy_fd[j]);
+      joy_fd[j] = -1;
+    }
+}
+
+/* Reads the events of the joysticks. */
+static void linux_joy_poll(void) {
+  int j;
+  for (j = 0; j < SGFX_MAX_JOY; j++) {
+    struct js_event ev;
+    if (joy_fd[j] < 0)
+      continue;
+    while (read(joy_fd[j], &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
+      int type = ev.type & ~JS_EVENT_INIT;
+      if (type == JS_EVENT_BUTTON) {
+        sgfx_input_joy_button(j, ev.number, ev.value != 0);
+      } else if (type == JS_EVENT_AXIS && ev.number < 64) {
+        int a = joy_axis_map[j][ev.number], h = joy_hat_map[j][ev.number];
+        if (a >= 0) {
+          sgfx_input_joy_axis(j, a, ev.value);
+        } else if (h >= 0) {
+          joy_hat[j][h / 2][h & 1] = ev.value;
+          sgfx_input_joy_pov(j, h / 2, hat_pov(joy_hat[j][h / 2][0], joy_hat[j][h / 2][1]));
+        }
+      }
+    }
+  }
+}
+#endif
+
+/* Starts the input devices: the joysticks of Linux. */
+void sgfx_plat_input_open(void) {
+#ifdef __linux__
+  linux_joy_open();
+#endif
+}
+
+/* Stops the input devices. */
+void sgfx_plat_input_close(void) {
+#ifdef __linux__
+  linux_joy_close();
+#endif
+}
+
+/* Reads the events of the window w (the keyboard and the mouse) and the
+ * joysticks. */
+void sgfx_plat_input_poll(sgfx_hwnd w) {
+  if (w && dpy)
+    sgfx_plat_pump(w);
+#ifdef __linux__
+  linux_joy_poll();
+#endif
 }

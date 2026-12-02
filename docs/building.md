@@ -8,8 +8,9 @@ for a different folder).
 | `libsgfx.a` | The core and one display back end. All programs need it. |
 | `libsgfx-wing.a` | WinG. Set `WING=0` to not build it. |
 | `libsgfx-ddraw.a` | DirectDraw. Set `DDRAW=0` to not build it. |
+| `libsgfx-dinput.a` | DirectInput. Set `DINPUT=0` to not build it. |
 | `libsgfx-d3d.a` | Direct3D. It is built when softgl is found. Set `D3D=0` to not build it. |
-| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl` | The examples (`make examples`) |
+| `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/diinput` | The examples (`make examples`) |
 
 ## Variables
 
@@ -71,9 +72,11 @@ WING.DLL. Set `D3D=0`: Direct3D is not available for Windows 3.x.
 ## Win32
 
 ```sh
-make BACKEND=gdi EXE=.exe AR=llvm-ar BACKEND_LIBS="-lgdi32 -luser32" \
+make BACKEND=gdi EXE=.exe AR=llvm-ar BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" \
   CC="clang --config=win95.cfg" all examples
 ```
+
+DirectInput reads the joysticks through `winmm.dll`: link `-lwinmm`.
 
 On Win32 a program can also use the real DirectX of the system.
 

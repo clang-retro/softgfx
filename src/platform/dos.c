@@ -3,6 +3,11 @@
  * 8 bits, and VESA modes with a linear frame buffer for the other
  * sizes. The keyboard is read through INT 16h.
  *
+ * Input: while DirectInput is open, a handler of IRQ 1 (INT 9) records
+ * the scan codes of the keyboard and then calls the old handler. The
+ * mouse comes from the INT 33h driver, the joysticks from the game port
+ * (port 201h).
+ *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
@@ -423,4 +428,244 @@ int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *heigh
   (void)width;
   (void)height;
   return 0;
+}
+
+/* Input. The handler of IRQ 1 is written in assembly: it loads the data
+ * segment of the program, reads port 60h into a ring and jumps to the
+ * old handler (which reads the port again for the BIOS and ends the
+ * interrupt). */
+volatile uint8_t sgfx_dos_kbd_ring[64];
+volatile uint32_t sgfx_dos_kbd_head;
+__dpmi_paddr sgfx_dos_old_kbd;
+uint16_t sgfx_dos_ds;
+void sgfx_dos_kbd_irq(void);
+
+__asm__(".text\n"
+        ".globl sgfx_dos_kbd_irq\n"
+        "sgfx_dos_kbd_irq:\n"
+        "  pushl %eax\n"
+        "  pushl %ebx\n"
+        "  pushw %ds\n"
+        "  movw %cs:sgfx_dos_ds, %ax\n"
+        "  movw %ax, %ds\n"
+        "  inb $0x60, %al\n"
+        "  movl sgfx_dos_kbd_head, %ebx\n"
+        "  movb %al, sgfx_dos_kbd_ring(%ebx)\n"
+        "  incl %ebx\n"
+        "  andl $63, %ebx\n"
+        "  movl %ebx, sgfx_dos_kbd_head\n"
+        "  popw %ds\n"
+        "  popl %ebx\n"
+        "  popl %eax\n"
+        "  ljmpl *%cs:sgfx_dos_old_kbd\n");
+
+static uint32_t kbd_tail;
+static int kbd_hooked;
+static int kbd_prefix; /* 0, 0xE0, or the count of the 0xE1 bytes */
+static int mouse_ok, mouse_wheel;
+
+/* Sets the old handler of IRQ 1 again. */
+static void dos_unhook_kbd(void) {
+  if (!kbd_hooked)
+    return;
+  __dpmi_set_protected_mode_interrupt_vector(9, &sgfx_dos_old_kbd);
+  kbd_hooked = 0;
+}
+
+/* Sets the handler of IRQ 1. */
+static void dos_hook_kbd(void) {
+  __dpmi_paddr p;
+  uint16_t cs, ds;
+  if (kbd_hooked)
+    return;
+  __asm__ volatile("movw %%cs, %0" : "=r"(cs));
+  __asm__ volatile("movw %%ds, %0" : "=r"(ds));
+  sgfx_dos_ds = ds;
+  if (__dpmi_get_protected_mode_interrupt_vector(9, &sgfx_dos_old_kbd) != 0)
+    return;
+  kbd_tail = sgfx_dos_kbd_head;
+  kbd_prefix = 0;
+  p.offset32 = (unsigned long)(uintptr_t)&sgfx_dos_kbd_irq;
+  p.selector = cs;
+  if (__dpmi_set_protected_mode_interrupt_vector(9, &p) != 0)
+    return;
+  kbd_hooked = 1;
+}
+
+/* Sends the scan codes of the ring to the input core. A code with the
+ * prefix 0xE0 gets 0x80; bit 7 of a code is the release. The Pause key
+ * sends 0xE1 1D 45 E1 9D C5. */
+static void dos_poll_kbd(void) {
+  while (kbd_tail != sgfx_dos_kbd_head) {
+    int c = sgfx_dos_kbd_ring[kbd_tail];
+    kbd_tail = (kbd_tail + 1) & 63;
+    if (kbd_prefix >= 1 && kbd_prefix <= 5) {
+      /* The bytes of Pause after 0xE1. */
+      if (++kbd_prefix == 3) {
+        sgfx_input_key(0xC5, 1);
+        sgfx_input_key(0xC5, 0);
+      }
+      if (kbd_prefix == 6 || (kbd_prefix == 3 && c != 0x45))
+        kbd_prefix = 0;
+      continue;
+    }
+    if (c == 0xE0) {
+      kbd_prefix = 0xE0;
+      continue;
+    }
+    if (c == 0xE1) {
+      kbd_prefix = 1;
+      continue;
+    }
+    if (kbd_prefix == 0xE0) {
+      kbd_prefix = 0;
+      /* The keyboard sends E0 2A and E0 36 around some keys: no key. */
+      if ((c & 0x7F) == 0x2A || (c & 0x7F) == 0x36)
+        continue;
+      sgfx_input_key((c & 0x7F) | 0x80, !(c & 0x80));
+      continue;
+    }
+    sgfx_input_key(c & 0x7F, !(c & 0x80));
+  }
+}
+
+/* Calls the mouse driver (INT 33h) with ax and gives the registers. */
+static void mouse_call(int ax, __dpmi_regs *rm) {
+  memset(rm, 0, sizeof(*rm));
+  rm->x.ax = (unsigned short)ax;
+  __dpmi_int(0x33, rm);
+}
+
+/* Finds the mouse driver and its wheel. */
+static void dos_mouse_open(void) {
+  __dpmi_regs rm;
+  /* The vector of INT 33h must not be 0. */
+  if (*(volatile uint32_t *)(0x33 * 4) == 0)
+    return;
+  mouse_call(0x0000, &rm);
+  mouse_ok = rm.x.ax == 0xFFFF;
+  if (!mouse_ok)
+    return;
+  mouse_call(0x0011, &rm); /* the wheel API of CuteMouse */
+  mouse_wheel = rm.x.ax == 0x574D;
+  mouse_call(0x000B, &rm); /* clears the motion counters */
+}
+
+/* Reads the movement and the buttons of the mouse. */
+static void dos_poll_mouse(void) {
+  __dpmi_regs rm;
+  int bx;
+  if (!mouse_ok)
+    return;
+  mouse_call(0x000B, &rm);
+  sgfx_input_mouse_move((short)rm.x.cx, (short)rm.x.dx, 0);
+  mouse_call(0x0003, &rm);
+  bx = rm.x.bx;
+  sgfx_input_mouse_button(0, bx & 1);
+  sgfx_input_mouse_button(1, (bx >> 1) & 1);
+  sgfx_input_mouse_button(2, (bx >> 2) & 1);
+  if (mouse_wheel && (signed char)rm.h.bh)
+    sgfx_input_mouse_move(0, 0, -120L * (signed char)rm.h.bh);
+}
+
+/* The game port: two joysticks with two axes and two buttons. */
+#define PORT_LIMIT 20000
+static int joy_ok[2];
+static long joy_lo[2][2], joy_mid[2][2], joy_hi[2][2];
+
+/* Reads the four timers of the game port. Gives the loop counts in
+ * count[] (PORT_LIMIT when a timer did not end) and the buttons. */
+static int read_port(long count[4]) {
+  int i, bits, left = 0x0F;
+  for (i = 0; i < 4; i++)
+    count[i] = PORT_LIMIT;
+  _disable();
+  outportb(0x201, 0xFF);
+  for (i = 0; i < PORT_LIMIT && left; i++) {
+    int k;
+    bits = inportb(0x201);
+    for (k = 0; k < 4; k++)
+      if ((left & (1 << k)) && !(bits & (1 << k))) {
+        count[k] = i;
+        left &= ~(1 << k);
+      }
+  }
+  _enable();
+  return ~inportb(0x201) >> 4 & 0x0F;
+}
+
+/* Finds the joysticks of the game port. The first reading is the
+ * center. */
+static void dos_joy_open(void) {
+  long c[4];
+  int j, a;
+  read_port(c);
+  for (j = 0; j < 2; j++) {
+    joy_ok[j] = c[j * 2] < PORT_LIMIT && c[j * 2 + 1] < PORT_LIMIT;
+    if (!joy_ok[j])
+      continue;
+    for (a = 0; a < 2; a++) {
+      long m = c[j * 2 + a];
+      joy_mid[j][a] = m > 0 ? m : 1;
+      joy_lo[j][a] = 0;
+      joy_hi[j][a] = m * 2 + 1;
+    }
+    sgfx_input_joy_attach(j, "Game port joystick", 2, 2, 0);
+  }
+}
+
+/* Reads the game port. The range of each axis grows with the values
+ * that it sees. */
+static void dos_joy_poll(void) {
+  long c[4];
+  int j, a, buttons;
+  if (!joy_ok[0] && !joy_ok[1])
+    return;
+  buttons = read_port(c);
+  for (j = 0; j < 2; j++) {
+    if (!joy_ok[j])
+      continue;
+    for (a = 0; a < 2; a++) {
+      long v = c[j * 2 + a], mid = joy_mid[j][a], pos;
+      if (v >= PORT_LIMIT)
+        continue;
+      if (v < joy_lo[j][a])
+        joy_lo[j][a] = v;
+      if (v > joy_hi[j][a])
+        joy_hi[j][a] = v;
+      if (v < mid)
+        pos = mid > joy_lo[j][a] ? (v - mid) * 32768L / (mid - joy_lo[j][a]) : 0;
+      else
+        pos = joy_hi[j][a] > mid ? (v - mid) * 32767L / (joy_hi[j][a] - mid) : 0;
+      sgfx_input_joy_axis(j, a, pos);
+    }
+    sgfx_input_joy_button(j, 0, (buttons >> (j * 2)) & 1);
+    sgfx_input_joy_button(j, 1, (buttons >> (j * 2 + 1)) & 1);
+  }
+}
+
+/* Starts the input devices. */
+void sgfx_plat_input_open(void) {
+  static int exit_done;
+  dos_hook_kbd();
+  if (!exit_done) {
+    /* A program that ends without Release must not leave the handler. */
+    atexit(dos_unhook_kbd);
+    exit_done = 1;
+  }
+  dos_mouse_open();
+  dos_joy_open();
+}
+
+/* Stops the input devices: sets the old keyboard handler again. */
+void sgfx_plat_input_close(void) {
+  dos_unhook_kbd();
+}
+
+/* Reads the keyboard, the mouse and the joysticks. */
+void sgfx_plat_input_poll(sgfx_hwnd w) {
+  (void)w;
+  dos_poll_kbd();
+  dos_poll_mouse();
+  dos_joy_poll();
 }

@@ -44,3 +44,8 @@ Each build has one display back end. Set it with `BACKEND`.
   mode, it is dithered to the halftone palette.
 - `WaitForVerticalBlank` reads port 3DAh.
 - The keyboard is read through INT 16h.
+
+## Input
+
+Each back end also gives the input of DirectInput: the keyboard, the
+mouse and the joysticks. Refer to [directinput.md](directinput.md).

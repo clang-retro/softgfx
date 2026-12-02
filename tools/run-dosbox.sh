@@ -8,6 +8,9 @@
 #   SHOT      when set, a PNG file for a screenshot taken SHOT_DELAY
 #             seconds (default 6) after the start (needs xvfb-run and
 #             ImageMagick)
+#   AUTOTYPE  when set, the arguments of the AUTOTYPE command of
+#             DOSBox-X, which types keys while the program runs
+#             (for example "-w 2 -p 0.5 a")
 #
 # Part of clang-retro softgfx.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -38,6 +41,7 @@ sbtype=none
 [autoexec]
 mount c "$D"
 c:
+${AUTOTYPE:+AUTOTYPE $AUTOTYPE}
 RUN.EXE $* > OUT.TXT
 exit
 EOF2

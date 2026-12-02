@@ -245,6 +245,27 @@ DECLARE_INTERFACE(IUnknown) {
 #undef INTERFACE
 typedef IUnknown *LPUNKNOWN;
 
+/* Event objects. softgfx implements them for the notifications of
+ * DirectInput and DirectSound. An event is signaled or not signaled.
+ * An event that is not manual reset goes back to not signaled when a
+ * wait ends. */
+#define INFINITE 0xFFFFFFFFUL
+#define WAIT_OBJECT_0 0x00000000UL
+#define WAIT_TIMEOUT 0x00000102UL
+#define WAIT_FAILED 0xFFFFFFFFUL
+/* Makes an event. attrs and name must be NULL. Gives NULL on failure. */
+HANDLE WINAPI CreateEventA(LPVOID attrs, BOOL manual, BOOL initial, LPCSTR name);
+#define CreateEvent CreateEventA
+/* Sets an event to signaled. */
+BOOL WINAPI SetEvent(HANDLE h);
+/* Sets an event to not signaled. */
+BOOL WINAPI ResetEvent(HANDLE h);
+/* Waits at most ms milliseconds (or INFINITE) until the event is
+ * signaled. Gives WAIT_OBJECT_0 or WAIT_TIMEOUT. */
+DWORD WINAPI WaitForSingleObject(HANDLE h, DWORD ms);
+/* Destroys an event. */
+BOOL WINAPI CloseHandle(HANDLE h);
+
 /* The GDI subset. These functions operate on the device contexts of
  * softgfx: a memory DC (CreateCompatibleDC, WinGCreateDC) or the DC of a
  * softgfx window (GetDC). */

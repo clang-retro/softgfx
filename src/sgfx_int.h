@@ -192,6 +192,94 @@ const char *sgfx_plat_name(void);
 /* Gives the last frame of the window (memory back end only). */
 int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *height);
 
+/* Work while a program waits (src/core/event.c). WaitForSingleObject
+ * calls each idle function while it waits, for example to mix sound on
+ * a system with no threads. */
+void sgfx_idle_add(void (*fn)(void));
+/* Removes an idle function. */
+void sgfx_idle_remove(void (*fn)(void));
+/* Calls each idle function one time. */
+void sgfx_idle(void);
+
+/* Input (src/core/input.c). The back ends send the changes of the
+ * keyboard, the mouse and the joysticks to the input core. DirectInput
+ * reads the state and receives each change. */
+
+#define SGFX_MAX_JOY 4
+#define SGFX_JOY_AXES 8
+#define SGFX_JOY_BUTTONS 32
+#define SGFX_JOY_POVS 4
+
+/* A joystick: its name, the number of its objects and their state. An
+ * axis is from -32768 to 32767. A POV is in hundredths of a degree
+ * clockwise from north, or -1 at the center. A button is 0 or 0x80. */
+typedef struct sgfx_joy {
+  char name[64];
+  int axes, buttons, povs;
+  long axis[SGFX_JOY_AXES];
+  long pov[SGFX_JOY_POVS];
+  uint8_t button[SGFX_JOY_BUTTONS];
+} sgfx_joy;
+
+/* The kinds of input changes. */
+#define SGFX_IN_KEY 0          /* index: the key code; value: 0x80 or 0 */
+#define SGFX_IN_MOUSE_AXIS 1   /* index: 0 x, 1 y, 2 wheel; value: the movement */
+#define SGFX_IN_MOUSE_BUTTON 2 /* index: the button; value: 0x80 or 0 */
+#define SGFX_IN_JOY_AXIS 3     /* unit: the joystick; value: the position */
+#define SGFX_IN_JOY_BUTTON 4   /* unit: the joystick; value: 0x80 or 0 */
+#define SGFX_IN_JOY_POV 5      /* unit: the joystick; value: the direction */
+
+/* A function that receives each input change. time is from
+ * sgfx_plat_ticks. */
+typedef void (*sgfx_input_fn)(void *ctx, int kind, int unit, int index, long value,
+                              unsigned long time);
+
+/* Starts the input devices of the back end (count of users). The first
+ * call finds the joysticks. */
+void sgfx_input_open(void);
+/* Stops the input devices when the last user stops. */
+void sgfx_input_close(void);
+/* Sets the function that receives the input changes (NULL for none). */
+void sgfx_input_listen(sgfx_input_fn fn, void *ctx);
+/* Reads the input devices of the back end. w is the window of the
+ * program, or NULL. */
+void sgfx_input_poll(sgfx_hwnd w);
+/* Gives the state of the 256 keys (0x80 when down). */
+const uint8_t *sgfx_input_keys(void);
+/* Gives the state of the 8 mouse buttons (0x80 when down). */
+const uint8_t *sgfx_input_mouse_buttons(void);
+/* Gives joystick j, or NULL when it is not attached. */
+const sgfx_joy *sgfx_input_joy(int j);
+/* Sets all keys and buttons to up and removes the joysticks. */
+void sgfx_input_reset(void);
+
+/* The back ends call these functions for each change. */
+
+/* Key code (a DIK_ value) goes down (down = 1) or up (down = 0). */
+void sgfx_input_key(int code, int down);
+/* The mouse moved by (dx, dy) and its wheel by dz. */
+void sgfx_input_mouse_move(long dx, long dy, long dz);
+/* Mouse button b (0 left, 1 right, 2 middle) goes down or up. */
+void sgfx_input_mouse_button(int b, int down);
+/* Joystick j is attached with the given objects. */
+void sgfx_input_joy_attach(int j, const char *name, int axes, int buttons, int povs);
+/* Axis a of joystick j has the position v (-32768 to 32767). */
+void sgfx_input_joy_axis(int j, int a, long v);
+/* Button b of joystick j goes down or up. */
+void sgfx_input_joy_button(int j, int b, int down);
+/* POV p of joystick j has the direction v (or -1). */
+void sgfx_input_joy_pov(int j, int p, long v);
+
+/* The input part of each back end. */
+
+/* Starts the input devices: finds the joysticks, sets interrupt
+ * handlers. */
+void sgfx_plat_input_open(void);
+/* Stops the input devices. */
+void sgfx_plat_input_close(void);
+/* Reads the input devices and sends the changes to the input core. */
+void sgfx_plat_input_poll(sgfx_hwnd w);
+
 #ifdef SGFX_WINDOWS
 /* Shows the rectangle sr of src in the rectangle dr of the DC hdc (GDI
  * back end only). Gives 1 on success. */
