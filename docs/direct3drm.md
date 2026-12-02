@@ -6,14 +6,14 @@ draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
 Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
-animations (done), picking (done), user visuals (done), shadows and progressive
+animations (done), picking (done), user visuals (done), shadows (done) and progressive
 meshes.
 
 ## Interfaces
 
 | Interface | Status |
 | --- | --- |
-| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
+| `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateProgressiveMesh` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented. Refer to [Copies](#copies). |
 | `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
@@ -29,7 +29,9 @@ meshes.
 | `IDirect3DRMPickedArray`, `IDirect3DRMPicked2Array` | Implemented. Refer to [Picking](#picking). |
 | `IDirect3DRMAnimation`, `IDirect3DRMAnimation2`, `IDirect3DRMAnimationSet`, `IDirect3DRMAnimationSet2`, `IDirect3DRMAnimationArray` | Implemented. Refer to [Animations](#animations). |
 | `IDirect3DRMUserVisual` | Implemented. Refer to [User visuals](#user-visuals). |
-| `IDirect3DRMShadow`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual` | Part 2 |
+| `IDirect3DRMShadow`, `IDirect3DRMShadow2` | Implemented. Refer to [Shadows](#shadows). |
+| `IDirect3DRMClippedVisual` | Implemented. Refer to [Clipped visuals](#clipped-visuals). |
+| `IDirect3DRMProgressiveMesh` | Part 2 |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -261,11 +263,52 @@ have the destroy callbacks or the move callbacks.
 - A mesh: the copy has its own groups.
 - An animation: the copy has its own keys and moves the same frame. An
   animation set: the copy has copies of the animations.
-- Lights, materials, wraps and user visuals: the copy has the same
-  values.
+- Lights, materials, wraps, user visuals and shadows: the copy has the
+  same values.
 - Other objects (textures, devices, viewports, arrays) give
   `E_NOTIMPL`.
 - `Clone` with an outer object gives `CLASS_E_NOAGGREGATION`.
+
+## Shadows
+
+A shadow (`IDirect3DRMShadow`, `IDirect3DRMShadow2`) is a visual. It
+has a visual, a light and a plane. Add the shadow to the frame of the
+visual.
+
+- `CreateShadow` and `Init` set the visual, the light, a point of the
+  plane and the normal of the plane. The plane is in the coordinates of
+  the frame of the shadow. A normal of length 0 gives
+  `D3DRMERR_BADVALUE`.
+- The visual can be a mesh, a mesh builder or a frame (with its visuals
+  and its child frames). Other visuals give `D3DRMERR_BADOBJECT`.
+- The renderer projects the faces of the visual onto the plane, away
+  from the light. A point light and a spotlight project from their
+  position. A directional light projects along its direction. The
+  light must be in the scene. An ambient light gives no shadow.
+- The shadow is black. `D3DRMSHADOW_TRUEALPHA` makes it black with
+  50% alpha.
+- The shadow is a small distance in front of the plane, on the side of
+  the normal. The renderer does not clip the shadow to a surface.
+
+## Clipped visuals
+
+A clipped visual (`IDirect3DRMClippedVisual`, from
+`IDirect3DRM3::CreateClippedVisual`) has a visual and planes. The
+renderer draws only the parts of the visual on the side of each plane
+that the normal of the plane points to.
+
+- `AddPlane` gives an ID for the plane. `DeletePlane`, `GetPlane` and
+  `SetPlane` use the ID. `GetPlaneIDs` gives the count of planes when
+  the ID array is NULL.
+- The point and the normal are in the coordinates of the reference
+  frame. A reference frame of NULL is the world. The plane moves with
+  the reference frame.
+- The renderer cuts the faces of meshes, mesh builders, shadows and
+  decals in the visual. It does not cut user visuals.
+- A clipped visual in a clipped visual uses the planes of the two
+  clipped visuals. The renderer uses at most 32 planes at a time.
+- Picking does not find clipped visuals. `Clone` of a clipped visual
+  gives `E_NOTIMPL`.
 
 ## User visuals
 

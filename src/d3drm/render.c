@@ -19,6 +19,8 @@
 
 /* The largest depth of frames in frames. */
 #define MAX_DEPTH 64
+/* The largest count of planes of clipped visuals in a visual. */
+#define RM_MAX_CLIP 32
 
 /* A light of the scene, in world space. */
 typedef struct rlight {
@@ -51,6 +53,9 @@ typedef struct ctx {
   unsigned icap;
   rm_frame *cur; /* the frame of the visual that is drawn */
   rm_frame *root; /* the root frame of the scene */
+  D3DVALUE clip[RM_MAX_CLIP][4]; /* the planes of the clipped visuals, in
+                                    world space */
+  int nclip;
 } ctx;
 
 /* Gives the parts of a quality that the device and an object allow. */
@@ -246,6 +251,108 @@ static int set_texture(ctx *c, rm_tex *t, D3DRMMAPPING map) {
   return t->alpha || t->decal_transparency;
 }
 
+/* Gives the interpolation of two vertices: a + (b - a) * t. */
+static D3DRMVERTEX lerp_vertex(const D3DRMVERTEX *a, const D3DRMVERTEX *b, D3DVALUE t) {
+  D3DRMVERTEX r;
+  int sh;
+  r.position.x = a->position.x + (b->position.x - a->position.x) * t;
+  r.position.y = a->position.y + (b->position.y - a->position.y) * t;
+  r.position.z = a->position.z + (b->position.z - a->position.z) * t;
+  r.normal.x = a->normal.x + (b->normal.x - a->normal.x) * t;
+  r.normal.y = a->normal.y + (b->normal.y - a->normal.y) * t;
+  r.normal.z = a->normal.z + (b->normal.z - a->normal.z) * t;
+  r.tu = a->tu + (b->tu - a->tu) * t;
+  r.tv = a->tv + (b->tv - a->tv) * t;
+  r.color = 0;
+  for (sh = 0; sh < 32; sh += 8) {
+    D3DVALUE x = (D3DVALUE)((a->color >> sh) & 0xFF), y = (D3DVALUE)((b->color >> sh) & 0xFF);
+    r.color |= (D3DCOLOR)(unsigned)(x + (y - x) * t + 0.5f) << sh;
+  }
+  return r;
+}
+
+/* Cuts the faces of a group with the clip planes of the context. The
+ * planes go into the space of the vertices with the transform world.
+ * Gives the new vertices and face data (malloc), or -1 when no
+ * memory. */
+static int clip_faces(const ctx *c, const D3DRMVERTEX *verts, const unsigned *idx, unsigned nidx,
+                      D3DRMMATRIX4D world, D3DRMVERTEX **ov, unsigned *onv, unsigned **oi,
+                      unsigned *oni) {
+  D3DVALUE pl[RM_MAX_CLIP][4];
+  D3DRMVERTEX *vo = NULL, *poly = NULL, *tmp = NULL;
+  unsigned *io = NULL, nv = 0, ni = 0, capv = 0, capi = 0, i = 0, maxn = 0;
+  int k, j;
+  for (k = 0; k < c->nclip; k++)
+    for (j = 0; j < 4; j++)
+      pl[k][j] = world[j][0] * c->clip[k][0] + world[j][1] * c->clip[k][1] +
+                 world[j][2] * c->clip[k][2] + world[j][3] * c->clip[k][3];
+  for (i = 0; i < nidx; i += 1 + idx[i])
+    maxn = idx[i] > maxn ? idx[i] : maxn;
+  /* A convex polygon gets at most one more vertex for each plane. */
+  maxn += (unsigned)c->nclip;
+  poly = (D3DRMVERTEX *)malloc((maxn + 1) * sizeof(*poly));
+  tmp = (D3DRMVERTEX *)malloc((maxn + 1) * sizeof(*tmp));
+  if (!poly || !tmp)
+    goto fail;
+  for (i = 0; i < nidx; i += 1 + idx[i]) {
+    unsigned n = idx[i], m, q;
+    for (q = 0; q < n; q++)
+      poly[q] = verts[idx[i + 1 + q]];
+    for (k = 0; k < c->nclip && n >= 3; k++) {
+      m = 0;
+      for (q = 0; q < n; q++) {
+        const D3DRMVERTEX *a = &poly[q], *b = &poly[(q + 1) % n];
+        D3DVALUE da = a->position.x * pl[k][0] + a->position.y * pl[k][1] +
+                      a->position.z * pl[k][2] + pl[k][3];
+        D3DVALUE db = b->position.x * pl[k][0] + b->position.y * pl[k][1] +
+                      b->position.z * pl[k][2] + pl[k][3];
+        if (da >= 0.0f)
+          tmp[m++] = *a;
+        if ((da >= 0.0f) != (db >= 0.0f))
+          tmp[m++] = lerp_vertex(a, b, da / (da - db));
+      }
+      memcpy(poly, tmp, m * sizeof(*poly));
+      n = m;
+    }
+    if (n < 3)
+      continue;
+    if (nv + n > capv) {
+      unsigned cap = (nv + n) * 2;
+      D3DRMVERTEX *t = (D3DRMVERTEX *)realloc(vo, cap * sizeof(*t));
+      if (!t)
+        goto fail;
+      vo = t;
+      capv = cap;
+    }
+    if (ni + 1 + n > capi) {
+      unsigned cap = (ni + 1 + n) * 2;
+      unsigned *t = (unsigned *)realloc(io, cap * sizeof(*t));
+      if (!t)
+        goto fail;
+      io = t;
+      capi = cap;
+    }
+    io[ni++] = n;
+    for (q = 0; q < n; q++) {
+      vo[nv] = poly[q];
+      io[ni++] = nv++;
+    }
+  }
+  free(poly);
+  free(tmp);
+  *ov = vo;
+  *onv = nv;
+  *oi = io;
+  *oni = ni;
+  return 0;
+fail:
+  free(poly);
+  free(tmp);
+  free(vo);
+  free(io);
+  return -1;
+}
+
 /* Draws vertices of a group in a frame (world: the transform of the
  * frame). The face data is a count and then the indices for each
  * face. */
@@ -259,6 +366,20 @@ static void draw(ctx *c, const D3DRMVERTEX *verts, unsigned nv, const unsigned *
   D3DMATRIX w;
   if (nv == 0 || nv > 65535 || nidx == 0)
     return;
+  if (c->nclip > 0) {
+    /* Cut the faces, and draw the parts without the clip planes. */
+    D3DRMVERTEX *cv;
+    unsigned cnv, *ci, cni;
+    int saved = c->nclip;
+    if (clip_faces(c, verts, idx, nidx, world, &cv, &cnv, &ci, &cni))
+      return;
+    c->nclip = 0;
+    draw(c, cv, cnv, ci, cni, color, use_color, mat, tex, map, q, world);
+    c->nclip = saved;
+    free(cv);
+    free(ci);
+    return;
+  }
   /* The index count: triangles, lines or points. */
   for (i = 0; i < nidx;) {
     unsigned n = idx[i];
@@ -383,6 +504,86 @@ static void draw_decal(ctx *c, rm_tex *t, D3DRMMATRIX4D world) {
                                c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
 }
 
+/* Draws the shadow of a visual: the groups go through the projection
+ * r after the transform of their frame. */
+static void shadow_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, D3DRMMATRIX4D r, D3DCOLOR col,
+                          int depth) {
+  D3DRMMATRIX4D m;
+  rm_group *gs = NULL;
+  unsigned n = 0, g;
+  int i;
+  if (depth > MAX_DEPTH)
+    return;
+  rm_mul(m, world, r);
+  if (v->kind == RM_KIND_MESH) {
+    rm_mesh *me = (rm_mesh *)v;
+    for (g = 0; g < me->ngroups; g++)
+      draw(c, me->groups[g].verts, me->groups[g].nverts, me->groups[g].idx, me->groups[g].nidx,
+           col, 1, NULL, NULL, 0, D3DRMRENDER_UNLITFLAT, m);
+  } else if (v->kind == RM_KIND_MB) {
+    if (rm_mb_groups((rm_mb *)v, 1, &gs, &n))
+      return;
+    for (g = 0; g < n; g++)
+      draw(c, gs[g].verts, gs[g].nverts, gs[g].idx, gs[g].nidx, col, 1, NULL, NULL, 0,
+           D3DRMRENDER_UNLITFLAT, m);
+    rm_groups_free(gs, n);
+  } else if (v->kind == RM_KIND_FRAME) {
+    rm_frame *f = (rm_frame *)v;
+    D3DRMMATRIX4D fw;
+    rm_mul(fw, f->m, world);
+    for (i = 0; i < f->visuals.n; i++)
+      shadow_visual(c, f->visuals.v[i], fw, r, col, depth + 1);
+    for (i = 0; i < f->children.n; i++)
+      shadow_visual(c, f->children.v[i], fw, r, col, depth + 1);
+  }
+}
+
+/* Draws a shadow: the visual of the shadow, flat on the plane of the
+ * shadow, away from the light. The light must be in the scene. */
+static void draw_shadow(ctx *c, rm_shadow *s, D3DRMMATRIX4D world) {
+  D3DRMMATRIX4D r;
+  D3DVECTOR p, n;
+  D3DVALUE pl[4], l[4], dot;
+  const rlight *L = NULL;
+  int i, j;
+  if (!s->visual || !s->light)
+    return;
+  for (i = 0; i < c->nlights; i++)
+    if (c->lights[i].l == s->light)
+      L = &c->lights[i];
+  if (!L)
+    return;
+  /* The plane in world space, a little above the plane so that the
+   * shadow is in front of it. */
+  n = rm_norm(rm_xdir(world, &s->n));
+  p = rm_xform(world, &s->p);
+  pl[0] = n.x;
+  pl[1] = n.y;
+  pl[2] = n.z;
+  pl[3] = -rm_dot(&n, &p) - 0.002f;
+  if (L->l->type == D3DRMLIGHT_DIRECTIONAL) {
+    l[0] = -L->dir.x;
+    l[1] = -L->dir.y;
+    l[2] = -L->dir.z;
+    l[3] = 0.0f;
+  } else {
+    l[0] = L->pos.x;
+    l[1] = L->pos.y;
+    l[2] = L->pos.z;
+    l[3] = 1.0f;
+  }
+  dot = pl[0] * l[0] + pl[1] * l[1] + pl[2] * l[2] + pl[3] * l[3];
+  /* The projection from the light onto the plane, for row vectors. */
+  for (i = 0; i < 4; i++)
+    for (j = 0; j < 4; j++)
+      r[i][j] = (i == j ? dot : 0.0f) - l[j] * pl[i];
+  c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+  shadow_visual(c, s->visual, world, r,
+                (s->options & D3DRMSHADOW_TRUEALPHA) ? 0x80000000UL : 0xFF000000UL, 0);
+  c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_CULLMODE,
+                               c->cull_cw ? D3DCULL_CW : D3DCULL_CCW);
+}
+
 /* Sets the fog of a scene (below). */
 static void set_fog(ctx *c, rm_frame *scene);
 
@@ -427,6 +628,69 @@ static void draw_user(ctx *c, rm_uvis *u, D3DRMMATRIX4D world) {
   }
 }
 
+/* Draws a frame, its visuals and its children (below). */
+static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override *in, int zon,
+                       int depth);
+
+/* Draws a clipped visual: adds its planes in world space, draws its
+ * visual and removes the planes. */
+static void draw_clipped(ctx *c, rm_clip *cv, D3DRMMATRIX4D world, const override *use, int zon,
+                         int depth);
+
+/* Draws one visual of a frame (world: the transform of the frame). */
+static void draw_visual(ctx *c, rm_obj *v, D3DRMMATRIX4D world, const override *use, int zon,
+                        int depth) {
+  switch (v->kind) {
+  case RM_KIND_MESH:
+    draw_mesh(c, (rm_mesh *)v, use, world);
+    break;
+  case RM_KIND_MB:
+    draw_mb(c, (rm_mb *)v, use, world);
+    break;
+  case RM_KIND_TEX:
+    draw_decal(c, (rm_tex *)v, world);
+    break;
+  case RM_KIND_SHADOW:
+    draw_shadow(c, (rm_shadow *)v, world);
+    break;
+  case RM_KIND_CLIP:
+    draw_clipped(c, (rm_clip *)v, world, use, zon, depth);
+    break;
+  case RM_KIND_UVIS:
+    draw_user(c, (rm_uvis *)v, world);
+    c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
+    break;
+  case RM_KIND_FRAME:
+    draw_frame(c, (rm_frame *)v, world, use, zon, depth + 1);
+    c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
+    break;
+  default:
+    break;
+  }
+}
+
+/* Draws a clipped visual (declared above). */
+static void draw_clipped(ctx *c, rm_clip *cv, D3DRMMATRIX4D world, const override *use, int zon,
+                         int depth) {
+  int i, base = c->nclip;
+  if (!cv->visual || depth > MAX_DEPTH)
+    return;
+  for (i = 0; i < cv->nplanes && c->nclip < RM_MAX_CLIP; i++) {
+    D3DRMMATRIX4D m;
+    D3DVECTOR p, n;
+    rm_frame_world(cv->planes[i].ref, m);
+    p = rm_xform(m, &cv->planes[i].p);
+    n = rm_norm(rm_xdir(m, &cv->planes[i].n));
+    c->clip[c->nclip][0] = n.x;
+    c->clip[c->nclip][1] = n.y;
+    c->clip[c->nclip][2] = n.z;
+    c->clip[c->nclip][3] = -rm_dot(&n, &p);
+    c->nclip++;
+  }
+  draw_visual(c, cv->visual, world, use, zon, depth + 1);
+  c->nclip = base;
+}
+
 /* Draws a frame, its visuals and its children. */
 static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override *in, int zon,
                        int depth) {
@@ -451,29 +715,8 @@ static void draw_frame(ctx *c, rm_frame *f, D3DRMMATRIX4D parent, const override
     zon = 0;
   c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
   for (i = 0; i < f->visuals.n; i++) {
-    rm_obj *v = f->visuals.v[i];
     c->cur = f;
-    switch (v->kind) {
-    case RM_KIND_MESH:
-      draw_mesh(c, (rm_mesh *)v, use, world);
-      break;
-    case RM_KIND_MB:
-      draw_mb(c, (rm_mb *)v, use, world);
-      break;
-    case RM_KIND_TEX:
-      draw_decal(c, (rm_tex *)v, world);
-      break;
-    case RM_KIND_UVIS:
-      draw_user(c, (rm_uvis *)v, world);
-      c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
-      break;
-    case RM_KIND_FRAME:
-      draw_frame(c, (rm_frame *)v, world, use, zon, depth + 1);
-      c->d->lpVtbl->SetRenderState(c->d, D3DRENDERSTATE_ZENABLE, zon);
-      break;
-    default:
-      break;
-    }
+    draw_visual(c, f->visuals.v[i], world, use, zon, depth);
   }
   for (i = 0; i < f->children.n; i++) {
     draw_frame(c, (rm_frame *)f->children.v[i], world, use, zon, depth + 1);

@@ -563,6 +563,90 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
     }
   }
 
+  /* A shadow of the square on the plane z = 1, from a directional light
+   * along (1, 0, 1): the shadow is from x = 0 to x = 2. */
+  {
+    LPDIRECT3DRMVISUAL sh = NULL;
+    LPDIRECT3DRMSHADOW2 sh2 = NULL;
+    LPDIRECT3DRMVISUAL got = NULL;
+    D3DVALUE px, py, pz, nx, ny, nz;
+    DWORD opt = 9;
+    int xs, ys, xb;
+    CHECK(IDirect3DRMFrame_SetOrientation(lf, scene, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f) ==
+          D3DRM_OK);
+    CHECK(IDirect3DRM_CreateShadow(rm, (LPDIRECT3DRMVISUAL)mb, dir, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                                   -1.0f, &sh) == D3DRM_OK);
+    if (sh) {
+      CHECK(IDirect3DRMFrame_AddVisual(obj, sh) == D3DRM_OK);
+      wv = (D3DVECTOR){{1.5f}, {0.0f}, {1.0f}};
+      CHECK(IDirect3DRMViewport_Transform(vp, &sv, &wv) == D3DRM_OK);
+      xs = (int)(sv.x / sv.w);
+      ys = (int)(sv.y / sv.w);
+      xb = W - 1 - xs;
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, xs, ys) == 0x0000);
+      CHECK(pixel(s, xb, ys) == 0xF800);
+      CHECK(IDirect3DRMShadow_QueryInterface((LPDIRECT3DRMSHADOW)sh, &IID_IDirect3DRMShadow2,
+                                             (void **)&sh2) == D3DRM_OK);
+      if (sh2) {
+        CHECK(IDirect3DRMShadow2_GetPlane(sh2, &px, &py, &pz, &nx, &ny, &nz) == D3DRM_OK);
+        CHECK(near(pz, 1.0f) && near(nz, -1.0f));
+        CHECK(IDirect3DRMShadow2_GetVisual(sh2, &got) == D3DRM_OK &&
+              got == (LPDIRECT3DRMVISUAL)mb);
+        if (got)
+          IDirect3DRMMeshBuilder_Release((LPDIRECT3DRMMESHBUILDER)got);
+        CHECK(IDirect3DRMShadow2_SetOptions(sh2, 2) == D3DRMERR_BADVALUE);
+        CHECK(IDirect3DRMShadow2_SetOptions(sh2, D3DRMSHADOW_TRUEALPHA) == D3DRM_OK);
+        CHECK(IDirect3DRMShadow2_GetOptions(sh2, &opt) == D3DRM_OK &&
+              opt == D3DRMSHADOW_TRUEALPHA);
+        /* A shadow with alpha: dark red. */
+        draw_scene(vp, scene, dev);
+        CHECK(pixel(s, xs, ys) != 0x0000 && pixel(s, xs, ys) != 0xF800);
+        IDirect3DRMShadow2_Release(sh2);
+      }
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, sh) == D3DRM_OK);
+      CHECK(IDirect3DRMShadow_Release((LPDIRECT3DRMSHADOW)sh) == 0);
+    }
+    CHECK(IDirect3DRMFrame_SetOrientation(lf, scene, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f) ==
+          D3DRM_OK);
+  }
+
+  /* A clipped visual of the square: the plane x = 0 keeps the right
+   * half. */
+  {
+    LPDIRECT3DRM3 rm3 = NULL;
+    LPDIRECT3DRMCLIPPEDVISUAL cv = NULL;
+    D3DVECTOR cp = {{0.0f}, {0.0f}, {0.0f}}, cn = {{1.0f}, {0.0f}, {0.0f}}, gp, gn;
+    DWORD id = 0, ids[2], count = 0;
+    CHECK(IDirect3DRM_QueryInterface(rm, &IID_IDirect3DRM3, (void **)&rm3) == D3DRM_OK);
+    if (rm3) {
+      CHECK(IDirect3DRM3_CreateClippedVisual(rm3, (LPDIRECT3DRMVISUAL)mb, &cv) == D3DRM_OK);
+      IDirect3DRM3_Release(rm3);
+    }
+    if (cv) {
+      CHECK(IDirect3DRMClippedVisual_AddPlane(cv, NULL, &cp, &cn, 0, &id) == D3DRM_OK && id != 0);
+      CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv, &count, NULL, 0) == D3DRM_OK && count == 1);
+      count = 2;
+      CHECK(IDirect3DRMClippedVisual_GetPlaneIDs(cv, &count, ids, 0) == D3DRM_OK &&
+            count == 1 && ids[0] == id);
+      CHECK(IDirect3DRMClippedVisual_GetPlane(cv, id, NULL, &gp, &gn, 0) == D3DRM_OK);
+      CHECK(vnear(&gp, 0.0f, 0.0f, 0.0f) && vnear(&gn, 1.0f, 0.0f, 0.0f));
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) == 0xF800);
+      CHECK(pixel(s, W / 2 + 6, H / 2) != 0xF800);
+      /* Without the plane: all of the square. */
+      CHECK(IDirect3DRMClippedVisual_DeletePlane(cv, id, 0) == D3DRM_OK);
+      CHECK(IDirect3DRMClippedVisual_DeletePlane(cv, id, 0) == D3DRMERR_BADVALUE);
+      draw_scene(vp, scene, dev);
+      CHECK(pixel(s, W / 2 - 6, H / 2) != 0xF800);
+      CHECK(IDirect3DRMFrame_DeleteVisual(obj, (LPDIRECT3DRMVISUAL)cv) == D3DRM_OK);
+      CHECK(IDirect3DRMFrame_AddVisual(obj, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+      CHECK(IDirect3DRMClippedVisual_Release(cv) == 0);
+    }
+  }
+
   /* Tick moves the frames and draws the viewports of all devices. */
   CHECK(IDirect3DRMFrame_SetVelocity(obj, scene, 0.0f, 10.0f, 0.0f, FALSE) == D3DRM_OK);
   CHECK(IDirect3DRM_Tick(rm, 1.0f) == D3DRM_OK);

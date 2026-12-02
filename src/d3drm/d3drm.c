@@ -73,6 +73,10 @@ HRESULT rm_d3drm_CreateObject(rm_d3drm *rm, REFCLSID clsid, LPUNKNOWN outer, REF
     o = (rm_obj *)rm_aset_new(rm);
   else if (rm_guid_eq(c, &CLSID_CDirect3DRMUserVisual))
     o = (rm_obj *)rm_uvis_new(rm);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMShadow))
+    o = (rm_obj *)rm_shadow_new(rm);
+  else if (rm_guid_eq(c, &CLSID_CDirect3DRMClippedVisual))
+    o = (rm_obj *)rm_clip_new(rm);
   else
     return CLASS_E_CLASSNOTAVAILABLE;
   if (!o)
@@ -261,23 +265,6 @@ HRESULT rm_d3drm_CreateWrap(rm_d3drm *rm, D3DRMWRAPTYPE type, rm_frame *ref, D3D
   }
   *out = w;
   return D3DRM_OK;
-}
-
-/* IDirect3DRM::CreateShadow: shadows come in a later part. */
-HRESULT rm_d3drm_CreateShadow(rm_d3drm *rm, rm_obj *visual, rm_light *light, D3DVALUE px,
-                              D3DVALUE py, D3DVALUE pz, D3DVALUE nx, D3DVALUE ny, D3DVALUE nz,
-                              rm_obj **out) {
-  (void)rm;
-  (void)visual;
-  (void)light;
-  (void)px;
-  (void)py;
-  (void)pz;
-  (void)nx;
-  (void)ny;
-  (void)nz;
-  (void)out;
-  return E_NOTIMPL;
 }
 
 /* IDirect3DRM::LoadTexture: a texture from a file (.bmp or .ppm). */
