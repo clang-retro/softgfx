@@ -171,8 +171,9 @@ Part 2: DirectX files (`.x`, the text format and the binary format)
 for the `Load` methods, animations and animation sets, interpolators,
 picking, shadows, user visuals, decals and progressive meshes.
 
-The first step of part 2 is done: DirectX files in the text format and
-the binary format, for the `Load` and `Save` methods.
+The first steps of part 2 are done: DirectX files in the text format,
+the binary format and the compressed formats, for the `Load` and `Save`
+methods, and animations and animation sets.
 
 ## Limits of milestone 1
 

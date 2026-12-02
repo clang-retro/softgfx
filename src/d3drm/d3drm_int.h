@@ -518,6 +518,24 @@ void rm_tex_drop(rm_tex *t, rm_dev *dev);
  * frees the data. */
 unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
 
+/* ---- deflate.c ---- */
+
+/* A buffer of bytes that grows. */
+typedef struct rm_buf {
+  unsigned char *d;
+  size_t n, cap;
+} rm_buf;
+
+/* Adds bytes to a buffer. Gives 0, or -1 when no memory. */
+int rm_buf_add(rm_buf *b, const void *d, size_t n);
+/* Decodes deflate data (RFC 1951) and adds the bytes to out. A match can
+ * use the bytes that are already in out. Gives 0, or -1 when the data
+ * is not correct or there is no memory. */
+int rm_inflate(const unsigned char *src, size_t n, rm_buf *out);
+/* Encodes bytes as deflate data and adds it to out. Gives 0, or -1 when
+ * no memory. */
+int rm_deflate(const unsigned char *src, size_t n, rm_buf *out);
+
 /* ---- xfile.c, xload.c, xsave.c: DirectX files ---- */
 
 /* A node of a DirectX file: a data object, or a reference to one. */

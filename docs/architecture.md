@@ -93,7 +93,10 @@ use the internal data of `src/d3d/`.
 - The table `rm_vtbls` gives the kind of object and the offset for
   each vtable. `QueryInterface` uses it.
 - `xfile.c` reads DirectX files into a tree of data objects. `xload.c`
-  makes mesh builders and frames from the tree. `xsave.c` writes them.
+  makes mesh builders, frames and animation sets from the tree.
+  `xsave.c` writes mesh builders and frames. `deflate.c` decodes and
+  encodes the deflate data of the compressed DirectX files.
+- `anim.c` implements the animations and the animation sets.
 - `render.c` goes through the frame tree. It calculates the lights
   of the vertices in world space and draws `D3DLVERTEX` vertices with
   `DrawIndexedPrimitive`.

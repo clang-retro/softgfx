@@ -23,9 +23,9 @@ enum {
 /* The maximum depth of frames in a file. */
 #define MAX_FRAMES 64
 
-/* A writer of a DirectX file. */
+/* A writer of a DirectX file. It makes the file in memory. */
 typedef struct xw {
-  FILE *f;
+  rm_buf buf;
   int bin;
   int err;
   int list;       /* binary: the kind of the numbers in pend */
@@ -35,7 +35,7 @@ typedef struct xw {
 
 /* Writes bytes. */
 static void put(xw *w, const void *d, size_t n) {
-  if (n && fwrite(d, 1, n, w->f) != n)
+  if (n && rm_buf_add(&w->buf, d, n))
     w->err = 1;
 }
 
@@ -407,19 +407,15 @@ static int save_frame(xw *w, rm_frame *f, D3DRMSAVEOPTIONS opt, int depth) {
   return 0;
 }
 
-/* Opens a DirectX file for writing and writes its header. */
+/* Starts a DirectX file in memory and writes its header. The compressed
+ * format is the binary format in compressed blocks. */
 static HRESULT w_open(xw *w, LPCSTR name, D3DRMXOFFORMAT fmt) {
   memset(w, 0, sizeof(*w));
   if (!name)
     return D3DRMERR_BADVALUE;
-  if (fmt == D3DRMXOF_COMPRESSED)
-    return E_NOTIMPL;
-  if (fmt != D3DRMXOF_TEXT && fmt != D3DRMXOF_BINARY)
+  if (fmt != D3DRMXOF_TEXT && fmt != D3DRMXOF_BINARY && fmt != D3DRMXOF_COMPRESSED)
     return D3DRMERR_BADVALUE;
-  w->bin = fmt == D3DRMXOF_BINARY;
-  w->f = fopen(name, "wb");
-  if (!w->f)
-    return D3DRMERR_BADFILE;
+  w->bin = fmt != D3DRMXOF_TEXT;
   put(w, w->bin ? "xof 0302bin 0032" : "xof 0302txt 0032\n", w->bin ? 16 : 17);
   w_begin(w, "Header", NULL);
   w_int(w, 1, ";\n");
@@ -429,15 +425,60 @@ static HRESULT w_open(xw *w, LPCSTR name, D3DRMXOFFORMAT fmt) {
   return D3DRM_OK;
 }
 
-/* Closes a DirectX file. Gives D3DRM_OK, or an error of a write. */
-static HRESULT w_close(xw *w, int bad) {
+/* Gives the compressed form of a file of the binary format: the header,
+ * the size of the file, then blocks of at most 32768 bytes. */
+static int compress(const rm_buf *in, rm_buf *out) {
+  unsigned char b[4];
+  size_t pos = 16;
+  b[0] = (unsigned char)in->n;
+  b[1] = (unsigned char)(in->n >> 8);
+  b[2] = (unsigned char)(in->n >> 16);
+  b[3] = (unsigned char)(in->n >> 24);
+  if (rm_buf_add(out, "xof 0302bzip0032", 16) || rm_buf_add(out, b, 4))
+    return -1;
+  while (pos < in->n) {
+    size_t n = in->n - pos < 32768 ? in->n - pos : 32768, at = out->n, c;
+    if (rm_buf_add(out, "\0\0\0\0CK", 6) || rm_deflate(in->d + pos, n, out))
+      return -1;
+    c = out->n - at - 4;
+    if (c > 0xFFFF)
+      return -1;
+    out->d[at] = (unsigned char)n;
+    out->d[at + 1] = (unsigned char)(n >> 8);
+    out->d[at + 2] = (unsigned char)c;
+    out->d[at + 3] = (unsigned char)(c >> 8);
+    pos += n;
+  }
+  return 0;
+}
+
+/* Writes the file in memory to the disk. Gives D3DRM_OK, or an error. */
+static HRESULT w_close(xw *w, LPCSTR name, D3DRMXOFFORMAT fmt, int bad) {
+  rm_buf z = {NULL, 0, 0};
+  const rm_buf *b = &w->buf;
+  FILE *f;
+  HRESULT hr = D3DRM_OK;
   flush(w);
-  if (fclose(w->f) != 0)
-    w->err = 1;
   free(w->pend);
-  if (bad)
-    return D3DRMERR_BADALLOC;
-  return w->err ? D3DRMERR_BADFILE : D3DRM_OK;
+  if (bad || w->err)
+    hr = D3DRMERR_BADALLOC;
+  else if (fmt == D3DRMXOF_COMPRESSED && compress(&w->buf, &z))
+    hr = D3DRMERR_BADALLOC;
+  if (fmt == D3DRMXOF_COMPRESSED)
+    b = &z;
+  if (hr == D3DRM_OK) {
+    f = fopen(name, "wb");
+    if (!f)
+      hr = D3DRMERR_BADFILE;
+    else {
+      int bad_write = b->n && fwrite(b->d, 1, b->n, f) != b->n;
+      if (fclose(f) != 0 || bad_write)
+        hr = D3DRMERR_BADFILE;
+    }
+  }
+  free(z.d);
+  free(w->buf.d);
+  return hr;
 }
 
 /* IDirect3DRMMeshBuilder::Save: writes the mesh builder to a file. */
@@ -446,7 +487,7 @@ HRESULT rm_mb_Save(rm_mb *mb, LPCSTR name, D3DRMXOFFORMAT fmt, D3DRMSAVEOPTIONS 
   HRESULT hr = w_open(&w, name, fmt);
   if (hr != D3DRM_OK)
     return hr;
-  return w_close(&w, save_mesh(&w, mb, opt));
+  return w_close(&w, name, fmt, save_mesh(&w, mb, opt));
 }
 
 /* IDirect3DRMFrame2::Save: writes the frame, its meshes and its child
@@ -456,5 +497,5 @@ HRESULT rm_frame_Save(rm_frame *f, LPCSTR name, D3DRMXOFFORMAT fmt, D3DRMSAVEOPT
   HRESULT hr = w_open(&w, name, fmt);
   if (hr != D3DRM_OK)
     return hr;
-  return w_close(&w, save_frame(&w, f, opt, 0));
+  return w_close(&w, name, fmt, save_frame(&w, f, opt, 0));
 }
