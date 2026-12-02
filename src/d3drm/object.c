@@ -350,8 +350,12 @@ static HRESULT arr_query(rm_array *a, REFIID riid, LPVOID FAR *out, const IID *o
 
 /* Release of an array. */
 static ULONG arr_release(rm_array *a) {
+  int i;
   if (--a->refs > 0)
     return a->refs;
+  for (i = 0; a->picks && i < a->items.n; i++)
+    rm_list_clear(&a->picks[i].path, 1);
+  free(a->picks);
   rm_list_clear(&a->items, 1);
   free(a);
   return 0;
@@ -408,11 +412,77 @@ RM_ARRAY(IDirect3DRMFaceArray, LPDIRECT3DRMFACE)
 RM_ARRAY(IDirect3DRMObjectArray, LPDIRECT3DRMOBJECT)
 RM_ARRAY(IDirect3DRMAnimationArray, LPDIRECT3DRMANIMATION2)
 
+/* GetPick of the picked arrays: the visual, the frames of its path and
+ * the description of the pick. */
+static HRESULT arr_pick(rm_array *a, DWORD i, LPDIRECT3DRMVISUAL FAR *visual,
+                        LPDIRECT3DRMFRAMEARRAY FAR *frames, D3DRMPICKDESC2 *desc, int v2) {
+  const rm_pick *p;
+  if (i >= (DWORD)a->items.n)
+    return D3DRMERR_BADVALUE;
+  p = &a->picks[i];
+  if (frames) {
+    rm_array *f = rm_array_new(RM_ARR_FRAME, &p->path);
+    if (!f)
+      return D3DRMERR_BADALLOC;
+    *frames = (LPDIRECT3DRMFRAMEARRAY)(void *)&f->iface;
+  }
+  if (visual) {
+    rm_obj *o = a->items.v[i];
+    o->refs++;
+    *visual = (LPDIRECT3DRMVISUAL)o->iface;
+  }
+  if (desc) {
+    if (v2) {
+      *desc = p->desc;
+    } else {
+      D3DRMPICKDESC *d = (D3DRMPICKDESC *)(void *)desc;
+      d->ulFaceIdx = p->desc.ulFaceIdx;
+      d->lGroupIdx = p->desc.lGroupIdx;
+      d->vPosition = p->desc.dvPosition;
+    }
+  }
+  return D3DRM_OK;
+}
+
+/* Makes the methods and the vtable of one picked array interface. */
+#define RM_PICKED(I, DESC, V2)                                                                     \
+  /* I::QueryInterface. */                                                                         \
+  static HRESULT STDMETHODCALLTYPE arr_##I##_QueryInterface(I *This, REFIID riid,                  \
+                                                            LPVOID FAR *out) {                     \
+    return arr_query(ARR(This), riid, out, &IID_##I);                                              \
+  }                                                                                                \
+  /* I::AddRef. */                                                                                 \
+  static ULONG STDMETHODCALLTYPE arr_##I##_AddRef(I *This) {                                       \
+    return ++ARR(This)->refs;                                                                      \
+  }                                                                                                \
+  /* I::Release. */                                                                                \
+  static ULONG STDMETHODCALLTYPE arr_##I##_Release(I *This) {                                      \
+    return arr_release(ARR(This));                                                                 \
+  }                                                                                                \
+  /* I::GetSize. */                                                                                \
+  static DWORD STDMETHODCALLTYPE arr_##I##_GetSize(I *This) {                                      \
+    return (DWORD)ARR(This)->items.n;                                                              \
+  }                                                                                                \
+  /* I::GetPick. */                                                                                \
+  static HRESULT STDMETHODCALLTYPE arr_##I##_GetPick(I *This, DWORD i,                             \
+                                                     LPDIRECT3DRMVISUAL FAR *visual,               \
+                                                     LPDIRECT3DRMFRAMEARRAY FAR *frames,           \
+                                                     DESC *desc) {                                 \
+    return arr_pick(ARR(This), i, visual, frames, (D3DRMPICKDESC2 *)(void *)desc, V2);             \
+  }                                                                                                \
+  static const I##Vtbl I##_vtbl = {arr_##I##_QueryInterface, arr_##I##_AddRef,                    \
+                                   arr_##I##_Release, arr_##I##_GetSize, arr_##I##_GetPick};
+
+/* The two picked array interfaces. */
+RM_PICKED(IDirect3DRMPickedArray, D3DRMPICKDESC, 0)
+RM_PICKED(IDirect3DRMPicked2Array, D3DRMPICKDESC2, 1)
+
 /* The vtables of the array types, in the order of RM_ARR_*. */
 static const void *const arr_vtbls[] = {
     &IDirect3DRMDeviceArray_vtbl, &IDirect3DRMViewportArray_vtbl, &IDirect3DRMFrameArray_vtbl,
     &IDirect3DRMVisualArray_vtbl, &IDirect3DRMLightArray_vtbl,    &IDirect3DRMFaceArray_vtbl,
-    &IDirect3DRMObjectArray_vtbl, &IDirect3DRMAnimationArray_vtbl};
+    &IDirect3DRMObjectArray_vtbl, &IDirect3DRMAnimationArray_vtbl,
+    &IDirect3DRMPickedArray_vtbl, &IDirect3DRMPicked2Array_vtbl};
 
 /* Makes an array object of TYPE that holds a reference to each item of ITEMS. */
 rm_array *rm_array_new(int type, const rm_list *items) {

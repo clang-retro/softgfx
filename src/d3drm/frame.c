@@ -934,13 +934,18 @@ HRESULT rm_frame_GetTraversalOptions(rm_frame *f, LPDWORD opt) {
 
 /* ---- The parts of a later part of the milestone ---- */
 
-/* IDirect3DRMFrame2::RayPick: picking comes in a later part. */
+/* IDirect3DRMFrame2::RayPick: sends a ray in the coordinates of a
+ * reference frame through the hierarchy of a frame. The positions of the
+ * picks are in world coordinates. */
 HRESULT rm_frame_RayPick(rm_frame *f, rm_frame *ref, LPD3DRMRAY ray, DWORD flags,
                          rm_array **out) {
-  (void)f;
-  (void)ref;
-  (void)ray;
-  (void)flags;
-  (void)out;
-  return E_NOTIMPL;
+  D3DRMMATRIX4D m;
+  D3DVECTOR dir;
+  if (!ray || !out)
+    return D3DRMERR_BADVALUE;
+  rm_frame_world(ref, m);
+  dir = rm_norm(rm_xdir(m, &ray->dvDir));
+  if (rm_dot(&dir, &dir) == 0.0f)
+    return D3DRMERR_BADVALUE;
+  return rm_pick_ray(f, rm_xform(m, &ray->dvPos), dir, flags, RM_ARR_PICKED2, out);
 }

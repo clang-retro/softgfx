@@ -481,11 +481,23 @@ DWORD rm_vp_GetHeight(rm_vp *v) {
   return v->h;
 }
 
-/* IDirect3DRMViewport::Pick: picking comes in a later part. */
+/* IDirect3DRMViewport::Pick: sends a ray from the camera through a point
+ * of the viewport into the scene. The positions of the picks are in
+ * world coordinates. */
 HRESULT rm_vp_Pick(rm_vp *v, LONG x, LONG y, rm_array **out) {
-  (void)v;
-  (void)x;
-  (void)y;
-  (void)out;
-  return E_NOTIMPL;
+  D3DRMVECTOR4D s;
+  D3DVECTOR n, f;
+  if (!out || !v->camera)
+    return D3DRMERR_BADVALUE;
+  s.x = (D3DVALUE)x;
+  s.y = (D3DVALUE)y;
+  s.z = 0.0f;
+  s.w = 1.0f;
+  if (rm_vp_InverseTransform(v, &n, &s))
+    return D3DRMERR_BADVALUE;
+  s.z = 1.0f;
+  if (rm_vp_InverseTransform(v, &f, &s))
+    return D3DRMERR_BADVALUE;
+  return rm_pick_ray(rm_frame_root(v->camera), n,
+                     rm_norm(rm_vec(f.x - n.x, f.y - n.y, f.z - n.z)), 0, RM_ARR_PICKED, out);
 }

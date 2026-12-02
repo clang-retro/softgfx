@@ -6,7 +6,7 @@ draws through the Direct3D immediate mode of `libsgfx-d3d.a`. Thus it
 operates on the same systems as Direct3D (32-bit systems only).
 
 Part 1 of milestone 6 is done. Part 2 adds DirectX files (`.x`, done),
-animations (done), picking, shadows, user visuals and progressive
+animations (done), picking (done), shadows, user visuals and progressive
 meshes.
 
 ## Interfaces
@@ -15,7 +15,7 @@ meshes.
 | --- | --- |
 | `IDirect3DRM`, `IDirect3DRM2`, `IDirect3DRM3` | Implemented, but `CreateShadow`, `CreateUserVisual`, `CreateProgressiveMesh`, `CreateClippedVisual` and `CreateDevice` |
 | `IDirect3DRMObject`, `IDirect3DRMVisual` | Implemented, but `Clone` |
-| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `RayPick` and `SetSceneBackgroundDepth` |
+| `IDirect3DRMFrame`, `IDirect3DRMFrame2`, `IDirect3DRMFrame3` | Implemented, but `SetSceneBackgroundDepth` |
 | `IDirect3DRMMesh` | Implemented |
 | `IDirect3DRMMeshBuilder`, `IDirect3DRMMeshBuilder2`, `IDirect3DRMMeshBuilder3` | Implemented |
 | `IDirect3DRMFace`, `IDirect3DRMFace2` | Implemented |
@@ -24,10 +24,11 @@ meshes.
 | `IDirect3DRMTexture`, `IDirect3DRMTexture2`, `IDirect3DRMTexture3` | Implemented. Refer to [Textures](#textures). |
 | `IDirect3DRMWrap` | Implemented |
 | `IDirect3DRMDevice`, `IDirect3DRMDevice2`, `IDirect3DRMDevice3`, `IDirect3DRMWinDevice` | Implemented |
-| `IDirect3DRMViewport`, `IDirect3DRMViewport2` | Implemented, but `Pick` |
+| `IDirect3DRMViewport`, `IDirect3DRMViewport2` | Implemented |
 | The arrays (`IDirect3DRMDeviceArray`, `ViewportArray`, `FrameArray`, `VisualArray`, `LightArray`, `FaceArray`, `ObjectArray`) | Implemented |
+| `IDirect3DRMPickedArray`, `IDirect3DRMPicked2Array` | Implemented. Refer to [Picking](#picking). |
 | `IDirect3DRMAnimation`, `IDirect3DRMAnimation2`, `IDirect3DRMAnimationSet`, `IDirect3DRMAnimationSet2`, `IDirect3DRMAnimationArray` | Implemented. Refer to [Animations](#animations). |
-| `IDirect3DRMShadow`, `IDirect3DRMUserVisual`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual`, the picked arrays | Part 2 |
+| `IDirect3DRMShadow`, `IDirect3DRMUserVisual`, `IDirect3DRMProgressiveMesh`, `IDirect3DRMClippedVisual` | Part 2 |
 
 A method that is not implemented gives `E_NOTIMPL`.
 `LoadTextureFromResource` gives `D3DRMERR_FILENOTFOUND`, because the
@@ -243,6 +244,39 @@ existing frame with the same name.
 - `IDirect3DRM::Load` gives the animation sets to the callback when the
   IID list has `IID_IDirect3DRMAnimationSet` or
   `IID_IDirect3DRMAnimationSet2`. It loads them after the frames.
+
+## Picking
+
+`IDirect3DRMViewport::Pick` and `IDirect3DRMFrame2::RayPick` send a
+ray through a frame hierarchy. They give a picked array with one pick
+for each visual that the ray hits.
+
+- Each pick is the nearest hit on its visual. The picks are sorted by
+  distance, nearest first.
+- `GetPick` gives the visual, the frames from the root frame to the
+  frame of the visual, and the pick description.
+- The library tests the faces of mesh builders and the groups of
+  meshes, on the two sides of each face. Other visuals are not picked.
+  A frame that is a visual of a frame adds its visuals.
+- The position in the pick description is in world coordinates.
+- `ulFaceIdx` is the index of the face in the mesh builder, or in the
+  group of the mesh. `lGroupIdx` is the index of the group of a mesh,
+  or -1 for a mesh builder.
+- `Pick` sends the ray from the camera through the pixel (x, y) of the
+  viewport. The scene is the root frame of the camera.
+- `RayPick` uses the ray in the coordinates of the reference frame
+  (NULL is the world). It picks the frame and its children. The length
+  of the direction can be any value but 0.
+- `D3DRMRAYPICK_ONLYBOUNDINGBOXES` tests the boxes of the visuals in
+  the coordinates of their frames.
+  `D3DRMRAYPICK_IGNOREFURTHERPRIMITIVES` gives only the nearest pick.
+  `D3DRMRAYPICK_INTERPOLATEUV`, `D3DRMRAYPICK_INTERPOLATECOLOR` and
+  `D3DRMRAYPICK_INTERPOLATENORMAL` calculate the texture coordinates,
+  the color and the normal (in world coordinates) at the hit. Without
+  these flags, the values are 0.
+- A frame without `D3DRMFRAME_PICKENABLE` and its children are not
+  picked. A mesh builder without `D3DRMMESHBUILDER_PICKENABLE` is not
+  picked.
 
 ## Fog
 

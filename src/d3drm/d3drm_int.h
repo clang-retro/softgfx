@@ -358,8 +358,18 @@ enum {
   RM_ARR_LIGHT,
   RM_ARR_FACE,
   RM_ARR_OBJECT,
-  RM_ARR_ANIMATION
+  RM_ARR_ANIMATION,
+  RM_ARR_PICKED, /* IDirect3DRMPickedArray */
+  RM_ARR_PICKED2 /* IDirect3DRMPicked2Array */
 };
+
+/* A pick: a visual that a ray hits. */
+typedef struct rm_pick {
+  rm_list path; /* the frames from the root to the frame of the visual
+                   (references) */
+  D3DVALUE dist; /* the distance on the ray */
+  D3DRMPICKDESC2 desc;
+} rm_pick;
 
 /* An array of objects (IDirect3DRMFrameArray and the others). */
 struct rm_array {
@@ -369,6 +379,7 @@ struct rm_array {
   ULONG refs;
   int type;
   rm_list items; /* references */
+  rm_pick *picks; /* the picked arrays: one pick for each item */
 };
 
 /* An entry of the vtable table of thunks.c. */
@@ -517,6 +528,14 @@ void rm_tex_drop(rm_tex *t, rm_dev *dev);
  * path of rm (rm can be NULL). Gives NULL when it cannot. The caller
  * frees the data. */
 unsigned char *rm_read_file(rm_d3drm *rm, const char *name, long *size);
+
+/* ---- pick.c ---- */
+
+/* Gives the visuals of a frame hierarchy that a ray in world space
+ * hits, nearest first, in a picked array of a type (RM_ARR_PICKED or
+ * RM_ARR_PICKED2). The direction has length 1. */
+HRESULT rm_pick_ray(rm_frame *root, D3DVECTOR org, D3DVECTOR dir, DWORD flags, int type,
+                    rm_array **out);
 
 /* ---- deflate.c ---- */
 

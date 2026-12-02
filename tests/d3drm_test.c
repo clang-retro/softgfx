@@ -496,6 +496,33 @@ static void test_render(LPDIRECT3DRM rm, LPDIRECTDRAW dd) {
   CHECK(IDirect3DRMViewport_InverseTransform(vp, &wv, &sv) == D3DRM_OK);
   CHECK(vnear(&wv, 0.0f, 0.0f, 0.0f));
 
+  /* Pick: the ray through the center hits the square at the origin. */
+  {
+    LPDIRECT3DRMPICKEDARRAY picks = NULL;
+    LPDIRECT3DRMVISUAL vis = NULL;
+    LPDIRECT3DRMFRAMEARRAY path = NULL;
+    D3DRMPICKDESC pd;
+    CHECK(IDirect3DRMViewport_Pick(vp, W / 2, H / 2, &picks) == D3DRM_OK);
+    CHECK(picks && IDirect3DRMPickedArray_GetSize(picks) == 1);
+    if (picks && IDirect3DRMPickedArray_GetSize(picks) == 1) {
+      CHECK(IDirect3DRMPickedArray_GetPick(picks, 0, &vis, &path, &pd) == D3DRM_OK);
+      CHECK(vis == (LPDIRECT3DRMVISUAL)mb);
+      CHECK(path && IDirect3DRMFrameArray_GetSize(path) == 2);
+      CHECK(vnear(&pd.vPosition, 0.0f, 0.0f, 0.0f) && pd.lGroupIdx == -1 && pd.ulFaceIdx == 0);
+      CHECK(IDirect3DRMPickedArray_GetPick(picks, 1, &vis, &path, &pd) == D3DRMERR_BADVALUE);
+      IDirect3DRMMeshBuilder_Release((LPDIRECT3DRMMESHBUILDER)vis);
+      if (path)
+        IDirect3DRMFrameArray_Release(path);
+    }
+    if (picks)
+      CHECK(IDirect3DRMPickedArray_Release(picks) == 0);
+    /* The corner of the viewport is on the background. */
+    CHECK(IDirect3DRMViewport_Pick(vp, 2, 2, &picks) == D3DRM_OK);
+    CHECK(picks && IDirect3DRMPickedArray_GetSize(picks) == 0);
+    if (picks)
+      IDirect3DRMPickedArray_Release(picks);
+  }
+
   /* Tick moves the frames and draws the viewports of all devices. */
   CHECK(IDirect3DRMFrame_SetVelocity(obj, scene, 0.0f, 10.0f, 0.0f, FALSE) == D3DRM_OK);
   CHECK(IDirect3DRM_Tick(rm, 1.0f) == D3DRM_OK);
@@ -993,6 +1020,150 @@ static void test_anim(LPDIRECT3DRM rm) {
   CHECK(IDirect3DRMFrame_Release(scene) == 0);
 }
 
+/* Tests RayPick of IDirect3DRMFrame2: a mesh in front of a mesh
+ * builder. */
+static void test_pick(LPDIRECT3DRM rm) {
+  LPDIRECT3DRMFRAME scene = NULL, fa = NULL, fb = NULL;
+  LPDIRECT3DRMFRAME2 root2 = NULL;
+  LPDIRECT3DRMMESHBUILDER mb = square(rm);
+  LPDIRECT3DRMMESH mesh = NULL;
+  LPDIRECT3DRMPICKED2ARRAY picks = NULL;
+  LPDIRECT3DRMVISUAL vis = NULL;
+  LPDIRECT3DRMFRAMEARRAY path = NULL;
+  LPDIRECT3DRMFRAME pf = NULL;
+  D3DRMPICKDESC2 pd;
+  D3DRMRAY ray;
+  D3DRMGROUPINDEX g;
+  D3DRMVERTEX tv[3];
+  unsigned tri[3] = {0, 1, 2};
+  int k;
+
+  CHECK(IDirect3DRM_CreateFrame(rm, NULL, &scene) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &fa) == D3DRM_OK);
+  CHECK(IDirect3DRM_CreateFrame(rm, scene, &fb) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(fa, scene, 0.0f, 0.0f, 10.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_SetPosition(fb, scene, 0.0f, 0.0f, 5.0f) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(fa, (LPDIRECT3DRMVISUAL)mb) == D3DRM_OK);
+  /* The mesh: a small triangle far away (group 0) and a large red
+   * triangle (group 1). */
+  CHECK(IDirect3DRM_CreateMesh(rm, &mesh) == D3DRM_OK);
+  memset(tv, 0, sizeof(tv));
+  for (k = 0; k < 3; k++) {
+    tv[k].normal.z = -1.0f;
+    tv[k].color = 0xFFFF0000UL;
+  }
+  tv[0].position.x = 50.0f;
+  tv[1].position.x = 51.0f;
+  tv[2].position.x = 50.0f;
+  tv[2].position.y = 1.0f;
+  CHECK(IDirect3DRMMesh_AddGroup(mesh, 3, 1, 3, tri, &g) == D3DRM_OK);
+  CHECK(IDirect3DRMMesh_SetVertices(mesh, g, 0, 3, tv) == D3DRM_OK);
+  tv[0].position = (D3DVECTOR){{-2.0f}, {-2.0f}, {0.0f}};
+  tv[1].position = (D3DVECTOR){{-2.0f}, {4.0f}, {0.0f}};
+  tv[2].position = (D3DVECTOR){{4.0f}, {-2.0f}, {0.0f}};
+  CHECK(IDirect3DRMMesh_AddGroup(mesh, 3, 1, 3, tri, &g) == D3DRM_OK && g == 1);
+  CHECK(IDirect3DRMMesh_SetVertices(mesh, g, 0, 3, tv) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_AddVisual(fb, (LPDIRECT3DRMVISUAL)mesh) == D3DRM_OK);
+  CHECK(IDirect3DRMFrame_QueryInterface(scene, &IID_IDirect3DRMFrame2, (void **)&root2) ==
+        D3DRM_OK);
+  if (!root2)
+    return;
+
+  /* A ray along +z (the length of the direction is not 1): the mesh
+   * first, then the mesh builder. */
+  ray.dvPos = (D3DVECTOR){{0.25f}, {0.25f}, {-10.0f}};
+  ray.dvDir = (D3DVECTOR){{0.0f}, {0.0f}, {2.0f}};
+  CHECK(IDirect3DRMFrame2_RayPick(root2, NULL, &ray,
+                                  D3DRMRAYPICK_INTERPOLATEUV | D3DRMRAYPICK_INTERPOLATECOLOR |
+                                      D3DRMRAYPICK_INTERPOLATENORMAL,
+                                  &picks) == D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 2);
+  if (picks && IDirect3DRMPicked2Array_GetSize(picks) == 2) {
+    CHECK(IDirect3DRMPicked2Array_GetPick(picks, 0, &vis, &path, &pd) == D3DRM_OK);
+    CHECK(vis == (LPDIRECT3DRMVISUAL)mesh);
+    CHECK(pd.lGroupIdx == 1 && pd.ulFaceIdx == 0 && pd.dcColor == 0xFFFF0000UL);
+    CHECK(vnear(&pd.dvPosition, 0.25f, 0.25f, 5.0f));
+    CHECK(vnear(&pd.dvNormal, 0.0f, 0.0f, -1.0f));
+    CHECK(path && IDirect3DRMFrameArray_GetSize(path) == 2);
+    if (path) {
+      CHECK(IDirect3DRMFrameArray_GetElement(path, 1, &pf) == D3DRM_OK && pf == fb);
+      if (pf)
+        IDirect3DRMFrame_Release(pf);
+      IDirect3DRMFrameArray_Release(path);
+    }
+    IDirect3DRMMesh_Release((LPDIRECT3DRMMESH)vis);
+    CHECK(IDirect3DRMPicked2Array_GetPick(picks, 1, &vis, NULL, &pd) == D3DRM_OK);
+    CHECK(vis == (LPDIRECT3DRMVISUAL)mb);
+    CHECK(pd.lGroupIdx == -1 && pd.ulFaceIdx == 0);
+    CHECK(vnear(&pd.dvPosition, 0.25f, 0.25f, 10.0f));
+    CHECK(near(pd.tu, 0.625f) && near(pd.tv, 0.375f));
+    CHECK(vnear(&pd.dvNormal, 0.0f, 0.0f, -1.0f));
+    IDirect3DRMMeshBuilder_Release((LPDIRECT3DRMMESHBUILDER)vis);
+  }
+  if (picks)
+    CHECK(IDirect3DRMPicked2Array_Release(picks) == 0);
+
+  /* Only the nearest visual. */
+  CHECK(IDirect3DRMFrame2_RayPick(root2, NULL, &ray, D3DRMRAYPICK_IGNOREFURTHERPRIMITIVES,
+                                  &picks) == D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 1);
+  if (picks)
+    IDirect3DRMPicked2Array_Release(picks);
+
+  /* The boxes: the ray misses the triangle of the mesh but not its box. */
+  ray.dvPos = (D3DVECTOR){{3.0f}, {3.0f}, {-10.0f}};
+  CHECK(IDirect3DRMFrame2_RayPick(root2, NULL, &ray, 0, &picks) == D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 0);
+  if (picks)
+    IDirect3DRMPicked2Array_Release(picks);
+  CHECK(IDirect3DRMFrame2_RayPick(root2, NULL, &ray, D3DRMRAYPICK_ONLYBOUNDINGBOXES, &picks) ==
+        D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 1);
+  if (picks && IDirect3DRMPicked2Array_GetSize(picks) == 1) {
+    CHECK(IDirect3DRMPicked2Array_GetPick(picks, 0, &vis, NULL, &pd) == D3DRM_OK);
+    CHECK(vis == (LPDIRECT3DRMVISUAL)mesh && vnear(&pd.dvPosition, 3.0f, 3.0f, 5.0f));
+    IDirect3DRMMesh_Release((LPDIRECT3DRMMESH)vis);
+  }
+  if (picks)
+    IDirect3DRMPicked2Array_Release(picks);
+
+  /* A ray in the coordinates of a reference frame: from 1 unit in front
+   * of the mesh builder. The mesh is behind the start of the ray. */
+  ray.dvPos = (D3DVECTOR){{0.5f}, {0.0f}, {-1.0f}};
+  ray.dvDir = (D3DVECTOR){{0.0f}, {0.0f}, {1.0f}};
+  CHECK(IDirect3DRMFrame2_RayPick(root2, fa, &ray, 0, &picks) == D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 1);
+  if (picks && IDirect3DRMPicked2Array_GetSize(picks) == 1) {
+    CHECK(IDirect3DRMPicked2Array_GetPick(picks, 0, NULL, NULL, &pd) == D3DRM_OK);
+    CHECK(vnear(&pd.dvPosition, 0.5f, 0.0f, 10.0f));
+  }
+  if (picks)
+    IDirect3DRMPicked2Array_Release(picks);
+
+  /* A frame without PICKENABLE is not picked. */
+  {
+    LPDIRECT3DRMFRAME3 fa3 = NULL;
+    CHECK(IDirect3DRMFrame_QueryInterface(fa, &IID_IDirect3DRMFrame3, (void **)&fa3) == D3DRM_OK);
+    if (fa3) {
+      CHECK(IDirect3DRMFrame3_SetTraversalOptions(fa3, D3DRMFRAME_RENDERENABLE) == D3DRM_OK);
+      IDirect3DRMFrame3_Release(fa3);
+    }
+  }
+  CHECK(IDirect3DRMFrame2_RayPick(root2, fa, &ray, 0, &picks) == D3DRM_OK);
+  CHECK(picks && IDirect3DRMPicked2Array_GetSize(picks) == 0);
+  if (picks)
+    IDirect3DRMPicked2Array_Release(picks);
+  ray.dvDir = (D3DVECTOR){{0.0f}, {0.0f}, {0.0f}};
+  CHECK(IDirect3DRMFrame2_RayPick(root2, NULL, &ray, 0, &picks) == D3DRMERR_BADVALUE);
+
+  IDirect3DRMFrame2_Release(root2);
+  IDirect3DRMMesh_Release(mesh);
+  IDirect3DRMMeshBuilder_Release(mb);
+  IDirect3DRMFrame_Release(fa);
+  IDirect3DRMFrame_Release(fb);
+  CHECK(IDirect3DRMFrame_Release(scene) == 0);
+}
+
 /* Runs all retained mode tests and prints PASS d3drm when they pass. */
 int main(void) {
   HWND hwnd = SgfxCreateWindow("d3drm test", 320, 200);
@@ -1007,6 +1178,7 @@ int main(void) {
     test_meshes(rm);
     test_xfile(rm);
     test_anim(rm);
+    test_pick(rm);
     CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
     CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) == DD_OK);
     CHECK(dd->lpVtbl->SetDisplayMode(dd, 320, 200, 16) == DD_OK);
