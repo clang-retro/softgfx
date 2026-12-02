@@ -1,4 +1,4 @@
-/* surface.c - IDirectDrawSurface, 2 and 3 of softgfx.
+/* surface.c - IDirectDrawSurface (1 to 4 and 7) of softgfx.
  *
  * Each surface is in system memory. The primary surface is shown in the
  * window of the DirectDraw object (or on the screen on DOS) after each
@@ -18,6 +18,8 @@ typedef IDirectDrawSurface3 SURF;
 static const IDirectDrawSurfaceVtbl surf1_vtbl;
 static const IDirectDrawSurface2Vtbl surf2_vtbl;
 static const IDirectDrawSurface3Vtbl surf3_vtbl;
+static const IDirectDrawSurface4Vtbl surf4_vtbl;
+static const IDirectDrawSurface7Vtbl surf7_vtbl;
 
 /* Gives the surface of an interface pointer of any version, or NULL when
  * p is NULL or is not a softgfx surface. */
@@ -32,6 +34,10 @@ dd_surface *dd_surf(const void FAR *p) {
     return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface2));
   if (vt == (const void *)&surf3_vtbl)
     return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface3));
+  if (vt == (const void *)&surf4_vtbl)
+    return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface4));
+  if (vt == (const void *)&surf7_vtbl)
+    return (dd_surface *)(void *)((char *)p - offsetof(dd_surface, iface7));
   return NULL;
 }
 
@@ -39,6 +45,25 @@ dd_surface *dd_surf(const void FAR *p) {
 static SURF FAR *to3(const void FAR *p) {
   dd_surface *s = dd_surf(p);
   return s ? &s->iface3 : NULL;
+}
+
+/* Calls of IUnknown methods of objects that are not softgfx objects use
+ * a table type that is not the type of the object. Clang's function
+ * sanitizer must not check these calls. */
+#if defined(__clang__)
+#define NO_FUNCTION_SANITIZE __attribute__((no_sanitize("function")))
+#else
+#define NO_FUNCTION_SANITIZE
+#endif
+
+/* Adds a reference to an object through its IUnknown methods. */
+NO_FUNCTION_SANITIZE static void unknown_add_ref(void *p) {
+  ((IUnknown FAR *)p)->lpVtbl->AddRef((IUnknown FAR *)p);
+}
+
+/* Removes a reference from an object through its IUnknown methods. */
+NO_FUNCTION_SANITIZE static void unknown_release(void *p) {
+  ((IUnknown FAR *)p)->lpVtbl->Release((IUnknown FAR *)p);
 }
 
 /* The IID of IUnknown. */
@@ -98,6 +123,15 @@ static void present_if_primary(dd_surface *s) {
 
 /* Frees a surface and its memory. */
 static void free_surface(dd_surface *s) {
+  while (s->priv) {
+    dd_private *n = s->priv->next;
+    if (s->priv->flags & DDSPD_IUNKNOWNPOINTER)
+      unknown_release(s->priv->data);
+    else
+      free(s->priv->data);
+    free(s->priv);
+    s->priv = n;
+  }
   if (s->ext && dd_ext && dd_ext->surf_free)
     dd_ext->surf_free(s);
   if (s->zbuffer)
@@ -112,7 +146,7 @@ static void free_surface(dd_surface *s) {
   free(s);
 }
 
-/* Gives the surface for IUnknown and IDirectDrawSurface 1 to 3. */
+/* Gives the surface for IUnknown and IDirectDrawSurface 1 to 4 and 7. */
 static HRESULT STDMETHODCALLTYPE surf_QueryInterface(SURF FAR *This, REFIID riid, LPVOID FAR *ppv) {
   const GUID *g = (const GUID *)riid;
   dd_surface *s = DD_SURF(This);
@@ -125,6 +159,10 @@ static HRESULT STDMETHODCALLTYPE surf_QueryInterface(SURF FAR *This, REFIID riid
     *ppv = &s->iface2;
   else if (dd_guid_equal(g, &IID_IDirectDrawSurface3))
     *ppv = &s->iface3;
+  else if (dd_guid_equal(g, &IID_IDirectDrawSurface4))
+    *ppv = &s->iface4;
+  else if (dd_guid_equal(g, &IID_IDirectDrawSurface7))
+    *ppv = &s->iface7;
   if (*ppv) {
     front_of(s)->ref++;
     return DD_OK;
@@ -834,10 +872,10 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
     surf_SetSurfaceDesc,
 };
 
-/* The functions of the tables of versions 1 and 2. Each one changes the
- * surface pointers to version 3 and calls the version 3 function. I is
- * the interface type, S is the surface pointer type and M is the field of
- * the interface in dd_surface. */
+/* The functions that each table of versions 1, 2, 4 and 7 has. Each one
+ * changes the surface pointers to version 3 and calls the version 3
+ * function. I is the interface type, S is the surface pointer type and M
+ * is the field of the interface in dd_surface. */
 #define SURF_THUNKS(V, I, S, M)                                                                    \
   /* Gives the surface for an interface. */                                                       \
   static HRESULT STDMETHODCALLTYPE surf##V##_QueryInterface(I FAR *This, REFIID r,                 \
@@ -879,36 +917,13 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
   static HRESULT STDMETHODCALLTYPE surf##V##_DeleteAttachedSurface(I FAR *This, DWORD f, S a) {    \
     return surf_DeleteAttachedSurface(to3(This), f, to3(a));                                       \
   }                                                                                                \
-  /* Calls cb for the attached surfaces. */                                                        \
-  static HRESULT STDMETHODCALLTYPE surf##V##_EnumAttachedSurfaces(I FAR *This, LPVOID c,           \
-                                                                  LPDDENUMSURFACESCALLBACK cb) {   \
-    return surf_EnumAttachedSurfaces(to3(This), c, cb);                                            \
-  }                                                                                                \
-  /* Calls cb for the overlays. */                                                                 \
-  static HRESULT STDMETHODCALLTYPE surf##V##_EnumOverlayZOrders(I FAR *This, DWORD f, LPVOID c,    \
-                                                                LPDDENUMSURFACESCALLBACK cb) {     \
-    return surf_EnumOverlayZOrders(to3(This), f, c, cb);                                           \
-  }                                                                                                \
   /* Flips the chain. */                                                                           \
   static HRESULT STDMETHODCALLTYPE surf##V##_Flip(I FAR *This, S o, DWORD f) {                     \
     return surf_Flip(to3(This), to3(o), f);                                                        \
   }                                                                                                \
-  /* Gives the back buffer as a pointer of the same version. */                                    \
-  static HRESULT STDMETHODCALLTYPE surf##V##_GetAttachedSurface(I FAR *This, LPDDSCAPS c,          \
-                                                                S FAR *out) {                      \
-    LPDIRECTDRAWSURFACE3 o = NULL;                                                                 \
-    HRESULT hr = surf_GetAttachedSurface(to3(This), c, out ? &o : NULL);                           \
-    if (out)                                                                                       \
-      *out = o ? &dd_surf(o)->M : NULL;                                                            \
-    return hr;                                                                                     \
-  }                                                                                                \
   /* Gives the blit status. */                                                                     \
   static HRESULT STDMETHODCALLTYPE surf##V##_GetBltStatus(I FAR *This, DWORD f) {                  \
     return surf_GetBltStatus(to3(This), f);                                                        \
-  }                                                                                                \
-  /* Gives the caps. */                                                                            \
-  static HRESULT STDMETHODCALLTYPE surf##V##_GetCaps(I FAR *This, LPDDSCAPS c) {                   \
-    return surf_GetCaps(to3(This), c);                                                             \
   }                                                                                                \
   /* Gives the clipper. */                                                                         \
   static HRESULT STDMETHODCALLTYPE surf##V##_GetClipper(I FAR *This,                               \
@@ -940,23 +955,9 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
   static HRESULT STDMETHODCALLTYPE surf##V##_GetPixelFormat(I FAR *This, LPDDPIXELFORMAT p) {      \
     return surf_GetPixelFormat(to3(This), p);                                                      \
   }                                                                                                \
-  /* Gives the surface description. */                                                             \
-  static HRESULT STDMETHODCALLTYPE surf##V##_GetSurfaceDesc(I FAR *This, LPDDSURFACEDESC d) {      \
-    return surf_GetSurfaceDesc(to3(This), d);                                                      \
-  }                                                                                                \
-  /* Initializes the surface. */                                                                   \
-  static HRESULT STDMETHODCALLTYPE surf##V##_Initialize(I FAR *This, LPDIRECTDRAW dd,              \
-                                                        LPDDSURFACEDESC d) {                       \
-    return surf_Initialize(to3(This), dd, d);                                                      \
-  }                                                                                                \
   /* Tells if the surface memory is lost. */                                                       \
   static HRESULT STDMETHODCALLTYPE surf##V##_IsLost(I FAR *This) {                                 \
     return surf_IsLost(to3(This));                                                                 \
-  }                                                                                                \
-  /* Locks the surface memory. */                                                                  \
-  static HRESULT STDMETHODCALLTYPE surf##V##_Lock(I FAR *This, LPRECT r, LPDDSURFACEDESC d,        \
-                                                  DWORD f, HANDLE e) {                             \
-    return surf_Lock(to3(This), r, d, f, e);                                                       \
   }                                                                                                \
   /* Releases a device context. */                                                                 \
   static HRESULT STDMETHODCALLTYPE surf##V##_ReleaseDC(I FAR *This, HDC h) {                       \
@@ -982,10 +983,6 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
   static HRESULT STDMETHODCALLTYPE surf##V##_SetPalette(I FAR *This, LPDIRECTDRAWPALETTE p) {      \
     return surf_SetPalette(to3(This), p);                                                          \
   }                                                                                                \
-  /* Unlocks the surface memory. */                                                                \
-  static HRESULT STDMETHODCALLTYPE surf##V##_Unlock(I FAR *This, LPVOID p) {                       \
-    return surf_Unlock(to3(This), p);                                                              \
-  }                                                                                                \
   /* Moves an overlay. */                                                                          \
   static HRESULT STDMETHODCALLTYPE surf##V##_UpdateOverlay(I FAR *This, LPRECT a, S d, LPRECT b,   \
                                                            DWORD f, LPDDOVERLAYFX fx) {            \
@@ -998,6 +995,51 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
   /* Changes the overlay order. */                                                                 \
   static HRESULT STDMETHODCALLTYPE surf##V##_UpdateOverlayZOrder(I FAR *This, DWORD f, S r) {      \
     return surf_UpdateOverlayZOrder(to3(This), f, to3(r));                                         \
+  }
+
+/* The functions of the tables of versions 1 and 2 that use DDSURFACEDESC
+ * and DDSCAPS. */
+#define SURF_OLD_THUNKS(V, I, S, M)                                                                \
+  /* Calls cb for the attached surfaces. */                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumAttachedSurfaces(I FAR *This, LPVOID c,           \
+                                                                  LPDDENUMSURFACESCALLBACK cb) {   \
+    return surf_EnumAttachedSurfaces(to3(This), c, cb);                                            \
+  }                                                                                                \
+  /* Calls cb for the overlays. */                                                                 \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumOverlayZOrders(I FAR *This, DWORD f, LPVOID c,    \
+                                                                LPDDENUMSURFACESCALLBACK cb) {     \
+    return surf_EnumOverlayZOrders(to3(This), f, c, cb);                                           \
+  }                                                                                                \
+  /* Gives the back buffer as a pointer of the same version. */                                    \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetAttachedSurface(I FAR *This, LPDDSCAPS c,          \
+                                                                S FAR *out) {                      \
+    LPDIRECTDRAWSURFACE3 o = NULL;                                                                 \
+    HRESULT hr = surf_GetAttachedSurface(to3(This), c, out ? &o : NULL);                           \
+    if (out)                                                                                       \
+      *out = o ? &dd_surf(o)->M : NULL;                                                            \
+    return hr;                                                                                     \
+  }                                                                                                \
+  /* Gives the caps. */                                                                            \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetCaps(I FAR *This, LPDDSCAPS c) {                   \
+    return surf_GetCaps(to3(This), c);                                                             \
+  }                                                                                                \
+  /* Gives the surface description. */                                                             \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetSurfaceDesc(I FAR *This, LPDDSURFACEDESC d) {      \
+    return surf_GetSurfaceDesc(to3(This), d);                                                      \
+  }                                                                                                \
+  /* Initializes the surface. */                                                                   \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Initialize(I FAR *This, LPDIRECTDRAW dd,              \
+                                                        LPDDSURFACEDESC d) {                       \
+    return surf_Initialize(to3(This), dd, d);                                                      \
+  }                                                                                                \
+  /* Locks the surface memory. */                                                                  \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Lock(I FAR *This, LPRECT r, LPDDSURFACEDESC d,        \
+                                                  DWORD f, HANDLE e) {                             \
+    return surf_Lock(to3(This), r, d, f, e);                                                       \
+  }                                                                                                \
+  /* Unlocks the surface memory. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Unlock(I FAR *This, LPVOID p) {                       \
+    return surf_Unlock(to3(This), p);                                                              \
   }
 
 /* The table entries that all versions have. */
@@ -1015,7 +1057,9 @@ static const IDirectDrawSurface3Vtbl surf3_vtbl = {
       surf##V##_UpdateOverlay, surf##V##_UpdateOverlayDisplay, surf##V##_UpdateOverlayZOrder
 
 SURF_THUNKS(1, IDirectDrawSurface, LPDIRECTDRAWSURFACE, iface1)
+SURF_OLD_THUNKS(1, IDirectDrawSurface, LPDIRECTDRAWSURFACE, iface1)
 SURF_THUNKS(2, IDirectDrawSurface2, LPDIRECTDRAWSURFACE2, iface2)
+SURF_OLD_THUNKS(2, IDirectDrawSurface2, LPDIRECTDRAWSURFACE2, iface2)
 
 /* Gives the IDirectDraw interface (version 2). */
 static HRESULT STDMETHODCALLTYPE surf2_GetDDInterface(IDirectDrawSurface2 FAR *This,
@@ -1040,6 +1084,371 @@ static const IDirectDrawSurface2Vtbl surf2_vtbl = {
     surf2_GetDDInterface,
     surf2_PageLock,
     surf2_PageUnlock,
+};
+
+/* ---- Versions 4 and 7 (DirectX 6 and 7) ---- */
+
+/* DDSURFACEDESC2 has the fields of DDSURFACEDESC at the same offsets up
+ * to ddsCaps. */
+typedef char dd_desc_check[offsetof(DDSURFACEDESC, ddsCaps) == offsetof(DDSURFACEDESC2, ddsCaps)
+                               ? 1
+                               : -1];
+
+/* Fills the DirectX 6 description d2 from the description d1 and the
+ * caps2 of the surface. */
+void dd_desc2_from_desc1(DDSURFACEDESC2 *d2, const DDSURFACEDESC *d1, DWORD caps2) {
+  memset(d2, 0, sizeof(*d2));
+  memcpy(d2, d1, offsetof(DDSURFACEDESC, ddsCaps));
+  d2->dwSize = sizeof(*d2);
+  d2->ddsCaps.dwCaps = d1->ddsCaps.dwCaps;
+  d2->ddsCaps.dwCaps2 = caps2;
+  /* DDSURFACEDESC2 has the depth of a Z-buffer in its pixel format. */
+  if (d2->dwFlags & DDSD_ZBUFFERBITDEPTH) {
+    d2->dwFlags &= ~DDSD_ZBUFFERBITDEPTH;
+    d2->dwMipMapCount = 0;
+  }
+}
+
+/* Fills the description d1 from the DirectX 6 description d2. A Z-buffer
+ * pixel format becomes DDSD_ZBUFFERBITDEPTH. */
+void dd_desc1_from_desc2(DDSURFACEDESC *d1, const DDSURFACEDESC2 *d2) {
+  memset(d1, 0, sizeof(*d1));
+  memcpy(d1, d2, offsetof(DDSURFACEDESC, ddsCaps));
+  d1->dwSize = sizeof(*d1);
+  d1->ddsCaps.dwCaps = d2->ddsCaps.dwCaps;
+  d1->dwFlags &= ~(DDSD_TEXTURESTAGE | DDSD_FVF | DDSD_SRCVBHANDLE | DDSD_DEPTH);
+  if ((d1->dwFlags & DDSD_PIXELFORMAT) && (d1->ddpfPixelFormat.dwFlags & DDPF_ZBUFFER)) {
+    d1->dwFlags = (d1->dwFlags & ~DDSD_PIXELFORMAT) | DDSD_ZBUFFERBITDEPTH;
+    d1->dwZBufferBitDepth = d2->ddpfPixelFormat.dwZBufferBitDepth;
+  }
+}
+
+/* Makes a surface from a DirectX 6 description. */
+HRESULT dd_surface_create2(dd_object *dd, const DDSURFACEDESC2 *desc, dd_surface **out) {
+  DDSURFACEDESC d1;
+  LPDIRECTDRAWSURFACE s = NULL;
+  HRESULT hr;
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  *out = NULL;
+  if (!desc || desc->dwSize < sizeof(DDSURFACEDESC2))
+    return DDERR_INVALIDPARAMS;
+  dd_desc1_from_desc2(&d1, desc);
+  hr = dd_surface_create(dd, &d1, &s);
+  if (FAILED(hr))
+    return hr;
+  *out = dd_surf(s);
+  if (desc->dwFlags & DDSD_CAPS)
+    (*out)->caps2 = desc->ddsCaps.dwCaps2;
+  return DD_OK;
+}
+
+/* Gives the description of the surface s in the DirectX 6 form. */
+static void describe2(const dd_surface *s, DDSURFACEDESC2 *d2) {
+  DDSURFACEDESC d1;
+  describe(s, &d1);
+  dd_desc2_from_desc1(d2, &d1, s->caps2);
+}
+
+/* Gives the caps of the surface s in the DirectX 6 form. */
+static HRESULT get_caps2(dd_surface *s, LPDDSCAPS2 caps) {
+  if (!caps)
+    return DDERR_INVALIDPARAMS;
+  memset(caps, 0, sizeof(*caps));
+  caps->dwCaps = s->caps;
+  caps->dwCaps2 = s->caps2;
+  return DD_OK;
+}
+
+/* Gives the description of the surface s in the DirectX 6 form. */
+static HRESULT get_desc2(dd_surface *s, LPDDSURFACEDESC2 d) {
+  if (!d || d->dwSize < sizeof(DDSURFACEDESC2))
+    return DDERR_INVALIDPARAMS;
+  describe2(s, d);
+  return DD_OK;
+}
+
+/* Locks the surface s and gives the DirectX 6 description. */
+static HRESULT lock2(dd_surface *s, LPRECT r, LPDDSURFACEDESC2 d, DWORD flags, HANDLE e) {
+  DDSURFACEDESC d1;
+  HRESULT hr;
+  if (!d || d->dwSize < sizeof(DDSURFACEDESC2))
+    return DDERR_INVALIDPARAMS;
+  memset(&d1, 0, sizeof(d1));
+  d1.dwSize = sizeof(d1);
+  hr = surf_Lock(&s->iface3, r, &d1, flags, e);
+  if (SUCCEEDED(hr))
+    dd_desc2_from_desc1(d, &d1, s->caps2);
+  return hr;
+}
+
+/* Changes the memory of the surface s (the DirectX 6 form). */
+static HRESULT set_desc2(dd_surface *s, LPDDSURFACEDESC2 d, DWORD flags) {
+  DDSURFACEDESC d1;
+  if (!d)
+    return DDERR_INVALIDPARAMS;
+  dd_desc1_from_desc2(&d1, d);
+  return surf_SetSurfaceDesc(&s->iface3, &d1, flags);
+}
+
+/* Gives the attached surface of s for the DirectX 6 caps, as a version 3
+ * pointer. */
+static HRESULT get_attached2(dd_surface *s, LPDDSCAPS2 caps, LPDIRECTDRAWSURFACE3 FAR *out) {
+  DDSCAPS c;
+  if (!caps)
+    return DDERR_INVALIDPARAMS;
+  c.dwCaps = caps->dwCaps;
+  return surf_GetAttachedSurface(&s->iface3, &c, out);
+}
+
+/* Gives the private data item of s with the tag, or NULL. */
+static dd_private *find_private(dd_surface *s, const GUID *tag) {
+  dd_private *p;
+  for (p = s->priv; p; p = p->next)
+    if (dd_guid_equal(&p->tag, tag))
+      return p;
+  return NULL;
+}
+
+/* Removes the private data item of s with the tag. Gives DD_OK, or
+ * DDERR_NOTFOUND. */
+static HRESULT free_private(dd_surface *s, const GUID *tag) {
+  dd_private **pp;
+  for (pp = &s->priv; *pp; pp = &(*pp)->next) {
+    dd_private *p = *pp;
+    if (dd_guid_equal(&p->tag, tag)) {
+      *pp = p->next;
+      if (p->flags & DDSPD_IUNKNOWNPOINTER)
+        unknown_release(p->data);
+      else
+        free(p->data);
+      free(p);
+      return DD_OK;
+    }
+  }
+  return DDERR_NOTFOUND;
+}
+
+/* Keeps size bytes of data (or an IUnknown pointer) with the tag. */
+static HRESULT set_private(dd_surface *s, const GUID *tag, LPVOID data, DWORD size, DWORD flags) {
+  dd_private *p;
+  if (!tag || !data)
+    return DDERR_INVALIDPARAMS;
+  if ((flags & DDSPD_IUNKNOWNPOINTER) && size != sizeof(IUnknown FAR *))
+    return DDERR_INVALIDPARAMS;
+  p = (dd_private *)calloc(1, sizeof(*p));
+  if (!p)
+    return DDERR_OUTOFMEMORY;
+  if (flags & DDSPD_IUNKNOWNPOINTER) {
+    p->data = data;
+    unknown_add_ref(data);
+  } else {
+    p->data = malloc(size ? size : 1);
+    if (!p->data) {
+      free(p);
+      return DDERR_OUTOFMEMORY;
+    }
+    memcpy(p->data, data, size);
+  }
+  free_private(s, tag);
+  p->tag = *tag;
+  p->flags = flags;
+  p->size = size;
+  p->serial = s->serial;
+  p->next = s->priv;
+  s->priv = p;
+  return DD_OK;
+}
+
+/* Copies the private data with the tag to data. *size is the size of
+ * data; the call sets it to the size of the private data. */
+static HRESULT get_private(dd_surface *s, const GUID *tag, LPVOID data, LPDWORD size) {
+  dd_private *p;
+  if (!tag || !size)
+    return DDERR_INVALIDPARAMS;
+  p = find_private(s, tag);
+  if (!p)
+    return DDERR_NOTFOUND;
+  if ((p->flags & DDSPD_VOLATILE) && p->serial != s->serial)
+    return DDERR_EXPIRED;
+  if (*size < p->size || !data) {
+    *size = p->size;
+    return DDERR_MOREDATA;
+  }
+  *size = p->size;
+  if (p->flags & DDSPD_IUNKNOWNPOINTER) {
+    *(void **)data = p->data;
+    unknown_add_ref(p->data);
+  } else {
+    memcpy(data, p->data, p->size);
+  }
+  return DD_OK;
+}
+
+/* The functions of the tables of versions 4 and 7 that use
+ * DDSURFACEDESC2 and DDSCAPS2. CB is the type of the callback and DM is
+ * the field of the DirectDraw interface in dd_object. */
+#define SURF_NEW_THUNKS(V, I, S, M, CB, DM)                                                        \
+  /* Calls cb for the next surface of the flip chain. */                                           \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumAttachedSurfaces(I FAR *This, LPVOID c, CB cb) {  \
+    dd_surface *s = dd_surf(This);                                                                 \
+    DDSURFACEDESC2 d;                                                                              \
+    if (!cb)                                                                                       \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    if (s->next && s->next != front_of(s)) {                                                       \
+      describe2(s->next, &d);                                                                      \
+      surf_AddRef(&s->next->iface3);                                                               \
+      cb(&s->next->M, &d, c);                                                                      \
+    }                                                                                              \
+    return DD_OK;                                                                                  \
+  }                                                                                                \
+  /* Overlays are not supported. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_EnumOverlayZOrders(I FAR *This, DWORD f, LPVOID c,    \
+                                                                CB cb) {                           \
+    (void)This;                                                                                    \
+    (void)f;                                                                                       \
+    (void)c;                                                                                       \
+    (void)cb;                                                                                      \
+    return DDERR_NOTAOVERLAYSURFACE;                                                               \
+  }                                                                                                \
+  /* Gives the attached surface as a pointer of the same version. */                               \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetAttachedSurface(I FAR *This, LPDDSCAPS2 c,         \
+                                                                S FAR *out) {                      \
+    LPDIRECTDRAWSURFACE3 o = NULL;                                                                 \
+    HRESULT hr;                                                                                    \
+    if (!out)                                                                                      \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    hr = get_attached2(dd_surf(This), c, &o);                                                      \
+    *out = o ? &dd_surf(o)->M : NULL;                                                              \
+    return hr;                                                                                     \
+  }                                                                                                \
+  /* Gives the caps. */                                                                            \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetCaps(I FAR *This, LPDDSCAPS2 c) {                  \
+    return get_caps2(dd_surf(This), c);                                                            \
+  }                                                                                                \
+  /* Gives the surface description. */                                                             \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetSurfaceDesc(I FAR *This, LPDDSURFACEDESC2 d) {     \
+    return get_desc2(dd_surf(This), d);                                                            \
+  }                                                                                                \
+  /* The surface is made by CreateSurface. */                                                      \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Initialize(I FAR *This, LPDIRECTDRAW dd,              \
+                                                        LPDDSURFACEDESC2 d) {                      \
+    (void)This;                                                                                    \
+    (void)dd;                                                                                      \
+    (void)d;                                                                                       \
+    return DDERR_ALREADYINITIALIZED;                                                               \
+  }                                                                                                \
+  /* Locks the surface memory. */                                                                  \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Lock(I FAR *This, LPRECT r, LPDDSURFACEDESC2 d,       \
+                                                  DWORD f, HANDLE e) {                             \
+    return lock2(dd_surf(This), r, d, f, e);                                                       \
+  }                                                                                                \
+  /* Unlocks the surface memory. */                                                                \
+  static HRESULT STDMETHODCALLTYPE surf##V##_Unlock(I FAR *This, LPRECT r) {                       \
+    return surf_Unlock(to3(This), r);                                                              \
+  }                                                                                                \
+  /* Gives the DirectDraw interface of the same version. */                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetDDInterface(I FAR *This, LPVOID FAR *out) {        \
+    dd_surface *s = dd_surf(This);                                                                 \
+    if (!out)                                                                                      \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    *out = NULL;                                                                                   \
+    if (!s->dd)                                                                                    \
+      return DDERR_INVALIDOBJECT;                                                                  \
+    s->dd->DM.lpVtbl->AddRef(&s->dd->DM);                                                          \
+    *out = &s->dd->DM;                                                                             \
+    return DD_OK;                                                                                  \
+  }                                                                                                \
+  /* Locks the memory pages. */                                                                    \
+  static HRESULT STDMETHODCALLTYPE surf##V##_PageLock(I FAR *This, DWORD f) {                      \
+    return surf_PageLock(to3(This), f);                                                            \
+  }                                                                                                \
+  /* Unlocks the memory pages. */                                                                  \
+  static HRESULT STDMETHODCALLTYPE surf##V##_PageUnlock(I FAR *This, DWORD f) {                    \
+    return surf_PageUnlock(to3(This), f);                                                          \
+  }                                                                                                \
+  /* Changes the memory of the surface. */                                                         \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetSurfaceDesc(I FAR *This, LPDDSURFACEDESC2 d,       \
+                                                            DWORD f) {                             \
+    return set_desc2(dd_surf(This), d, f);                                                         \
+  }                                                                                                \
+  /* Keeps private data with a tag. */                                                             \
+  static HRESULT STDMETHODCALLTYPE surf##V##_SetPrivateData(I FAR *This, REFGUID t, LPVOID d,      \
+                                                            DWORD n, DWORD f) {                    \
+    return set_private(dd_surf(This), (const GUID *)t, d, n, f);                                   \
+  }                                                                                                \
+  /* Gives private data. */                                                                        \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetPrivateData(I FAR *This, REFGUID t, LPVOID d,      \
+                                                            LPDWORD n) {                           \
+    return get_private(dd_surf(This), (const GUID *)t, d, n);                                      \
+  }                                                                                                \
+  /* Removes private data. */                                                                      \
+  static HRESULT STDMETHODCALLTYPE surf##V##_FreePrivateData(I FAR *This, REFGUID t) {             \
+    if (!t)                                                                                        \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    return free_private(dd_surf(This), (const GUID *)t);                                           \
+  }                                                                                                \
+  /* Gives a value that changes after each change of the surface. */                               \
+  static HRESULT STDMETHODCALLTYPE surf##V##_GetUniquenessValue(I FAR *This, LPDWORD v) {          \
+    if (!v)                                                                                        \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    *v = (DWORD)dd_surf(This)->serial;                                                             \
+    return DD_OK;                                                                                  \
+  }                                                                                                \
+  /* Changes the uniqueness value. */                                                              \
+  static HRESULT STDMETHODCALLTYPE surf##V##_ChangeUniquenessValue(I FAR *This) {                  \
+    dd_surf(This)->serial++;                                                                       \
+    return DD_OK;                                                                                  \
+  }
+
+/* The entries of the tables of versions 4 and 7 after SURF_ENTRIES. */
+#define SURF_NEW_ENTRIES(V)                                                                        \
+  surf##V##_GetDDInterface, surf##V##_PageLock, surf##V##_PageUnlock, surf##V##_SetSurfaceDesc,    \
+      surf##V##_SetPrivateData, surf##V##_GetPrivateData, surf##V##_FreePrivateData,               \
+      surf##V##_GetUniquenessValue, surf##V##_ChangeUniquenessValue
+
+SURF_THUNKS(4, IDirectDrawSurface4, LPDIRECTDRAWSURFACE4, iface4)
+SURF_NEW_THUNKS(4, IDirectDrawSurface4, LPDIRECTDRAWSURFACE4, iface4, LPDDENUMSURFACESCALLBACK2,
+                iface4)
+SURF_THUNKS(7, IDirectDrawSurface7, LPDIRECTDRAWSURFACE7, iface7)
+SURF_NEW_THUNKS(7, IDirectDrawSurface7, LPDIRECTDRAWSURFACE7, iface7, LPDDENUMSURFACESCALLBACK7,
+                iface7)
+
+/* IDirectDrawSurface7::SetPriority: keeps the priority of a managed
+ * texture. softgfx does not use it. */
+static HRESULT STDMETHODCALLTYPE surf7_SetPriority(IDirectDrawSurface7 FAR *This, DWORD p) {
+  dd_surf(This)->priority = p;
+  return DD_OK;
+}
+
+/* IDirectDrawSurface7::GetPriority. */
+static HRESULT STDMETHODCALLTYPE surf7_GetPriority(IDirectDrawSurface7 FAR *This, LPDWORD p) {
+  if (!p)
+    return DDERR_INVALIDPARAMS;
+  *p = dd_surf(This)->priority;
+  return DD_OK;
+}
+
+/* IDirectDrawSurface7::SetLOD: keeps the first mipmap level of a managed
+ * texture. softgfx does not use it. */
+static HRESULT STDMETHODCALLTYPE surf7_SetLOD(IDirectDrawSurface7 FAR *This, DWORD lod) {
+  dd_surf(This)->lod = lod;
+  return DD_OK;
+}
+
+/* IDirectDrawSurface7::GetLOD. */
+static HRESULT STDMETHODCALLTYPE surf7_GetLOD(IDirectDrawSurface7 FAR *This, LPDWORD lod) {
+  if (!lod)
+    return DDERR_INVALIDPARAMS;
+  *lod = dd_surf(This)->lod;
+  return DD_OK;
+}
+
+static const IDirectDrawSurface4Vtbl surf4_vtbl = {SURF_ENTRIES(4), SURF_NEW_ENTRIES(4)};
+
+static const IDirectDrawSurface7Vtbl surf7_vtbl = {
+    SURF_ENTRIES(7),   SURF_NEW_ENTRIES(7), surf7_SetPriority,
+    surf7_GetPriority, surf7_SetLOD,        surf7_GetLOD,
 };
 
 /* Makes one surface of width x height in format f with the caps. */
@@ -1072,6 +1481,8 @@ static dd_surface *new_surface(dd_object *dd, int width, int height, const sgfx_
   s->iface1.lpVtbl = (void *)&surf1_vtbl;
   s->iface2.lpVtbl = (void *)&surf2_vtbl;
   s->iface3.lpVtbl = (void *)&surf3_vtbl;
+  s->iface4.lpVtbl = (void *)&surf4_vtbl;
+  s->iface7.lpVtbl = (void *)&surf7_vtbl;
   s->ref = 1;
   s->dd = dd;
   s->caps = caps;

@@ -8,7 +8,7 @@ No display is necessary.
 | Test | Contents |
 | --- | --- |
 | `tests/core_test.c` | Pixel formats, fills, copies with overlap, color keys, stretches, mirrors, bottom-up bitmaps |
-| `tests/ddraw_test.c` | Cooperative levels, display modes, flip chains, palettes, color keys, stretched and mirrored blits, 16-bit modes |
+| `tests/ddraw_test.c` | Cooperative levels, display modes, flip chains, palettes, color keys, stretched and mirrored blits, 16-bit modes, DirectX 7 interfaces, `DDSURFACEDESC2`, private data |
 | `tests/wing_test.c` | Top-down and bottom-up WinG bitmaps, color tables, stretches, the halftone palette and brush, 16-bit bitmaps |
 | `tests/d3d_test.c` | Devices, clears, screen vertices, culling, the Z-buffer, flat shading, transforms, lights, textures, color keys, fog, the DirectX 3 interfaces, execute buffers, matrix handles, the status, branches |
 

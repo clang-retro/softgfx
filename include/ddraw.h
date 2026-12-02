@@ -2,7 +2,7 @@
  *
  * Written for softgfx from the published DirectDraw API reference. It
  * has the types, the constants, the error codes and the interfaces
- * IDirectDraw, IDirectDraw2, IDirectDrawSurface (1 to 3),
+ * IDirectDraw (1, 2, 4 and 7), IDirectDrawSurface (1 to 4 and 7),
  * IDirectDrawPalette and IDirectDrawClipper.
  *
  * In C, call a method through the table of the object:
@@ -76,6 +76,14 @@ DEFINE_GUID(IID_IDirectDrawSurface2, 0x57805885, 0x6EEC, 0x11CF, 0x94, 0x41, 0xA
             0x0E, 0x27);
 DEFINE_GUID(IID_IDirectDrawSurface3, 0xDA044E00, 0x69B2, 0x11D0, 0xA1, 0xD5, 0x00, 0xAA, 0x00, 0xB8,
             0xDF, 0xBB);
+DEFINE_GUID(IID_IDirectDrawSurface4, 0x0B2B8630, 0xAD35, 0x11D0, 0x8E, 0xA6, 0x00, 0x60, 0x97, 0x97,
+            0xEA, 0x5B);
+DEFINE_GUID(IID_IDirectDrawSurface7, 0x06675A80, 0x3B9B, 0x11D2, 0xB9, 0x2F, 0x00, 0x60, 0x97, 0x97,
+            0xEA, 0x5B);
+DEFINE_GUID(IID_IDirectDraw4, 0x9C59509A, 0x39BD, 0x11D1, 0x8C, 0x4A, 0x00, 0xC0, 0x4F, 0xD9, 0x30,
+            0xC5);
+DEFINE_GUID(IID_IDirectDraw7, 0x15E65EC0, 0x3B9C, 0x11D2, 0xB9, 0x2F, 0x00, 0x60, 0x97, 0x97, 0xEA,
+            0x5B);
 DEFINE_GUID(IID_IDirectDrawPalette, 0x6C14DB84, 0xA733, 0x11CE, 0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B,
             0xE5, 0x60);
 DEFINE_GUID(IID_IDirectDrawClipper, 0x6C14DB85, 0xA733, 0x11CE, 0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B,
@@ -86,6 +94,10 @@ typedef struct IDirectDraw2 FAR *LPDIRECTDRAW2;
 typedef struct IDirectDrawSurface FAR *LPDIRECTDRAWSURFACE;
 typedef struct IDirectDrawSurface2 FAR *LPDIRECTDRAWSURFACE2;
 typedef struct IDirectDrawSurface3 FAR *LPDIRECTDRAWSURFACE3;
+typedef struct IDirectDrawSurface4 FAR *LPDIRECTDRAWSURFACE4;
+typedef struct IDirectDrawSurface7 FAR *LPDIRECTDRAWSURFACE7;
+typedef struct IDirectDraw4 FAR *LPDIRECTDRAW4;
+typedef struct IDirectDraw7 FAR *LPDIRECTDRAW7;
 typedef struct IDirectDrawPalette FAR *LPDIRECTDRAWPALETTE;
 typedef struct IDirectDrawClipper FAR *LPDIRECTDRAWCLIPPER;
 
@@ -160,6 +172,84 @@ typedef struct _DDSURFACEDESC {
   DDPIXELFORMAT ddpfPixelFormat;
   DDSCAPS ddsCaps;
 } DDSURFACEDESC, FAR *LPDDSURFACEDESC;
+
+/* The capabilities of a surface of DirectX 6 and 7. */
+typedef struct _DDSCAPS2 {
+  DWORD dwCaps;
+  DWORD dwCaps2;
+  DWORD dwCaps3;
+  union {
+    DWORD dwCaps4;
+    DWORD dwVolumeDepth;
+  } SGFX_U1;
+} DDSCAPS2, FAR *LPDDSCAPS2;
+
+/* The surface description of DirectX 6 and 7 (IDirectDraw4 and 7). The
+ * fields before ddsCaps are at the same offsets as in DDSURFACEDESC. */
+typedef struct _DDSURFACEDESC2 {
+  DWORD dwSize;
+  DWORD dwFlags;
+  DWORD dwHeight;
+  DWORD dwWidth;
+  union {
+    LONG lPitch;
+    DWORD dwLinearSize;
+  } SGFX_U1;
+  union {
+    DWORD dwBackBufferCount;
+    DWORD dwDepth;
+  } SGFX_U5;
+  union {
+    DWORD dwMipMapCount;
+    DWORD dwRefreshRate;
+    DWORD dwSrcVBHandle;
+  } SGFX_U2;
+  DWORD dwAlphaBitDepth;
+  DWORD dwReserved;
+  LPVOID lpSurface;
+  union {
+    DDCOLORKEY ddckCKDestOverlay;
+    DWORD dwEmptyFaceColor;
+  } SGFX_U3;
+  DDCOLORKEY ddckCKDestBlt;
+  DDCOLORKEY ddckCKSrcOverlay;
+  DDCOLORKEY ddckCKSrcBlt;
+  union {
+    DDPIXELFORMAT ddpfPixelFormat;
+    DWORD dwFVF;
+  } SGFX_U4;
+  DDSCAPS2 ddsCaps;
+  DWORD dwTextureStage;
+} DDSURFACEDESC2, FAR *LPDDSURFACEDESC2;
+
+/* The identification of the display driver (DirectX 6). */
+#define MAX_DDDEVICEID_STRING 512
+typedef struct tagDDDEVICEIDENTIFIER {
+  char szDriver[MAX_DDDEVICEID_STRING];
+  char szDescription[MAX_DDDEVICEID_STRING];
+  LARGE_INTEGER liDriverVersion;
+  DWORD dwVendorId;
+  DWORD dwDeviceId;
+  DWORD dwSubSysId;
+  DWORD dwRevision;
+  GUID guidDeviceIdentifier;
+} DDDEVICEIDENTIFIER, FAR *LPDDDEVICEIDENTIFIER;
+
+/* The identification of the display driver (DirectX 7). */
+typedef struct tagDDDEVICEIDENTIFIER2 {
+  char szDriver[MAX_DDDEVICEID_STRING];
+  char szDescription[MAX_DDDEVICEID_STRING];
+  LARGE_INTEGER liDriverVersion;
+  DWORD dwVendorId;
+  DWORD dwDeviceId;
+  DWORD dwSubSysId;
+  DWORD dwRevision;
+  GUID guidDeviceIdentifier;
+  DWORD dwWHQLLevel;
+} DDDEVICEIDENTIFIER2, FAR *LPDDDEVICEIDENTIFIER2;
+
+/* GetDeviceIdentifier flags. */
+#define DDGDI_GETHOSTIDENTIFIER 0x00000001L
 
 typedef struct _DDBLTFX {
   DWORD dwSize;
@@ -303,6 +393,15 @@ typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK)(LPDIRECTDRAWSURFACE lpDDSu
                                                       LPDDSURFACEDESC lpDDSurfaceDesc,
                                                       LPVOID lpContext);
 
+typedef HRESULT(FAR PASCAL *LPDDENUMMODESCALLBACK2)(LPDDSURFACEDESC2 lpDDSurfaceDesc,
+                                                    LPVOID lpContext);
+typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK2)(LPDIRECTDRAWSURFACE4 lpDDSurface,
+                                                       LPDDSURFACEDESC2 lpDDSurfaceDesc,
+                                                       LPVOID lpContext);
+typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK7)(LPDIRECTDRAWSURFACE7 lpDDSurface,
+                                                       LPDDSURFACEDESC2 lpDDSurfaceDesc,
+                                                       LPVOID lpContext);
+
 #define DDENUMRET_CANCEL 0
 #define DDENUMRET_OK 1
 
@@ -323,7 +422,35 @@ typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK)(LPDIRECTDRAWSURFACE lpDDSu
 #define DDSD_MIPMAPCOUNT 0x00020000L
 #define DDSD_REFRESHRATE 0x00040000L
 #define DDSD_LINEARSIZE 0x00080000L
+#define DDSD_TEXTURESTAGE 0x00100000L
+#define DDSD_FVF 0x00200000L
+#define DDSD_SRCVBHANDLE 0x00400000L
+#define DDSD_DEPTH 0x00800000L
 #define DDSD_ALL 0x000FF9EEL
+
+/* DDSCAPS2.dwCaps2 */
+#define DDSCAPS2_HARDWAREDEINTERLACE 0x00000002L
+#define DDSCAPS2_HINTDYNAMIC 0x00000004L
+#define DDSCAPS2_HINTSTATIC 0x00000008L
+#define DDSCAPS2_TEXTUREMANAGE 0x00000010L
+#define DDSCAPS2_OPAQUE 0x00000080L
+#define DDSCAPS2_HINTANTIALIASING 0x00000100L
+#define DDSCAPS2_CUBEMAP 0x00000200L
+#define DDSCAPS2_CUBEMAP_POSITIVEX 0x00000400L
+#define DDSCAPS2_CUBEMAP_NEGATIVEX 0x00000800L
+#define DDSCAPS2_CUBEMAP_POSITIVEY 0x00001000L
+#define DDSCAPS2_CUBEMAP_NEGATIVEY 0x00002000L
+#define DDSCAPS2_CUBEMAP_POSITIVEZ 0x00004000L
+#define DDSCAPS2_CUBEMAP_NEGATIVEZ 0x00008000L
+#define DDSCAPS2_CUBEMAP_ALLFACES 0x0000FC00L
+#define DDSCAPS2_MIPMAPSUBLEVEL 0x00010000L
+#define DDSCAPS2_D3DTEXTUREMANAGE 0x00020000L
+#define DDSCAPS2_DONOTPERSIST 0x00040000L
+#define DDSCAPS2_STEREOSURFACELEFT 0x00080000L
+
+/* SetPrivateData flags. */
+#define DDSPD_IUNKNOWNPOINTER 0x00000001L
+#define DDSPD_VOLATILE 0x00000002L
 
 /* DDSCAPS.dwCaps */
 #define DDSCAPS_ALPHA 0x00000002L
@@ -614,6 +741,11 @@ typedef HRESULT(FAR PASCAL *LPDDENUMSURFACESCALLBACK)(LPDIRECTDRAWSURFACE lpDDSu
 #define DDERR_CANTPAGELOCK MAKE_DDHRESULT(640)
 #define DDERR_CANTPAGEUNLOCK MAKE_DDHRESULT(660)
 #define DDERR_NOTPAGELOCKED MAKE_DDHRESULT(680)
+#define DDERR_MOREDATA MAKE_DDHRESULT(690)
+#define DDERR_EXPIRED MAKE_DDHRESULT(691)
+#define DDERR_TESTFINISHED MAKE_DDHRESULT(692)
+#define DDERR_NEWMODE MAKE_DDHRESULT(693)
+#define DDERR_D3DNOTINITIALIZED MAKE_DDHRESULT(694)
 #define DDERR_NOTINITIALIZED ((HRESULT)0x800401F0L)
 
 /* The interfaces. */
@@ -675,6 +807,76 @@ DECLARE_INTERFACE_(IDirectDraw2, IUnknown) {
   STDMETHOD(SetDisplayMode)(THIS_ DWORD, DWORD, DWORD, DWORD, DWORD) PURE;
   STDMETHOD(WaitForVerticalBlank)(THIS_ DWORD, HANDLE) PURE;
   STDMETHOD(GetAvailableVidMem)(THIS_ LPDDSCAPS, LPDWORD, LPDWORD) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectDraw4
+DECLARE_INTERFACE_(IDirectDraw4, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Compact)(THIS) PURE;
+  STDMETHOD(CreateClipper)(THIS_ DWORD, LPDIRECTDRAWCLIPPER FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(CreatePalette)(THIS_ DWORD, LPPALETTEENTRY, LPDIRECTDRAWPALETTE FAR *, IUnknown FAR *)
+      PURE;
+  STDMETHOD(CreateSurface)(THIS_ LPDDSURFACEDESC2, LPDIRECTDRAWSURFACE4 FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(DuplicateSurface)(THIS_ LPDIRECTDRAWSURFACE4, LPDIRECTDRAWSURFACE4 FAR *) PURE;
+  STDMETHOD(EnumDisplayModes)(THIS_ DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMMODESCALLBACK2) PURE;
+  STDMETHOD(EnumSurfaces)(THIS_ DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMSURFACESCALLBACK2) PURE;
+  STDMETHOD(FlipToGDISurface)(THIS) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPDDCAPS, LPDDCAPS) PURE;
+  STDMETHOD(GetDisplayMode)(THIS_ LPDDSURFACEDESC2) PURE;
+  STDMETHOD(GetFourCCCodes)(THIS_ LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetGDISurface)(THIS_ LPDIRECTDRAWSURFACE4 FAR *) PURE;
+  STDMETHOD(GetMonitorFrequency)(THIS_ LPDWORD) PURE;
+  STDMETHOD(GetScanLine)(THIS_ LPDWORD) PURE;
+  STDMETHOD(GetVerticalBlankStatus)(THIS_ LPBOOL) PURE;
+  STDMETHOD(Initialize)(THIS_ GUID FAR *) PURE;
+  STDMETHOD(RestoreDisplayMode)(THIS) PURE;
+  STDMETHOD(SetCooperativeLevel)(THIS_ HWND, DWORD) PURE;
+  STDMETHOD(SetDisplayMode)(THIS_ DWORD, DWORD, DWORD, DWORD, DWORD) PURE;
+  STDMETHOD(WaitForVerticalBlank)(THIS_ DWORD, HANDLE) PURE;
+  STDMETHOD(GetAvailableVidMem)(THIS_ LPDDSCAPS2, LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetSurfaceFromDC)(THIS_ HDC, LPDIRECTDRAWSURFACE4 FAR *) PURE;
+  STDMETHOD(RestoreAllSurfaces)(THIS) PURE;
+  STDMETHOD(TestCooperativeLevel)(THIS) PURE;
+  STDMETHOD(GetDeviceIdentifier)(THIS_ LPDDDEVICEIDENTIFIER, DWORD) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectDraw7
+DECLARE_INTERFACE_(IDirectDraw7, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Compact)(THIS) PURE;
+  STDMETHOD(CreateClipper)(THIS_ DWORD, LPDIRECTDRAWCLIPPER FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(CreatePalette)(THIS_ DWORD, LPPALETTEENTRY, LPDIRECTDRAWPALETTE FAR *, IUnknown FAR *)
+      PURE;
+  STDMETHOD(CreateSurface)(THIS_ LPDDSURFACEDESC2, LPDIRECTDRAWSURFACE7 FAR *, IUnknown FAR *) PURE;
+  STDMETHOD(DuplicateSurface)(THIS_ LPDIRECTDRAWSURFACE7, LPDIRECTDRAWSURFACE7 FAR *) PURE;
+  STDMETHOD(EnumDisplayModes)(THIS_ DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMMODESCALLBACK2) PURE;
+  STDMETHOD(EnumSurfaces)(THIS_ DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMSURFACESCALLBACK7) PURE;
+  STDMETHOD(FlipToGDISurface)(THIS) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPDDCAPS, LPDDCAPS) PURE;
+  STDMETHOD(GetDisplayMode)(THIS_ LPDDSURFACEDESC2) PURE;
+  STDMETHOD(GetFourCCCodes)(THIS_ LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetGDISurface)(THIS_ LPDIRECTDRAWSURFACE7 FAR *) PURE;
+  STDMETHOD(GetMonitorFrequency)(THIS_ LPDWORD) PURE;
+  STDMETHOD(GetScanLine)(THIS_ LPDWORD) PURE;
+  STDMETHOD(GetVerticalBlankStatus)(THIS_ LPBOOL) PURE;
+  STDMETHOD(Initialize)(THIS_ GUID FAR *) PURE;
+  STDMETHOD(RestoreDisplayMode)(THIS) PURE;
+  STDMETHOD(SetCooperativeLevel)(THIS_ HWND, DWORD) PURE;
+  STDMETHOD(SetDisplayMode)(THIS_ DWORD, DWORD, DWORD, DWORD, DWORD) PURE;
+  STDMETHOD(WaitForVerticalBlank)(THIS_ DWORD, HANDLE) PURE;
+  STDMETHOD(GetAvailableVidMem)(THIS_ LPDDSCAPS2, LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetSurfaceFromDC)(THIS_ HDC, LPDIRECTDRAWSURFACE7 FAR *) PURE;
+  STDMETHOD(RestoreAllSurfaces)(THIS) PURE;
+  STDMETHOD(TestCooperativeLevel)(THIS) PURE;
+  STDMETHOD(GetDeviceIdentifier)(THIS_ LPDDDEVICEIDENTIFIER2, DWORD) PURE;
+  STDMETHOD(StartModeTest)(THIS_ LPSIZE, DWORD, DWORD) PURE;
+  STDMETHOD(EvaluateMode)(THIS_ DWORD, DWORD FAR *) PURE;
 };
 
 #undef INTERFACE
@@ -767,6 +969,71 @@ DECLARE_INTERFACE_(IDirectDrawSurface3, IUnknown) {
   STDMETHOD(PageUnlock)(THIS_ DWORD) PURE;
   STDMETHOD(SetSurfaceDesc)(THIS_ LPDDSURFACEDESC, DWORD) PURE;
 };
+
+/* The methods of IDirectDrawSurface4 and 7, with S the type of a surface
+ * argument and CB the type of the callback. */
+#define SGFX_DDS4_METHODS(S, CB)                                                                   \
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;                          \
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;                                                            \
+  STDMETHOD_(ULONG, Release)(THIS) PURE;                                                           \
+  STDMETHOD(AddAttachedSurface)(THIS_ S) PURE;                                                     \
+  STDMETHOD(AddOverlayDirtyRect)(THIS_ LPRECT) PURE;                                               \
+  STDMETHOD(Blt)(THIS_ LPRECT, S, LPRECT, DWORD, LPDDBLTFX) PURE;                                  \
+  STDMETHOD(BltBatch)(THIS_ LPDDBLTBATCH, DWORD, DWORD) PURE;                                      \
+  STDMETHOD(BltFast)(THIS_ DWORD, DWORD, S, LPRECT, DWORD) PURE;                                   \
+  STDMETHOD(DeleteAttachedSurface)(THIS_ DWORD, S) PURE;                                           \
+  STDMETHOD(EnumAttachedSurfaces)(THIS_ LPVOID, CB) PURE;                                          \
+  STDMETHOD(EnumOverlayZOrders)(THIS_ DWORD, LPVOID, CB) PURE;                                     \
+  STDMETHOD(Flip)(THIS_ S, DWORD) PURE;                                                            \
+  STDMETHOD(GetAttachedSurface)(THIS_ LPDDSCAPS2, S FAR *) PURE;                                   \
+  STDMETHOD(GetBltStatus)(THIS_ DWORD) PURE;                                                       \
+  STDMETHOD(GetCaps)(THIS_ LPDDSCAPS2) PURE;                                                       \
+  STDMETHOD(GetClipper)(THIS_ LPDIRECTDRAWCLIPPER FAR *) PURE;                                     \
+  STDMETHOD(GetColorKey)(THIS_ DWORD, LPDDCOLORKEY) PURE;                                          \
+  STDMETHOD(GetDC)(THIS_ HDC FAR *) PURE;                                                          \
+  STDMETHOD(GetFlipStatus)(THIS_ DWORD) PURE;                                                      \
+  STDMETHOD(GetOverlayPosition)(THIS_ LPLONG, LPLONG) PURE;                                        \
+  STDMETHOD(GetPalette)(THIS_ LPDIRECTDRAWPALETTE FAR *) PURE;                                     \
+  STDMETHOD(GetPixelFormat)(THIS_ LPDDPIXELFORMAT) PURE;                                           \
+  STDMETHOD(GetSurfaceDesc)(THIS_ LPDDSURFACEDESC2) PURE;                                          \
+  STDMETHOD(Initialize)(THIS_ LPDIRECTDRAW, LPDDSURFACEDESC2) PURE;                                \
+  STDMETHOD(IsLost)(THIS) PURE;                                                                    \
+  STDMETHOD(Lock)(THIS_ LPRECT, LPDDSURFACEDESC2, DWORD, HANDLE) PURE;                             \
+  STDMETHOD(ReleaseDC)(THIS_ HDC) PURE;                                                            \
+  STDMETHOD(Restore)(THIS) PURE;                                                                   \
+  STDMETHOD(SetClipper)(THIS_ LPDIRECTDRAWCLIPPER) PURE;                                           \
+  STDMETHOD(SetColorKey)(THIS_ DWORD, LPDDCOLORKEY) PURE;                                          \
+  STDMETHOD(SetOverlayPosition)(THIS_ LONG, LONG) PURE;                                            \
+  STDMETHOD(SetPalette)(THIS_ LPDIRECTDRAWPALETTE) PURE;                                           \
+  STDMETHOD(Unlock)(THIS_ LPRECT) PURE;                                                            \
+  STDMETHOD(UpdateOverlay)(THIS_ LPRECT, S, LPRECT, DWORD, LPDDOVERLAYFX) PURE;                    \
+  STDMETHOD(UpdateOverlayDisplay)(THIS_ DWORD) PURE;                                               \
+  STDMETHOD(UpdateOverlayZOrder)(THIS_ DWORD, S) PURE;                                             \
+  STDMETHOD(GetDDInterface)(THIS_ LPVOID FAR *) PURE;                                              \
+  STDMETHOD(PageLock)(THIS_ DWORD) PURE;                                                           \
+  STDMETHOD(PageUnlock)(THIS_ DWORD) PURE;                                                         \
+  STDMETHOD(SetSurfaceDesc)(THIS_ LPDDSURFACEDESC2, DWORD) PURE;                                   \
+  STDMETHOD(SetPrivateData)(THIS_ REFGUID, LPVOID, DWORD, DWORD) PURE;                             \
+  STDMETHOD(GetPrivateData)(THIS_ REFGUID, LPVOID, LPDWORD) PURE;                                  \
+  STDMETHOD(FreePrivateData)(THIS_ REFGUID) PURE;                                                  \
+  STDMETHOD(GetUniquenessValue)(THIS_ LPDWORD) PURE;                                               \
+  STDMETHOD(ChangeUniquenessValue)(THIS) PURE
+
+#undef INTERFACE
+#define INTERFACE IDirectDrawSurface4
+DECLARE_INTERFACE_(IDirectDrawSurface4, IUnknown) {
+  SGFX_DDS4_METHODS(LPDIRECTDRAWSURFACE4, LPDDENUMSURFACESCALLBACK2);
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectDrawSurface7
+DECLARE_INTERFACE_(IDirectDrawSurface7, IUnknown) {
+  SGFX_DDS4_METHODS(LPDIRECTDRAWSURFACE7, LPDDENUMSURFACESCALLBACK7);
+  STDMETHOD(SetPriority)(THIS_ DWORD) PURE;
+  STDMETHOD(GetPriority)(THIS_ LPDWORD) PURE;
+  STDMETHOD(SetLOD)(THIS_ DWORD) PURE;
+  STDMETHOD(GetLOD)(THIS_ LPDWORD) PURE;
+};
 #undef INTERFACE
 
 /* The C macros for the methods. */
@@ -805,6 +1072,164 @@ DECLARE_INTERFACE_(IDirectDrawSurface3, IUnknown) {
 #define IDirectDrawPalette_SetEntries(p, a, b, c, d) (p)->lpVtbl->SetEntries(p, a, b, c, d)
 #define IDirectDrawClipper_Release(p) (p)->lpVtbl->Release(p)
 #define IDirectDrawClipper_SetHWnd(p, a, b) (p)->lpVtbl->SetHWnd(p, a, b)
+#define IDirectDraw4_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectDraw4_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectDraw4_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectDraw4_Compact(p) (p)->lpVtbl->Compact(p)
+#define IDirectDraw4_CreateClipper(p, a, b, c) (p)->lpVtbl->CreateClipper(p, a, b, c)
+#define IDirectDraw4_CreatePalette(p, a, b, c, d) (p)->lpVtbl->CreatePalette(p, a, b, c, d)
+#define IDirectDraw4_CreateSurface(p, a, b, c) (p)->lpVtbl->CreateSurface(p, a, b, c)
+#define IDirectDraw4_DuplicateSurface(p, a, b) (p)->lpVtbl->DuplicateSurface(p, a, b)
+#define IDirectDraw4_EnumDisplayModes(p, a, b, c, d) (p)->lpVtbl->EnumDisplayModes(p, a, b, c, d)
+#define IDirectDraw4_EnumSurfaces(p, a, b, c, d) (p)->lpVtbl->EnumSurfaces(p, a, b, c, d)
+#define IDirectDraw4_FlipToGDISurface(p) (p)->lpVtbl->FlipToGDISurface(p)
+#define IDirectDraw4_GetCaps(p, a, b) (p)->lpVtbl->GetCaps(p, a, b)
+#define IDirectDraw4_GetDisplayMode(p, a) (p)->lpVtbl->GetDisplayMode(p, a)
+#define IDirectDraw4_GetFourCCCodes(p, a, b) (p)->lpVtbl->GetFourCCCodes(p, a, b)
+#define IDirectDraw4_GetGDISurface(p, a) (p)->lpVtbl->GetGDISurface(p, a)
+#define IDirectDraw4_GetMonitorFrequency(p, a) (p)->lpVtbl->GetMonitorFrequency(p, a)
+#define IDirectDraw4_GetScanLine(p, a) (p)->lpVtbl->GetScanLine(p, a)
+#define IDirectDraw4_GetVerticalBlankStatus(p, a) (p)->lpVtbl->GetVerticalBlankStatus(p, a)
+#define IDirectDraw4_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
+#define IDirectDraw4_RestoreDisplayMode(p) (p)->lpVtbl->RestoreDisplayMode(p)
+#define IDirectDraw4_SetCooperativeLevel(p, a, b) (p)->lpVtbl->SetCooperativeLevel(p, a, b)
+#define IDirectDraw4_SetDisplayMode(p, a, b, c, d, e) (p)->lpVtbl->SetDisplayMode(p, a, b, c, d, e)
+#define IDirectDraw4_WaitForVerticalBlank(p, a, b) (p)->lpVtbl->WaitForVerticalBlank(p, a, b)
+#define IDirectDraw4_GetAvailableVidMem(p, a, b, c) (p)->lpVtbl->GetAvailableVidMem(p, a, b, c)
+#define IDirectDraw4_GetSurfaceFromDC(p, a, b) (p)->lpVtbl->GetSurfaceFromDC(p, a, b)
+#define IDirectDraw4_RestoreAllSurfaces(p) (p)->lpVtbl->RestoreAllSurfaces(p)
+#define IDirectDraw4_TestCooperativeLevel(p) (p)->lpVtbl->TestCooperativeLevel(p)
+#define IDirectDraw4_GetDeviceIdentifier(p, a, b) (p)->lpVtbl->GetDeviceIdentifier(p, a, b)
+#define IDirectDraw7_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectDraw7_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectDraw7_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectDraw7_Compact(p) (p)->lpVtbl->Compact(p)
+#define IDirectDraw7_CreateClipper(p, a, b, c) (p)->lpVtbl->CreateClipper(p, a, b, c)
+#define IDirectDraw7_CreatePalette(p, a, b, c, d) (p)->lpVtbl->CreatePalette(p, a, b, c, d)
+#define IDirectDraw7_CreateSurface(p, a, b, c) (p)->lpVtbl->CreateSurface(p, a, b, c)
+#define IDirectDraw7_DuplicateSurface(p, a, b) (p)->lpVtbl->DuplicateSurface(p, a, b)
+#define IDirectDraw7_EnumDisplayModes(p, a, b, c, d) (p)->lpVtbl->EnumDisplayModes(p, a, b, c, d)
+#define IDirectDraw7_EnumSurfaces(p, a, b, c, d) (p)->lpVtbl->EnumSurfaces(p, a, b, c, d)
+#define IDirectDraw7_FlipToGDISurface(p) (p)->lpVtbl->FlipToGDISurface(p)
+#define IDirectDraw7_GetCaps(p, a, b) (p)->lpVtbl->GetCaps(p, a, b)
+#define IDirectDraw7_GetDisplayMode(p, a) (p)->lpVtbl->GetDisplayMode(p, a)
+#define IDirectDraw7_GetFourCCCodes(p, a, b) (p)->lpVtbl->GetFourCCCodes(p, a, b)
+#define IDirectDraw7_GetGDISurface(p, a) (p)->lpVtbl->GetGDISurface(p, a)
+#define IDirectDraw7_GetMonitorFrequency(p, a) (p)->lpVtbl->GetMonitorFrequency(p, a)
+#define IDirectDraw7_GetScanLine(p, a) (p)->lpVtbl->GetScanLine(p, a)
+#define IDirectDraw7_GetVerticalBlankStatus(p, a) (p)->lpVtbl->GetVerticalBlankStatus(p, a)
+#define IDirectDraw7_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
+#define IDirectDraw7_RestoreDisplayMode(p) (p)->lpVtbl->RestoreDisplayMode(p)
+#define IDirectDraw7_SetCooperativeLevel(p, a, b) (p)->lpVtbl->SetCooperativeLevel(p, a, b)
+#define IDirectDraw7_SetDisplayMode(p, a, b, c, d, e) (p)->lpVtbl->SetDisplayMode(p, a, b, c, d, e)
+#define IDirectDraw7_WaitForVerticalBlank(p, a, b) (p)->lpVtbl->WaitForVerticalBlank(p, a, b)
+#define IDirectDraw7_GetAvailableVidMem(p, a, b, c) (p)->lpVtbl->GetAvailableVidMem(p, a, b, c)
+#define IDirectDraw7_GetSurfaceFromDC(p, a, b) (p)->lpVtbl->GetSurfaceFromDC(p, a, b)
+#define IDirectDraw7_RestoreAllSurfaces(p) (p)->lpVtbl->RestoreAllSurfaces(p)
+#define IDirectDraw7_TestCooperativeLevel(p) (p)->lpVtbl->TestCooperativeLevel(p)
+#define IDirectDraw7_GetDeviceIdentifier(p, a, b) (p)->lpVtbl->GetDeviceIdentifier(p, a, b)
+#define IDirectDraw7_StartModeTest(p, a, b, c) (p)->lpVtbl->StartModeTest(p, a, b, c)
+#define IDirectDraw7_EvaluateMode(p, a, b) (p)->lpVtbl->EvaluateMode(p, a, b)
+#define IDirectDrawSurface4_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectDrawSurface4_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectDrawSurface4_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectDrawSurface4_AddAttachedSurface(p, a) (p)->lpVtbl->AddAttachedSurface(p, a)
+#define IDirectDrawSurface4_AddOverlayDirtyRect(p, a) (p)->lpVtbl->AddOverlayDirtyRect(p, a)
+#define IDirectDrawSurface4_Blt(p, a, b, c, d, e) (p)->lpVtbl->Blt(p, a, b, c, d, e)
+#define IDirectDrawSurface4_BltBatch(p, a, b, c) (p)->lpVtbl->BltBatch(p, a, b, c)
+#define IDirectDrawSurface4_BltFast(p, a, b, c, d, e) (p)->lpVtbl->BltFast(p, a, b, c, d, e)
+#define IDirectDrawSurface4_DeleteAttachedSurface(p, a, b) \
+  (p)->lpVtbl->DeleteAttachedSurface(p, a, b)
+#define IDirectDrawSurface4_EnumAttachedSurfaces(p, a, b) (p)->lpVtbl->EnumAttachedSurfaces(p, a, b)
+#define IDirectDrawSurface4_EnumOverlayZOrders(p, a, b, c) \
+  (p)->lpVtbl->EnumOverlayZOrders(p, a, b, c)
+#define IDirectDrawSurface4_Flip(p, a, b) (p)->lpVtbl->Flip(p, a, b)
+#define IDirectDrawSurface4_GetAttachedSurface(p, a, b) (p)->lpVtbl->GetAttachedSurface(p, a, b)
+#define IDirectDrawSurface4_GetBltStatus(p, a) (p)->lpVtbl->GetBltStatus(p, a)
+#define IDirectDrawSurface4_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectDrawSurface4_GetClipper(p, a) (p)->lpVtbl->GetClipper(p, a)
+#define IDirectDrawSurface4_GetColorKey(p, a, b) (p)->lpVtbl->GetColorKey(p, a, b)
+#define IDirectDrawSurface4_GetDC(p, a) (p)->lpVtbl->GetDC(p, a)
+#define IDirectDrawSurface4_GetFlipStatus(p, a) (p)->lpVtbl->GetFlipStatus(p, a)
+#define IDirectDrawSurface4_GetOverlayPosition(p, a, b) (p)->lpVtbl->GetOverlayPosition(p, a, b)
+#define IDirectDrawSurface4_GetPalette(p, a) (p)->lpVtbl->GetPalette(p, a)
+#define IDirectDrawSurface4_GetPixelFormat(p, a) (p)->lpVtbl->GetPixelFormat(p, a)
+#define IDirectDrawSurface4_GetSurfaceDesc(p, a) (p)->lpVtbl->GetSurfaceDesc(p, a)
+#define IDirectDrawSurface4_Initialize(p, a, b) (p)->lpVtbl->Initialize(p, a, b)
+#define IDirectDrawSurface4_IsLost(p) (p)->lpVtbl->IsLost(p)
+#define IDirectDrawSurface4_Lock(p, a, b, c, d) (p)->lpVtbl->Lock(p, a, b, c, d)
+#define IDirectDrawSurface4_ReleaseDC(p, a) (p)->lpVtbl->ReleaseDC(p, a)
+#define IDirectDrawSurface4_Restore(p) (p)->lpVtbl->Restore(p)
+#define IDirectDrawSurface4_SetClipper(p, a) (p)->lpVtbl->SetClipper(p, a)
+#define IDirectDrawSurface4_SetColorKey(p, a, b) (p)->lpVtbl->SetColorKey(p, a, b)
+#define IDirectDrawSurface4_SetOverlayPosition(p, a, b) (p)->lpVtbl->SetOverlayPosition(p, a, b)
+#define IDirectDrawSurface4_SetPalette(p, a) (p)->lpVtbl->SetPalette(p, a)
+#define IDirectDrawSurface4_Unlock(p, a) (p)->lpVtbl->Unlock(p, a)
+#define IDirectDrawSurface4_UpdateOverlay(p, a, b, c, d, e) \
+  (p)->lpVtbl->UpdateOverlay(p, a, b, c, d, e)
+#define IDirectDrawSurface4_UpdateOverlayDisplay(p, a) (p)->lpVtbl->UpdateOverlayDisplay(p, a)
+#define IDirectDrawSurface4_UpdateOverlayZOrder(p, a, b) (p)->lpVtbl->UpdateOverlayZOrder(p, a, b)
+#define IDirectDrawSurface4_GetDDInterface(p, a) (p)->lpVtbl->GetDDInterface(p, a)
+#define IDirectDrawSurface4_PageLock(p, a) (p)->lpVtbl->PageLock(p, a)
+#define IDirectDrawSurface4_PageUnlock(p, a) (p)->lpVtbl->PageUnlock(p, a)
+#define IDirectDrawSurface4_SetSurfaceDesc(p, a, b) (p)->lpVtbl->SetSurfaceDesc(p, a, b)
+#define IDirectDrawSurface4_SetPrivateData(p, a, b, c, d) (p)->lpVtbl->SetPrivateData(p, a, b, c, d)
+#define IDirectDrawSurface4_GetPrivateData(p, a, b, c) (p)->lpVtbl->GetPrivateData(p, a, b, c)
+#define IDirectDrawSurface4_FreePrivateData(p, a) (p)->lpVtbl->FreePrivateData(p, a)
+#define IDirectDrawSurface4_GetUniquenessValue(p, a) (p)->lpVtbl->GetUniquenessValue(p, a)
+#define IDirectDrawSurface4_ChangeUniquenessValue(p) (p)->lpVtbl->ChangeUniquenessValue(p)
+#define IDirectDrawSurface7_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectDrawSurface7_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectDrawSurface7_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectDrawSurface7_AddAttachedSurface(p, a) (p)->lpVtbl->AddAttachedSurface(p, a)
+#define IDirectDrawSurface7_AddOverlayDirtyRect(p, a) (p)->lpVtbl->AddOverlayDirtyRect(p, a)
+#define IDirectDrawSurface7_Blt(p, a, b, c, d, e) (p)->lpVtbl->Blt(p, a, b, c, d, e)
+#define IDirectDrawSurface7_BltBatch(p, a, b, c) (p)->lpVtbl->BltBatch(p, a, b, c)
+#define IDirectDrawSurface7_BltFast(p, a, b, c, d, e) (p)->lpVtbl->BltFast(p, a, b, c, d, e)
+#define IDirectDrawSurface7_DeleteAttachedSurface(p, a, b) \
+  (p)->lpVtbl->DeleteAttachedSurface(p, a, b)
+#define IDirectDrawSurface7_EnumAttachedSurfaces(p, a, b) (p)->lpVtbl->EnumAttachedSurfaces(p, a, b)
+#define IDirectDrawSurface7_EnumOverlayZOrders(p, a, b, c) \
+  (p)->lpVtbl->EnumOverlayZOrders(p, a, b, c)
+#define IDirectDrawSurface7_Flip(p, a, b) (p)->lpVtbl->Flip(p, a, b)
+#define IDirectDrawSurface7_GetAttachedSurface(p, a, b) (p)->lpVtbl->GetAttachedSurface(p, a, b)
+#define IDirectDrawSurface7_GetBltStatus(p, a) (p)->lpVtbl->GetBltStatus(p, a)
+#define IDirectDrawSurface7_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectDrawSurface7_GetClipper(p, a) (p)->lpVtbl->GetClipper(p, a)
+#define IDirectDrawSurface7_GetColorKey(p, a, b) (p)->lpVtbl->GetColorKey(p, a, b)
+#define IDirectDrawSurface7_GetDC(p, a) (p)->lpVtbl->GetDC(p, a)
+#define IDirectDrawSurface7_GetFlipStatus(p, a) (p)->lpVtbl->GetFlipStatus(p, a)
+#define IDirectDrawSurface7_GetOverlayPosition(p, a, b) (p)->lpVtbl->GetOverlayPosition(p, a, b)
+#define IDirectDrawSurface7_GetPalette(p, a) (p)->lpVtbl->GetPalette(p, a)
+#define IDirectDrawSurface7_GetPixelFormat(p, a) (p)->lpVtbl->GetPixelFormat(p, a)
+#define IDirectDrawSurface7_GetSurfaceDesc(p, a) (p)->lpVtbl->GetSurfaceDesc(p, a)
+#define IDirectDrawSurface7_Initialize(p, a, b) (p)->lpVtbl->Initialize(p, a, b)
+#define IDirectDrawSurface7_IsLost(p) (p)->lpVtbl->IsLost(p)
+#define IDirectDrawSurface7_Lock(p, a, b, c, d) (p)->lpVtbl->Lock(p, a, b, c, d)
+#define IDirectDrawSurface7_ReleaseDC(p, a) (p)->lpVtbl->ReleaseDC(p, a)
+#define IDirectDrawSurface7_Restore(p) (p)->lpVtbl->Restore(p)
+#define IDirectDrawSurface7_SetClipper(p, a) (p)->lpVtbl->SetClipper(p, a)
+#define IDirectDrawSurface7_SetColorKey(p, a, b) (p)->lpVtbl->SetColorKey(p, a, b)
+#define IDirectDrawSurface7_SetOverlayPosition(p, a, b) (p)->lpVtbl->SetOverlayPosition(p, a, b)
+#define IDirectDrawSurface7_SetPalette(p, a) (p)->lpVtbl->SetPalette(p, a)
+#define IDirectDrawSurface7_Unlock(p, a) (p)->lpVtbl->Unlock(p, a)
+#define IDirectDrawSurface7_UpdateOverlay(p, a, b, c, d, e) \
+  (p)->lpVtbl->UpdateOverlay(p, a, b, c, d, e)
+#define IDirectDrawSurface7_UpdateOverlayDisplay(p, a) (p)->lpVtbl->UpdateOverlayDisplay(p, a)
+#define IDirectDrawSurface7_UpdateOverlayZOrder(p, a, b) (p)->lpVtbl->UpdateOverlayZOrder(p, a, b)
+#define IDirectDrawSurface7_GetDDInterface(p, a) (p)->lpVtbl->GetDDInterface(p, a)
+#define IDirectDrawSurface7_PageLock(p, a) (p)->lpVtbl->PageLock(p, a)
+#define IDirectDrawSurface7_PageUnlock(p, a) (p)->lpVtbl->PageUnlock(p, a)
+#define IDirectDrawSurface7_SetSurfaceDesc(p, a, b) (p)->lpVtbl->SetSurfaceDesc(p, a, b)
+#define IDirectDrawSurface7_SetPrivateData(p, a, b, c, d) (p)->lpVtbl->SetPrivateData(p, a, b, c, d)
+#define IDirectDrawSurface7_GetPrivateData(p, a, b, c) (p)->lpVtbl->GetPrivateData(p, a, b, c)
+#define IDirectDrawSurface7_FreePrivateData(p, a) (p)->lpVtbl->FreePrivateData(p, a)
+#define IDirectDrawSurface7_GetUniquenessValue(p, a) (p)->lpVtbl->GetUniquenessValue(p, a)
+#define IDirectDrawSurface7_ChangeUniquenessValue(p) (p)->lpVtbl->ChangeUniquenessValue(p)
+#define IDirectDrawSurface7_SetPriority(p, a) (p)->lpVtbl->SetPriority(p, a)
+#define IDirectDrawSurface7_GetPriority(p, a) (p)->lpVtbl->GetPriority(p, a)
+#define IDirectDrawSurface7_SetLOD(p, a) (p)->lpVtbl->SetLOD(p, a)
+#define IDirectDrawSurface7_GetLOD(p, a) (p)->lpVtbl->GetLOD(p, a)
 #endif
 
 /* The functions of the library. */
@@ -812,6 +1237,11 @@ DECLARE_INTERFACE_(IDirectDrawSurface3, IUnknown) {
 /* Makes a DirectDraw object. lpGUID must be NULL (the display). Gives
  * DD_OK on success. */
 HRESULT WINAPI DirectDrawCreate(GUID FAR *lpGUID, LPDIRECTDRAW FAR *lplpDD, IUnknown FAR *pUnkOuter);
+
+/* Makes a DirectDraw object with the interface iid. iid must be
+ * IID_IDirectDraw7. Gives DD_OK on success. */
+HRESULT WINAPI DirectDrawCreateEx(GUID FAR *lpGuid, LPVOID FAR *lplpDD, REFIID iid,
+                                  IUnknown FAR *pUnkOuter);
 
 /* Calls lpCallback one time for the one display of softgfx. */
 HRESULT WINAPI DirectDrawEnumerateA(LPDDENUMCALLBACKA lpCallback, LPVOID lpContext);
