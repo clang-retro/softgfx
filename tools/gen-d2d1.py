@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""gen-d2d1.py - writes the interface part of include/d2d1.h and
-include/dwrite.h from the interface lists in this file.
+"""gen-d2d1.py - writes the interface parts of include/d2d1.h,
+include/dwrite.h and include/wincodec.h from the interface lists in
+this file.
 
 Each interface has a C++ declaration (a class with pure virtual
 functions) and a C declaration (a vtable structure and the macros
@@ -640,6 +641,170 @@ DWRITE = [
 ]
 
 
+# The COM stream interfaces, for systems other than Windows (on Windows,
+# objidl.h declares them).
+STREAM = [
+    ("ISequentialStream", "IUnknown", "0c733a30-2a1c-11ce-ade5-00aa0044773a", [
+        "HRESULT Read(void *pv, ULONG cb, ULONG *pcbRead)",
+        "HRESULT Write(const void *pv, ULONG cb, ULONG *pcbWritten)",
+    ]),
+    ("IStream", "ISequentialStream", "0000000c-0000-0000-c000-000000000046", [
+        "HRESULT Seek(LARGE_INTEGER dlibMove, DWORD dwOrigin, ULARGE_INTEGER *plibNewPosition)",
+        "HRESULT SetSize(ULARGE_INTEGER libNewSize)",
+        "HRESULT CopyTo(IStream *pstm, ULARGE_INTEGER cb, ULARGE_INTEGER *pcbRead, ULARGE_INTEGER *pcbWritten)",
+        "HRESULT Commit(DWORD grfCommitFlags)",
+        "HRESULT Revert()",
+        "HRESULT LockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType)",
+        "HRESULT UnlockRegion(ULARGE_INTEGER libOffset, ULARGE_INTEGER cb, DWORD dwLockType)",
+        "HRESULT Stat(STATSTG *pstatstg, DWORD grfStatFlag)",
+        "HRESULT Clone(IStream **ppstm)",
+    ]),
+]
+
+PF = "REFWICPixelFormatGUID"
+
+# The Windows Imaging Component (WIC) of Windows XP SP3 and Vista.
+WIC = [
+    ("IWICColorContext", "IUnknown", "3c613a02-34b2-44ea-9a7c-45aea9c6fd6d", [
+        "HRESULT InitializeFromFilename(LPCWSTR wzFilename)",
+        "HRESULT InitializeFromMemory(const BYTE *pbBuffer, UINT cbBufferSize)",
+        "HRESULT InitializeFromExifColorSpace(UINT value)",
+        "HRESULT GetType(WICColorContextType *pType)",
+        "HRESULT GetProfileBytes(UINT cbBuffer, BYTE *pbBuffer, UINT *pcbActual)",
+        "HRESULT GetExifColorSpace(UINT *pValue)",
+    ]),
+    ("IWICBitmapSource", "IUnknown", "00000120-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT GetSize(UINT *puiWidth, UINT *puiHeight)",
+        "HRESULT GetPixelFormat(WICPixelFormatGUID *pPixelFormat)",
+        "HRESULT GetResolution(double *pDpiX, double *pDpiY)",
+        "HRESULT CopyPalette(IWICPalette *pIPalette)",
+        "HRESULT CopyPixels(const WICRect *prc, UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer)",
+    ]),
+    ("IWICBitmapLock", "IUnknown", "00000123-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT GetSize(UINT *puiWidth, UINT *puiHeight)",
+        "HRESULT GetStride(UINT *pcbStride)",
+        "HRESULT GetDataPointer(UINT *pcbBufferSize, WICInProcPointer *ppbData)",
+        "HRESULT GetPixelFormat(WICPixelFormatGUID *pPixelFormat)",
+    ]),
+    ("IWICBitmapFlipRotator", "IWICBitmapSource", "5009834f-2d6a-41ce-9e1b-17c5aff7a782", [
+        "HRESULT Initialize(IWICBitmapSource *pISource, WICBitmapTransformOptions options)",
+    ]),
+    ("IWICBitmap", "IWICBitmapSource", "00000121-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT Lock(const WICRect *prcLock, DWORD flags, IWICBitmapLock **ppILock)",
+        "HRESULT SetPalette(IWICPalette *pIPalette)",
+        "HRESULT SetResolution(double dpiX, double dpiY)",
+    ]),
+    ("IWICPalette", "IUnknown", "00000040-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT InitializePredefined(WICBitmapPaletteType ePaletteType, BOOL fAddTransparentColor)",
+        "HRESULT InitializeCustom(WICColor *pColors, UINT cCount)",
+        "HRESULT InitializeFromBitmap(IWICBitmapSource *pISurface, UINT cCount, BOOL fAddTransparentColor)",
+        "HRESULT InitializeFromPalette(IWICPalette *pIPalette)",
+        "HRESULT GetType(WICBitmapPaletteType *pePaletteType)",
+        "HRESULT GetColorCount(UINT *pcCount)",
+        "HRESULT GetColors(UINT cCount, WICColor *pColors, UINT *pcActualColors)",
+        "HRESULT IsBlackWhite(BOOL *pfIsBlackWhite)",
+        "HRESULT IsGrayscale(BOOL *pfIsGrayscale)",
+        "HRESULT HasAlpha(BOOL *pfHasAlpha)",
+    ]),
+    ("IWICMetadataQueryReader", "IUnknown", "30989668-e1c9-4597-b395-458eedb808df", [
+        "HRESULT GetContainerFormat(GUID *pguidContainerFormat)",
+        "HRESULT GetLocation(UINT cchMaxLength, WCHAR *wzNamespace, UINT *pcchActualLength)",
+        "HRESULT GetMetadataByName(LPCWSTR wzName, PROPVARIANT *pvarValue)",
+        "HRESULT GetEnumerator(IEnumString **ppIEnumString)",
+    ]),
+    ("IWICMetadataQueryWriter", "IWICMetadataQueryReader", "a721791a-0def-4d06-bd91-2118bf1db10b", [
+        "HRESULT SetMetadataByName(LPCWSTR wzName, const PROPVARIANT *pvarValue)",
+        "HRESULT RemoveMetadataByName(LPCWSTR wzName)",
+    ]),
+    ("IWICBitmapFrameDecode", "IWICBitmapSource", "3b16811b-6a43-4ec9-a813-3d930c13b940", [
+        "HRESULT GetMetadataQueryReader(IWICMetadataQueryReader **ppIMetadataQueryReader)",
+        "HRESULT GetColorContexts(UINT cCount, IWICColorContext **ppIColorContexts, UINT *pcActualCount)",
+        "HRESULT GetThumbnail(IWICBitmapSource **ppIThumbnail)",
+    ]),
+    ("IWICBitmapDecoder", "IUnknown", "9edde9e7-8dee-47ea-99df-e6faf2ed44bf", [
+        "HRESULT QueryCapability(IStream *pIStream, DWORD *pdwCapability)",
+        "HRESULT Initialize(IStream *pIStream, WICDecodeOptions cacheOptions)",
+        "HRESULT GetContainerFormat(GUID *pguidContainerFormat)",
+        "HRESULT GetDecoderInfo(IWICBitmapDecoderInfo **ppIDecoderInfo)",
+        "HRESULT CopyPalette(IWICPalette *pIPalette)",
+        "HRESULT GetMetadataQueryReader(IWICMetadataQueryReader **ppIMetadataQueryReader)",
+        "HRESULT GetPreview(IWICBitmapSource **ppIBitmapSource)",
+        "HRESULT GetColorContexts(UINT cCount, IWICColorContext **ppIColorContexts, UINT *pcActualCount)",
+        "HRESULT GetThumbnail(IWICBitmapSource **ppIThumbnail)",
+        "HRESULT GetFrameCount(UINT *pCount)",
+        "HRESULT GetFrame(UINT index, IWICBitmapFrameDecode **ppIBitmapFrame)",
+    ]),
+    ("IWICFormatConverter", "IWICBitmapSource", "00000301-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT Initialize(IWICBitmapSource *pISource, " + PF + " dstFormat, WICBitmapDitherType dither, "
+        "IWICPalette *pIPalette, double alphaThresholdPercent, WICBitmapPaletteType paletteTranslate)",
+        "HRESULT CanConvert(" + PF + " srcPixelFormat, " + PF + " dstPixelFormat, BOOL *pfCanConvert)",
+    ]),
+    ("IWICStream", "IStream", "135ff860-22b7-4ddf-b0f6-218f4f299a43", [
+        "HRESULT InitializeFromIStream(IStream *pIStream)",
+        "HRESULT InitializeFromFilename(LPCWSTR wzFileName, DWORD dwDesiredAccess)",
+        "HRESULT InitializeFromMemory(WICInProcPointer pbBuffer, DWORD cbBufferSize)",
+        "HRESULT InitializeFromIStreamRegion(IStream *pIStream, ULARGE_INTEGER ulOffset, "
+        "ULARGE_INTEGER ulMaxSize)",
+    ]),
+    ("IWICBitmapScaler", "IWICBitmapSource", "00000302-a8f2-4877-ba0a-fd2b6645fb94", [
+        "HRESULT Initialize(IWICBitmapSource *pISource, UINT uiWidth, UINT uiHeight, "
+        "WICBitmapInterpolationMode mode)",
+    ]),
+    ("IWICBitmapClipper", "IWICBitmapSource", "e4fbcf03-223d-4e81-9333-d635556dd1b5", [
+        "HRESULT Initialize(IWICBitmapSource *pISource, const WICRect *prc)",
+    ]),
+    ("IWICColorTransform", "IWICBitmapSource", "b66f034f-d0e2-40ab-b436-6de39e321a94", [
+        "HRESULT Initialize(IWICBitmapSource *pIBitmapSource, IWICColorContext *pIContextSource, "
+        "IWICColorContext *pIContextDest, " + PF + " pixelFmtDest)",
+    ]),
+    ("IWICFastMetadataEncoder", "IUnknown", "b84e2c09-78c9-4ac4-8bd3-524ae1663a2f", [
+        "HRESULT Commit()",
+        "HRESULT GetMetadataQueryWriter(IWICMetadataQueryWriter **ppIMetadataQueryWriter)",
+    ]),
+    ("IWICImagingFactory", "IUnknown", "ec5ec8a9-c395-4314-9c77-54d7a935ff70", [
+        "HRESULT CreateDecoderFromFilename(LPCWSTR wzFilename, const GUID *pguidVendor, DWORD dwDesiredAccess, "
+        "WICDecodeOptions metadataOptions, IWICBitmapDecoder **ppIDecoder)",
+        "HRESULT CreateDecoderFromStream(IStream *pIStream, const GUID *pguidVendor, "
+        "WICDecodeOptions metadataOptions, IWICBitmapDecoder **ppIDecoder)",
+        "HRESULT CreateDecoderFromFileHandle(ULONG_PTR hFile, const GUID *pguidVendor, "
+        "WICDecodeOptions metadataOptions, IWICBitmapDecoder **ppIDecoder)",
+        "HRESULT CreateComponentInfo(REFCLSID clsidComponent, IWICComponentInfo **ppIInfo)",
+        "HRESULT CreateDecoder(REFGUID guidContainerFormat, const GUID *pguidVendor, "
+        "IWICBitmapDecoder **ppIDecoder)",
+        "HRESULT CreateEncoder(REFGUID guidContainerFormat, const GUID *pguidVendor, "
+        "IWICBitmapEncoder **ppIEncoder)",
+        "HRESULT CreatePalette(IWICPalette **ppIPalette)",
+        "HRESULT CreateFormatConverter(IWICFormatConverter **ppIFormatConverter)",
+        "HRESULT CreateBitmapScaler(IWICBitmapScaler **ppIBitmapScaler)",
+        "HRESULT CreateBitmapClipper(IWICBitmapClipper **ppIBitmapClipper)",
+        "HRESULT CreateBitmapFlipRotator(IWICBitmapFlipRotator **ppIBitmapFlipRotator)",
+        "HRESULT CreateStream(IWICStream **ppIWICStream)",
+        "HRESULT CreateColorContext(IWICColorContext **ppIWICColorContext)",
+        "HRESULT CreateColorTransformer(IWICColorTransform **ppIWICColorTransform)",
+        "HRESULT CreateBitmap(UINT uiWidth, UINT uiHeight, " + PF + " pixelFormat, "
+        "WICBitmapCreateCacheOption option, IWICBitmap **ppIBitmap)",
+        "HRESULT CreateBitmapFromSource(IWICBitmapSource *pIBitmapSource, WICBitmapCreateCacheOption option, "
+        "IWICBitmap **ppIBitmap)",
+        "HRESULT CreateBitmapFromSourceRect(IWICBitmapSource *pIBitmapSource, UINT x, UINT y, UINT width, "
+        "UINT height, IWICBitmap **ppIBitmap)",
+        "HRESULT CreateBitmapFromMemory(UINT uiWidth, UINT uiHeight, " + PF + " pixelFormat, UINT cbStride, "
+        "UINT cbBufferSize, BYTE *pbBuffer, IWICBitmap **ppIBitmap)",
+        "HRESULT CreateBitmapFromHBITMAP(HBITMAP hBitmap, HPALETTE hPalette, "
+        "WICBitmapAlphaChannelOption options, IWICBitmap **ppIBitmap)",
+        "HRESULT CreateBitmapFromHICON(HICON hIcon, IWICBitmap **ppIBitmap)",
+        "HRESULT CreateComponentEnumerator(DWORD componentTypes, DWORD options, IEnumUnknown **ppIEnumUnknown)",
+        "HRESULT CreateFastMetadataEncoderFromDecoder(IWICBitmapDecoder *pIDecoder, "
+        "IWICFastMetadataEncoder **ppIFastEncoder)",
+        "HRESULT CreateFastMetadataEncoderFromFrameDecode(IWICBitmapFrameDecode *pIFrameDecoder, "
+        "IWICFastMetadataEncoder **ppIFastEncoder)",
+        "HRESULT CreateQueryWriter(REFGUID guidMetadataFormat, const GUID *pguidVendor, "
+        "IWICMetadataQueryWriter **ppIQueryWriter)",
+        "HRESULT CreateQueryWriterFromReader(IWICMetadataQueryReader *pIQueryReader, const GUID *pguidVendor, "
+        "IWICMetadataQueryWriter **ppIQueryWriter)",
+    ]),
+]
+
+
 def split_params(text):
     """Splits a parameter list at the commas that are not in brackets."""
     out, depth, cur = [], 0, ""
@@ -693,8 +858,10 @@ def param_name(decl):
 
 
 def chain(table, name):
-    """Gives the list of (interface, methods) from IUnknown to name."""
-    by = {i[0]: i for i in table}
+    """Gives the list of (interface, methods) from IUnknown to name. A
+    base interface can be in any table of this file."""
+    by = {i[0]: i for i in D2D1 + DWRITE + STREAM + WIC}
+    by.update({i[0]: i for i in table})
     by["IUnknown"] = UNKNOWN
     out = []
     while name:
@@ -796,13 +963,14 @@ def emit(table):
     return o
 
 
-def write(path, table):
-    """Replaces the generated part of the header at path."""
+def write(path, table, part="INTERFACES"):
+    """Replaces a generated part of the header at path. The part is
+    between the lines BEGIN GENERATED <part> and END GENERATED <part>."""
     text = open(path).read()
-    a = text.index("/* BEGIN GENERATED INTERFACES */")
-    b = text.index("/* END GENERATED INTERFACES */")
+    a = text.index("/* BEGIN GENERATED %s */" % part)
+    b = text.index("/* END GENERATED %s */" % part)
     body = "\n".join(emit(table))
-    text = text[:a] + "/* BEGIN GENERATED INTERFACES */\n" + body + "\n" + text[b:]
+    text = text[:a] + "/* BEGIN GENERATED %s */\n" % part + body + "\n" + text[b:]
     open(path, "w").write(text)
 
 
@@ -876,10 +1044,34 @@ DW_CLASSES = {
     ],
 }
 
+# The classes of the softgfx WIC. The bitmap sources share the prefix
+# src_ for the methods of IUnknown and IWICBitmapSource.
+SRC = {"IUnknown": "src_", "IWICBitmapSource": "src_"}
+WIC_CLASSES = {
+    "src/wic/wic_thunks_source.h": [
+        ("wicbitmap", "IWICBitmap", dict(SRC, IWICBitmap="bm_")),
+        ("wicframe", "IWICBitmapFrameDecode", dict(SRC, IWICBitmapFrameDecode="fr_")),
+        ("wicconv", "IWICFormatConverter", dict(SRC, IWICFormatConverter="cv_")),
+        ("wicscaler", "IWICBitmapScaler", dict(SRC, IWICBitmapScaler="sc_")),
+        ("wicclipper", "IWICBitmapClipper", dict(SRC, IWICBitmapClipper="cl_")),
+        ("wicflip", "IWICBitmapFlipRotator", dict(SRC, IWICBitmapFlipRotator="fl_")),
+        ("wiclock", "IWICBitmapLock", one("IWICBitmapLock", ["IUnknown"], "lk_")),
+    ],
+    "src/wic/wic_thunks_decoder.h": [
+        ("wicdecoder", "IWICBitmapDecoder", one("IWICBitmapDecoder", ["IUnknown"], "dec_")),
+    ],
+    "src/wic/wic_thunks_factory.h": [
+        ("wicpalette", "IWICPalette", one("IWICPalette", ["IUnknown"], "pal_")),
+        ("wicstream", "IWICStream", one("IWICStream", ["IUnknown", "ISequentialStream", "IStream"], "st_")),
+        ("wicfactory", "IWICImagingFactory", one("IWICImagingFactory", ["IUnknown"], "wf_")),
+    ],
+}
+
+
 def emit_thunks(table, classes, guard):
     """Gives the lines of a file of thunks and vtables."""
-    o = ["/* %s - the vtables of softgfx %s objects." % (guard.split("/")[-1],
-                                                      "DirectWrite" if "dwrite" in guard else "Direct2D"), " *",
+    api = "DirectWrite" if "dwrite" in guard else "WIC" if "wic" in guard else "Direct2D"
+    o = ["/* %s - the vtables of softgfx %s objects." % (guard.split("/")[-1], api), " *",
          " * This file comes from tools/gen-d2d1.py. Do not change it by hand.", " *",
          " * Part of clang-retro softgfx.", " * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception", " */", ""]
     for cname, iface, prefixes in classes:
@@ -921,6 +1113,10 @@ def main():
         open(path, "w").write("\n".join(emit_thunks(D2D1, classes, path)))
     for path, classes in DW_CLASSES.items():
         open(path, "w").write("\n".join(emit_thunks(DWRITE, classes, path)))
+    write("include/wincodec.h", STREAM, "STREAMS")
+    write("include/wincodec.h", WIC)
+    for path, classes in WIC_CLASSES.items():
+        open(path, "w").write("\n".join(emit_thunks(STREAM + WIC, classes, path)))
     return 0
 
 

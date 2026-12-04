@@ -4,8 +4,8 @@
 
 softgfx is a clean-room implementation of the graphics APIs of old PC
 games: WinG, DirectDraw, Direct3D (immediate and retained mode),
-DirectInput, DirectSound, DirectPlay, Glide 2.x, Direct2D and
-DirectWrite. It operates on Linux and other Unix systems, Mac OS X,
+DirectInput, DirectSound, DirectPlay, Glide 2.x, Direct2D,
+DirectWrite and WIC (BMP and PNG). It operates on Linux and other Unix systems, Mac OS X,
 Windows 3.x and 32-bit DOS. Each API is a separate static library, so a
 program links only the APIs that it uses. Direct3D and Glide draw
 with [softgl](https://github.com/clang-retro/softgl).

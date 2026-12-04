@@ -161,6 +161,11 @@ The DirectWrite part of `src/d2d/` has a TrueType font engine
 (`ttf.c`). The glyphs become paths, and the Direct2D scan converter
 fills them. Refer to [directwrite.md](directwrite.md).
 
+`src/wic/` implements a subset of `wincodec.h` in the same library. It
+decodes BMP and PNG files (`wicbmp.c`, `wicpng.c` and the zlib decoder
+`inflate.c`). Its bitmap sources go into Direct2D through
+`CreateBitmapFromWicBitmap`. Refer to [wic.md](wic.md).
+
 `src/core/event.c` implements the event objects of `sgfx_win.h` on the
 systems that are not Windows.
 
@@ -180,4 +185,5 @@ systems that are not Windows.
 | `include/dplay.h`, `include/dplobby.h` | DirectPlay and the DirectPlay lobby of DirectX 3 to 7 |
 | `include/d2d1.h`, `include/d2dbasetypes.h`, `include/dcommon.h`, `include/d2derr.h`, `include/dxgiformat.h`, `include/sgfx_d2d.h` | Direct2D 1.0 and the entry points of softgfx Direct2D |
 | `include/dwrite.h` | DirectWrite 1.0 |
+| `include/wincodec.h` | The Windows Imaging Component (a subset) |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |
