@@ -37,9 +37,27 @@ struct sgfx_dc {
  * and DeleteObject does not destroy it. */
 static struct sgfx_gdiobj stock_bitmap = {OBJ_BITMAP_T, NULL, 0, NULL, {0}, {0}};
 
+/* Gives the window of a window DC, or the pixels of the bitmap of a
+ * memory DC, for the DC render target of Direct2D. */
+static int dc_info(void *hdc, sgfx_hwnd *hwnd, sgfx_bits *bits) {
+  HDC dc = (HDC)hdc;
+  if (!dc)
+    return 0;
+  if (dc->hwnd) {
+    *hwnd = (sgfx_hwnd)dc->hwnd;
+    return 1;
+  }
+  if (dc->bitmap && dc->bitmap->dib) {
+    *bits = dc->bitmap->dib->bits;
+    return 2;
+  }
+  return 0;
+}
+
 /* Gives the DC of a window. */
 HDC WINAPI GetDC(HWND hwnd) {
   HDC dc;
+  sgfx_dc_info = dc_info;
   if (!hwnd)
     return NULL;
   dc = (HDC)calloc(1, sizeof(*dc));
@@ -61,6 +79,7 @@ int WINAPI ReleaseDC(HWND hwnd, HDC hdc) {
 HDC WINAPI CreateCompatibleDC(HDC hdc) {
   HDC dc = (HDC)calloc(1, sizeof(struct sgfx_dc));
   (void)hdc;
+  sgfx_dc_info = dc_info;
   if (dc)
     dc->bitmap = &stock_bitmap;
   return dc;

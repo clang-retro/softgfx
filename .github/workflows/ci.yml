@@ -68,7 +68,7 @@ jobs:
           xvfb-run -a sh -c 'build/examples/ddplasma 60 && build/examples/wingdemo 60 &&
             build/examples/d3dcube 60 && build/examples/d3dexec 60 &&
             build/examples/d3dstage 60 && build/examples/d3dtnl 60 &&
-            build/examples/grdemo 60' | tee out.txt
+            build/examples/grdemo 60 && build/examples/d2ddemo 60' | tee out.txt
           grep -q "^ddplasma: 60 frames" out.txt
           grep -q "^wingdemo: 60 frames" out.txt
           grep -q "^d3dcube: 60 frames" out.txt
@@ -78,6 +78,7 @@ jobs:
           grep -q "^grdemo: lfb ok" out.txt
           grep -q "^grdemo: drawn" out.txt
           grep -q "^grdemo: 60 frames" out.txt
+          grep -q "^d2ddemo: 60 frames" out.txt
       - name: Run the DirectInput example with key and mouse input
         run: |
           # xdotool moves the pointer over the window (the focus follows
@@ -198,7 +199,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput dsound d3d d3drm glide dplay; do
+          for t in core ddraw wing dinput dsound d3d d3drm glide dplay d2d; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
@@ -218,6 +219,8 @@ jobs:
             sh tools/run-dosbox.sh build-dos32/examples/d3dtnl.exe "d3dtnl: 100 frames" 100
           SHOT=shots/dos-rmscene.png SHOT_DELAY=12 TIMEOUT=300 \
             sh tools/run-dosbox.sh build-dos32/examples/rmscene.exe "rmscene: 100 frames" 100
+          SHOT=shots/dos-d2ddemo.png SHOT_DELAY=8 TIMEOUT=300 \
+            sh tools/run-dosbox.sh build-dos32/examples/d2ddemo.exe "d2ddemo: 200 frames" 200
           # AUTOTYPE of DOSBox-X types "a" while the program runs: the
           # keyboard interrupt handler of softgfx must see it.
           SHOT=shots/dos-diinput.png SHOT_DELAY=5 AUTOTYPE="-w 2 -p 0.5 a" \
@@ -311,9 +314,9 @@ jobs:
           wineserver -w
       - name: Build for Windows 3.x
         run: |
-          # Direct3D and Glide need 32 bits: no Direct3D and no Glide for
-          # Windows 3.x (D3D=0 also sets GLIDE=0).
-          make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" D3D=0 \
+          # Direct3D, Glide and Direct2D need 32 bits: no Direct3D, no
+          # Glide and no Direct2D for Windows 3.x (D3D=0 also sets GLIDE=0).
+          make -j"$(nproc)" OUT=build-win16 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" D3D=0 D2D=0 \
             CC="$CLANG_RETRO/bin/clang --config=win16.cfg -mcmodel=large" CFLAGS="-Os -Werror" \
             all examples build-win16/tests/dplay_test.exe
           # The programs must start without WINSOCK.DLL: softgfx loads it
@@ -335,9 +338,10 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2" build-win95/libsoftgl.a
           make -j"$(nproc)" OUT=build-win95 BACKEND=gdi EXE=.exe AR="$CLANG_RETRO/bin/llvm-ar" \
             BACKEND_LIBS="-lgdi32 -luser32 -lwinmm" DPLAY_LIBS="-lwsock32 -lgdi32 -luser32 -lwinmm" \
+            D2D_LIBS="-lgdi32 -luser32 -lwinmm" \
             SOFTGL=softgl SOFTGL_LIB=softgl/build-win95/libsoftgl.a \
             CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2 -Werror" \
-            all examples build-win95/tests/dplay_test.exe
+            all examples build-win95/tests/dplay_test.exe build-win95/tests/d2d_test.exe
       - name: Run the examples in Wine
         run: |
           mkdir -p shots
@@ -369,6 +373,9 @@ jobs:
           sh tools/run-wine.sh build-win16/tests/dplay_test.exe "PASS dplay"
           sh tools/run-wine.sh build-win95/examples/dpchat.exe "dpchat: done"
           sh tools/run-wine.sh build-win95/tests/dplay_test.exe "PASS dplay"
+          # Direct2D: the window target sends its pixels through GDI.
+          sh tools/run-wine.sh build-win95/tests/d2d_test.exe "PASS d2d"
+          SHOT=shots/win95-d2ddemo.png SHOT_DELAY=4 sh tools/run-wine.sh build-win95/examples/d2ddemo.exe "d2ddemo: 1500 frames" 1500
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -401,7 +408,7 @@ jobs:
             make -j"$(nproc)" OUT=build-$t BACKEND=carbon AR="$CLANG_RETRO/bin/llvm-ar" \
               SOFTGL=softgl SOFTGL_LIB=softgl/build-$t/libsoftgl.a \
               CC="$CLANG_RETRO/bin/clang --target=$t -isysroot $PWD/headers-10.4" CFLAGS="-O2 -Werror" all
-            for e in ddplasma wingdemo diinput dsplay d3dcube d3dexec d3dstage d3dtnl grdemo dpchat; do
+            for e in ddplasma wingdemo diinput dsplay d3dcube d3dexec d3dstage d3dtnl grdemo dpchat d2ddemo; do
               "$CLANG_RETRO/bin/clang" --target=$t -isysroot "$PWD/headers-10.4" -O2 -Werror \
                 -std=gnu99 -Wall -Wextra -Iinclude -c examples/$e.c -o build-$t/$e.o
             done

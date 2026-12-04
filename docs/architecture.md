@@ -147,6 +147,16 @@ datagrams through a service provider: `sp_udp.c` (sockets),
 `ipnet.c` (an IPv4 stack for DOS on the packet driver of `pktdrv.c`) or
 `sp_loop.c` (in memory). Refer to [directplay.md](directplay.md).
 
+## 2D drawing
+
+`src/d2d/` implements `d2d1.h`. It does not use softgl. It changes
+geometries to lines, and a scan converter (`raster.c`) changes the
+lines to the coverage of each pixel. Strokes (`stroke.c`) become
+polygons that the scan converter fills. Brushes give the color of each
+pixel. The window target and the DC target use GDI on Windows and the
+softgfx window and GDI subset on the other systems (`present.c`).
+Refer to [direct2d.md](direct2d.md).
+
 `src/core/event.c` implements the event objects of `sgfx_win.h` on the
 systems that are not Windows.
 
@@ -164,4 +174,5 @@ systems that are not Windows.
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |
 | `include/glide.h`, `include/glideutl.h`, `include/3dfx.h`, `include/sst1vid.h`, `include/glidesys.h` | Glide 2.x |
 | `include/dplay.h`, `include/dplobby.h` | DirectPlay and the DirectPlay lobby of DirectX 3 to 7 |
+| `include/d2d1.h`, `include/d2dbasetypes.h`, `include/dcommon.h`, `include/d2derr.h`, `include/dxgiformat.h`, `include/sgfx_d2d.h` | Direct2D 1.0 and the entry points of softgfx Direct2D |
 | `src/sgfx_int.h` | The internal interface of the core and the back ends |

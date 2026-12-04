@@ -14,6 +14,7 @@ No display is necessary.
 | `tests/dsound_test.c` | DirectSound: the enumeration, the capabilities, the mixed values, volume, pan, frequency, the cursors, 8-bit stereo, `Lock` with two parts, the end of a buffer, notifications, duplicates, 3D distance, direction, deferred values, Doppler, cones, the primary format, the write-primary level, the clock device |
 | `tests/glide_test.c` | Glide: the board, the window, clears, the clip window, the color mask, triangles, the cull mode, the color formats, the lower left origin, the texture memory, downloads, palettes, the alpha 8 format, mipmaps, a level download, the Z buffer, the W buffer, the depth mask, blends, the alpha test, the chroma key, fog tables, the LFB in 16 and 32 bits, the depth buffer through the LFB, swaps, the front buffer, the state blocks, 3DF files, the gu texture memory manager |
 | `tests/dplay_test.c` | DirectPlay: the providers, the interfaces, connections, the lobby addresses, sessions on the loopback provider (also with 20 % lost datagrams) on TCP/IP at 127.0.0.1, and on the IP stack of DOS on a hub in memory (also with 10 % lost frames), the IP stack (addresses, DHCP, ARP, UDP, broadcasts, the gateway), the packet driver interface with a packet driver of the test (DOS only), `EnumSessions` with and without wait, passwords, players, groups, groups in groups, group owners, staging areas, data, names, Unicode names, `Send` and `Receive` with their flags, events, a message of 20000 bytes, the order of guaranteed messages, chat, `SendEx`, the session description, full sessions, a client that leaves, a host that leaves |
+| `tests/d2d_test.c` | Direct2D: the factory, the matrix functions, fills with and without anti-aliasing, blends, the shapes, dashes, the stroke styles, path geometries and their operations (bounds, hit tests, area, length, `CombineWithGeometry`, `Widen`, `Outline`, `CompareWithGeometry`), transformed geometries, gradients, bitmaps, bitmap brushes, transforms, state blocks, clips, layers, compatible targets, meshes, the window target and the DC target (not on Windows) |
 | `tests/d3d_test.c` | Devices, clears, screen vertices, culling, the Z-buffer, flat shading, transforms, lights, textures, color keys, fog, the DirectX 3 interfaces, execute buffers, matrix handles, the status, branches, the DirectX 6 interfaces, flexible vertices, texture stages, stencil, vertex buffers, `ProcessVertices`, the DirectX 7 interfaces, the lights of the device, clip planes, vertex blending, texture transforms, state blocks |
 | `tests/d3drm_test.c` | Direct3D retained mode: the vector, color and quaternion functions, `QueryInterface` of all versions, names, destroy callbacks, the arrays, the frame tree, transforms, positions, orientations, `LookAt`, motion, move callbacks, mesh builders (`AddFaces`, `AddFacesIndexed`, `AddTriangles`, normals, colors, boxes), faces, meshes and groups, wraps, the rendering into a 16-bit surface (background, lights, ambient light, the frame color, textures, `Changed`), `Transform`, `InverseTransform`, user visuals, shadows (black and with alpha), clipped visuals, a progressive mesh, `Tick`, DirectX files (text, binary and compressed with an other encoder, `Load` from memory and from a file, the load options, texture callbacks, `Save` and a second load in the three formats), animations (position, rotation and scale keys, open and closed, splines, the keys of `IDirect3DRMAnimation2`), animation sets (also from a DirectX file), picking (`Pick` and `RayPick`: the order, the paths, the interpolated values, the boxes, a reference frame, `D3DRMFRAME_PICKENABLE`, progressive meshes, clipped visuals), `Clone` (mesh builders, faces, meshes, frames, materials, clipped visuals, interpolators, textures, viewports, devices), the background depth of a scene, interpolators (keys, `AttachObject`, linear, nearest, open, closed and spline interpolation, nested interpolators, frame, light and material interpolators), progressive meshes (the detail ranges, `SetDetail`, `SetFaceDetail`, `SetVertexDetail`, `CreateMesh`, `Duplicate`, `Clone`) |
 
@@ -25,7 +26,8 @@ The examples take a number of frames. They stop after that number and
 write `ddplasma: N frames`, `wingdemo: N frames`, `d3dcube: N frames`,
 `d3dexec: N frames`, `d3dstage: N frames`, `d3dtnl: N frames`,
 `rmscene: N frames`,
-`diinput: N frames`, `dsplay: N frames` or `grdemo: N frames`.
+`diinput: N frames`, `dsplay: N frames`, `grdemo: N frames` or
+`d2ddemo: N frames`.
 `dpchat` does not show frames: it writes `dpchat: done` at the end.
 
 - `tools/run-dosbox.sh EXE PATTERN ARGS` runs a DOS program in
@@ -73,7 +75,7 @@ do the TCP/IP test.
 | `linux` | The unit tests with gcc and clang, 64 and 32 bits, and with the sanitizers. The X11 examples under Xvfb. |
 | `macos` | The unit tests on macOS. |
 | `dos32` | The DOS build. The unit tests and the examples in DOSBox-X, with screenshots. |
-| `win16` | The Win16 and Win32 builds. The examples in Wine, with screenshots. |
+| `win16` | The Win16 and Win32 builds. The examples in Wine, with screenshots. The Direct2D test in Wine (Win32). |
 | `macosx` | The Carbon back end and the examples, compiled for Mac OS X 10.4 on PowerPC and Intel. |
 
 ### The cache
