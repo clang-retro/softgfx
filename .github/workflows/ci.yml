@@ -291,7 +291,7 @@ jobs:
       - name: Install Wine
         uses: ./.github/actions/apt-install
         with:
-          packages: wine wine32:i386 xvfb xauth imagemagick xdotool
+          packages: wine wine32:i386 fonts-wine xvfb xauth imagemagick xdotool
           i386: "true"
       - uses: actions/checkout@v4
         with:

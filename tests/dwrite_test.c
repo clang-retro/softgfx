@@ -502,19 +502,24 @@ static void test_collection(void) {
 }
 
 #ifdef SGFX_WINDOWS
-/* Tells EnumFontFamiliesExA that it found a TrueType font. */
+/* Keeps the name of a TrueType family that EnumFontFamiliesExA gives:
+ * Tahoma when GDI has it, else the first family. */
 static int CALLBACK found_tt(const LOGFONTA *lf, const TEXTMETRICA *tm, DWORD type, LPARAM lp) {
-  (void)lf;
+  char *name = (char *)lp;
   (void)tm;
-  if (type & TRUETYPE_FONTTYPE)
-    *(int *)lp = 1;
+  if (!(type & TRUETYPE_FONTTYPE) || lf->lfFaceName[0] == '@' || !strcmp(lf->lfFaceName, "SgfxTest"))
+    return 1;
+  if (!name[0] || !strcmp(lf->lfFaceName, "Tahoma")) {
+    memcpy(name, lf->lfFaceName, LF_FACESIZE);
+    name[LF_FACESIZE - 1] = 0;
+  }
   return 1;
 }
 
 /* Tests the fonts that the system collection gets from GDI. Wine keeps
  * its own fonts out of the Fonts folder, so GetFontData gives them.
- * When GDI has the TrueType font Tahoma, DirectWrite must find it and
- * measure text with it. */
+ * When GDI has a TrueType family, DirectWrite must find it and measure
+ * text with it. */
 static void test_gdi_fonts(void) {
   IDWriteFontCollection *coll = NULL;
   IDWriteTextFormat *fmt = NULL;
@@ -524,21 +529,21 @@ static void test_gdi_fonts(void) {
   HDC dc = CreateCompatibleDC(NULL);
   UINT32 index = 0;
   BOOL exists = FALSE;
-  int have = 0;
+  char name[LF_FACESIZE];
   memset(&lf, 0, sizeof(lf));
+  memset(name, 0, sizeof(name));
   lf.lfCharSet = DEFAULT_CHARSET;
-  strcpy(lf.lfFaceName, "Tahoma");
-  EnumFontFamiliesExA(dc, &lf, (FONTENUMPROCA)found_tt, (LPARAM)&have, 0);
+  EnumFontFamiliesExA(dc, &lf, (FONTENUMPROCA)found_tt, (LPARAM)name, 0);
   DeleteDC(dc);
-  printf("GDI has Tahoma: %s\n", have ? "yes" : "no");
-  if (!have)
+  printf("GDI TrueType family: %s\n", name[0] ? name : "(none)");
+  if (!name[0])
     return;
   CHECK(IDWriteFactory_GetSystemFontCollection(dw, &coll, FALSE) == S_OK && coll);
   if (!coll)
     return;
-  CHECK(IDWriteFontCollection_FindFamilyName(coll, ws("Tahoma"), &index, &exists) == S_OK && exists);
+  CHECK(IDWriteFontCollection_FindFamilyName(coll, ws(name), &index, &exists) == S_OK && exists);
   IDWriteFontCollection_Release(coll);
-  CHECK(IDWriteFactory_CreateTextFormat(dw, ws("Tahoma"), NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+  CHECK(IDWriteFactory_CreateTextFormat(dw, ws(name), NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                                         DWRITE_FONT_STRETCH_NORMAL, 20.0f, ws(""), &fmt) == S_OK);
   if (!fmt)
     return;
