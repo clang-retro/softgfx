@@ -200,6 +200,8 @@ Part 2 is done. Refer to [directwrite.md](directwrite.md).
 Part 3: a WIC decoder for BMP and PNG files, for Windows XP before
 service pack 3 and for the other systems.
 
+Part 3 is done. Refer to [wic.md](wic.md).
+
 ## Limits of milestone 1
 
 - Win16 has no huge model. A surface or a DIB is at most 64 KiB in

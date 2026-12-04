@@ -97,7 +97,8 @@ GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/tex
 D2D_SRCS := src/d2d/math.c src/d2d/path.c src/d2d/raster.c src/d2d/stroke.c src/d2d/geometry.c \
   src/d2d/brush.c src/d2d/bitmap.c src/d2d/wic.c src/d2d/target.c src/d2d/present.c src/d2d/text.c \
   src/d2d/factory.c src/d2d/guids.c src/d2d/ttf.c src/d2d/dwfont.c src/d2d/dwcoll.c src/d2d/dwlayout.c \
-  src/d2d/dwfactory.c
+  src/d2d/dwfactory.c src/wic/wicformat.c src/wic/wicsource.c src/wic/inflate.c src/wic/wicpng.c \
+  src/wic/wicbmp.c src/wic/wicdecode.c src/wic/wicfactory.c src/wic/wicguids.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
   src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
   src/dplay/lobby.c src/dplay/guids.c
@@ -293,7 +294,7 @@ ifeq ($(DPLAY),1)
 TESTS += dplay_test
 endif
 ifeq ($(D2D),1)
-TESTS += d2d_test dwrite_test
+TESTS += d2d_test dwrite_test wic_test
 endif
 
 check:
@@ -329,6 +330,12 @@ $(OUT)/tests/d2d_test$(EXE): tests/d2d_test.c tests/harness.h $(OUT)/libsgfx-d2d
 	  $(D2D_LIBS) -o $@
 
 $(OUT)/tests/dwrite_test$(EXE): tests/dwrite_test.c tests/harness.h $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a \
+  $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a $(LDFLAGS) \
+	  $(D2D_LIBS) -o $@
+
+$(OUT)/tests/wic_test$(EXE): tests/wic_test.c tests/harness.h $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a \
   $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a $(LDFLAGS) \

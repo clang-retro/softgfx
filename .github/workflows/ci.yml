@@ -199,7 +199,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput dsound d3d d3drm glide dplay d2d dwrite; do
+          for t in core ddraw wing dinput dsound d3d d3drm glide dplay d2d dwrite wic; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
@@ -342,7 +342,7 @@ jobs:
             SOFTGL=softgl SOFTGL_LIB=softgl/build-win95/libsoftgl.a \
             CC="$CLANG_RETRO/bin/clang --config=win95.cfg" CFLAGS="-O2 -Werror" \
             all examples build-win95/tests/dplay_test.exe build-win95/tests/d2d_test.exe \
-            build-win95/tests/dwrite_test.exe
+            build-win95/tests/dwrite_test.exe build-win95/tests/wic_test.exe
       - name: Run the examples in Wine
         run: |
           mkdir -p shots
@@ -377,6 +377,7 @@ jobs:
           # Direct2D: the window target sends its pixels through GDI.
           sh tools/run-wine.sh build-win95/tests/d2d_test.exe "PASS d2d"
           sh tools/run-wine.sh build-win95/tests/dwrite_test.exe "PASS dwrite"
+          sh tools/run-wine.sh build-win95/tests/wic_test.exe "PASS wic"
           SHOT=shots/win95-d2ddemo.png SHOT_DELAY=4 sh tools/run-wine.sh build-win95/examples/d2ddemo.exe "d2ddemo: 1500 frames" 1500
       - uses: actions/upload-artifact@v4
         if: always()

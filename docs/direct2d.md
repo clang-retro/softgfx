@@ -163,8 +163,9 @@ tolerance.
 
 - Text has the limits of the DirectWrite of softgfx. Refer to
   [directwrite.md](directwrite.md).
-- No WIC decoder. A program gives bitmaps from its own WIC or from
-  memory.
+- The WIC of softgfx decodes only BMP and PNG files. Refer to
+  [wic.md](wic.md). A program can also give bitmaps from the WIC of
+  the system or from memory.
 - No `ID2D1Factory1` and no Direct2D 1.1 (device contexts and effects).
 - The factory is single-threaded. `D2D1_FACTORY_TYPE_MULTI_THREADED`
   is accepted, but the library has no lock.
