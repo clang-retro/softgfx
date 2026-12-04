@@ -30,7 +30,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (done) |
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
-| Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (part 1 done: drawing without text) |
+| Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (parts 1 and 2 done) |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
 
 ## Layers
@@ -194,6 +194,8 @@ Part 1 is done. Refer to [direct2d.md](direct2d.md).
 
 Part 2: DirectWrite (`dwrite.h`) with a TrueType font engine, and the
 text functions of the render targets.
+
+Part 2 is done. Refer to [directwrite.md](directwrite.md).
 
 Part 3: a WIC decoder for BMP and PNG files, for Windows XP before
 service pack 3 and for the other systems.

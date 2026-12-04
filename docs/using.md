@@ -42,8 +42,9 @@ cc -Isoftgfx/include game.c softgfx/build/libsgfx-dplay.a softgfx/build/libsgfx.
 ```
 
 A Direct2D program links `libsgfx-d2d.a`, `libsgfx.a` and the math
-library. On Win32, it also links `-lgdi32 -luser32`. Refer to
-[direct2d.md](direct2d.md):
+library. On Win32, it also links `-lgdi32 -luser32`. The same library
+has DirectWrite (`dwrite.h`). Refer to [direct2d.md](direct2d.md) and
+[directwrite.md](directwrite.md):
 
 ```sh
 cc -Isoftgfx/include app.c softgfx/build/libsgfx-d2d.a softgfx/build/libsgfx.a -lX11 -lm

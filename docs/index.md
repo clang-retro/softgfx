@@ -1,7 +1,7 @@
 # softgfx documentation
 
 softgfx gives the APIs of WinG, DirectDraw, Direct3D (immediate mode and retained mode), DirectInput,
-DirectSound, DirectPlay, Glide 2.x and Direct2D on systems that do not have them. It does not use code from Microsoft, Wine or other
+DirectSound, DirectPlay, Glide 2.x, Direct2D and DirectWrite on systems that do not have them. It does not use code from Microsoft, Wine or other
 implementations. All headers and all code are new.
 
 ## Documents
@@ -21,6 +21,7 @@ implementations. All headers and all code are new.
 | [glide.md](glide.md) | The Glide library: what it does and its limits |
 | [directplay.md](directplay.md) | The DirectPlay library: what it does and its limits |
 | [direct2d.md](direct2d.md) | The Direct2D library: what it does and its limits |
+| [directwrite.md](directwrite.md) | DirectWrite and the font engine: what they do and their limits |
 | [platforms.md](platforms.md) | The display back ends |
 | [tests.md](tests.md) | The tests and the CI |
 | [license.md](license.md) | The license |

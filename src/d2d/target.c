@@ -54,6 +54,12 @@ static void world_device(const d2d_rt *rt, D2D1_MATRIX_3X2_F *out) {
   device_matrix(rt, &rt->state.transform, out);
 }
 
+/* Gives the matrix of the current world transform to pixels (for the
+ * text functions). */
+void d2d_rt_world_device(const d2d_rt *rt, D2D1_MATRIX_3X2_F *out) {
+  world_device(rt, out);
+}
+
 /* Records the first error of a frame. */
 static void set_error(d2d_rt *rt, HRESULT hr) {
   if (SUCCEEDED(rt->error))
