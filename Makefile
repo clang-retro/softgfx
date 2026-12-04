@@ -19,6 +19,8 @@
 #   GLIDE=0   does not build libsgfx-glide.a (Glide 2.x). The default is
 #             the value of D3D: Glide also uses softgl.
 #   DPLAY=0   does not build libsgfx-dplay.a (DirectPlay)
+#   D2D=0     does not build libsgfx-d2d.a (Direct2D). Direct2D needs
+#             32 bits: use D2D=0 for Windows 3.x.
 #   DPLAY_LIBS the system libraries of a DirectPlay program (for
 #             example -lwsock32 on Win32)
 #   SOFTGL    the softgl source tree (default ../softgl). Build softgl
@@ -42,6 +44,7 @@ DDRAW ?= 1
 DINPUT ?= 1
 DSOUND ?= 1
 DPLAY ?= 1
+D2D ?= 1
 SOFTGL ?= ../softgl
 SOFTGL_LIB ?= $(SOFTGL)/build/libsoftgl.a
 D3D ?= $(if $(wildcard $(SOFTGL)/include/softgl.h),1,0)
@@ -91,6 +94,9 @@ D3DRM_SRCS := src/d3drm/d3drm.c src/d3drm/object.c src/d3drm/math.c src/d3drm/fr
   src/d3drm/deflate.c src/d3drm/pick.c src/d3drm/clone.c src/d3drm/uvis.c src/d3drm/shadow.c src/d3drm/clip.c src/d3drm/pmesh.c src/d3drm/ik.c src/d3drm/thunks.c src/d3drm/guids.c
 GLIDE_SRCS := src/glide/glide.c src/glide/state.c src/glide/draw.c src/glide/texture.c src/glide/lfb.c \
   src/glide/gu.c
+D2D_SRCS := src/d2d/math.c src/d2d/path.c src/d2d/raster.c src/d2d/stroke.c src/d2d/geometry.c \
+  src/d2d/brush.c src/d2d/bitmap.c src/d2d/wic.c src/d2d/target.c src/d2d/present.c src/d2d/text.c \
+  src/d2d/factory.c src/d2d/guids.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
   src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
   src/dplay/lobby.c src/dplay/guids.c
@@ -104,6 +110,11 @@ D3D_LIBS ?= -lm
 
 # The libraries of a Direct3D retained mode program.
 D3DRM_LINK = $(OUT)/libsgfx-d3drm.a $(D3D_LINK)
+
+# The libraries and the system libraries of a Direct2D program. On
+# Windows, the system libraries are -lgdi32 -luser32.
+D2D_LINK = $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx.a
+D2D_LIBS ?= -lm
 
 # The libraries of a Glide program.
 GLIDE_LINK = $(OUT)/libsgfx-glide.a $(OUT)/libsgfx.a $(SOFTGL_LIB)
@@ -130,6 +141,9 @@ endif
 ifeq ($(DPLAY),1)
 LIBS += $(OUT)/libsgfx-dplay.a
 endif
+ifeq ($(D2D),1)
+LIBS += $(OUT)/libsgfx-d2d.a
+endif
 
 EXAMPLES :=
 ifeq ($(DDRAW),1)
@@ -153,6 +167,9 @@ EXAMPLES += $(OUT)/examples/grdemo$(EXE)
 endif
 ifeq ($(DPLAY),1)
 EXAMPLES += $(OUT)/examples/dpchat$(EXE)
+endif
+ifeq ($(D2D),1)
+EXAMPLES += $(OUT)/examples/d2ddemo$(EXE)
 endif
 
 HEADERS := $(wildcard include/*.h src/*.h src/*/*.h)
@@ -195,6 +212,14 @@ $(OUT)/examples/dpchat$(EXE): examples/dpchat.c $(OUT)/libsgfx-dplay.a $(OUT)/li
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) \
 	  $(BACKEND_LIBS) $(DPLAY_LIBS) $(LDLIBS) -o $@
+
+$(OUT)/libsgfx-d2d.a: $(call obj,$(D2D_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/d2ddemo$(EXE): examples/d2ddemo.c $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(D2D_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D2D_LIBS) $(LDLIBS) -o $@
 
 # Direct3D uses the headers of softgl.
 $(call obj,$(D3D_SRCS)): SGFX_CFLAGS += -I$(SOFTGL)/include
@@ -266,10 +291,13 @@ endif
 ifeq ($(DPLAY),1)
 TESTS += dplay_test
 endif
+ifeq ($(D2D),1)
+TESTS += d2d_test
+endif
 
 check:
 	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) GLIDE=$(GLIDE) \
-	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) DPLAY=$(DPLAY) tests
+	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) DPLAY=$(DPLAY) D2D=$(D2D) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
 tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
@@ -290,6 +318,14 @@ $(OUT)/tests/glide_test$(EXE): tests/glide_test.c tests/harness.h $(OUT)/libsgfx
 $(OUT)/tests/dplay_test$(EXE): tests/dplay_test.c tests/harness.h $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) $(DPLAY_LIBS) -o $@
+
+# The Direct2D test also uses the GDI subset (GetDC) of libsgfx-wing.a
+# for the DC render target.
+$(OUT)/tests/d2d_test$(EXE): tests/d2d_test.c tests/harness.h $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a \
+  $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-d2d.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a $(LDFLAGS) \
+	  $(D2D_LIBS) -o $@
 
 $(OUT)/tests/dinput_test$(EXE): tests/dinput_test.c tests/harness.h $(OUT)/libsgfx-dinput.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)

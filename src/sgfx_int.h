@@ -317,6 +317,15 @@ const void *sgfx_mem_audio_data(long *frames);
 /* Removes the written frames. */
 void sgfx_mem_audio_clear(void);
 
+#ifndef SGFX_WINDOWS
+/* The GDI subset of softgfx (minigdi.c) sets this function when a
+ * program makes a DC. For a window DC it gives the window in *hwnd and
+ * gives 1; for a memory DC that holds a bitmap it gives the pixels in
+ * *bits and gives 2. It gives 0 for other DCs. The DC render target of
+ * Direct2D uses it. */
+extern int (*sgfx_dc_info)(void *hdc, sgfx_hwnd *hwnd, sgfx_bits *bits);
+#endif
+
 #ifdef SGFX_WINDOWS
 /* Shows the rectangle sr of src in the rectangle dr of the DC hdc (GDI
  * back end only). Gives 1 on success. */

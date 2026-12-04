@@ -7,6 +7,11 @@
 #include "../../include/softgfx.h"
 #include "../sgfx_int.h"
 
+#ifndef SGFX_WINDOWS
+/* Set by the GDI subset when a program makes a DC (see sgfx_int.h). */
+int (*sgfx_dc_info)(void *hdc, sgfx_hwnd *hwnd, sgfx_bits *bits) = 0;
+#endif
+
 /* Makes a window with a client area of width x height pixels. */
 HWND SgfxCreateWindow(const char *title, int width, int height) {
   return sgfx_plat_create_window(title, width, height);

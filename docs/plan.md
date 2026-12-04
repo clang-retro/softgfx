@@ -30,6 +30,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (done) |
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
+| Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (part 1 done: drawing without text) |
 | Direct3D 8 and 9 (shaders) | - | - | Not in scope |
 
 ## Layers
@@ -175,6 +176,27 @@ The first steps of part 2 are done: DirectX files in the text format,
 the binary format and the compressed formats, for the `Load` and `Save`
 methods, animations and animation sets, interpolators, picking, `Clone`,
 user visuals, shadows, clipped visuals and progressive meshes.
+
+## Milestone 7
+
+Direct2D 1.0 in software, for Windows XP, for Wine without a GPU, for
+DOS and for the Unix systems. On Windows, the targets use GDI. The
+programs of other projects (for example the MFC of clang-retro) can use
+softgfx when `d2d1.dll` is not available.
+
+Part 1: the factory, the render targets (window, DC, bitmap, WIC
+bitmap, memory and GDI interop), an anti-aliased scan converter,
+strokes and dashes, all the geometries and their operations, the
+brushes, bitmaps, layers, clips, meshes and state blocks. An example
+and screenshots in the CI.
+
+Part 1 is done. Refer to [direct2d.md](direct2d.md).
+
+Part 2: DirectWrite (`dwrite.h`) with a TrueType font engine, and the
+text functions of the render targets.
+
+Part 3: a WIC decoder for BMP and PNG files, for Windows XP before
+service pack 3 and for the other systems.
 
 ## Limits of milestone 1
 

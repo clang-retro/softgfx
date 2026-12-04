@@ -58,6 +58,16 @@ typedef int32_t HRESULT;
 typedef int32_t SCODE;
 typedef DWORD COLORREF;
 typedef void VOID;
+typedef float FLOAT;
+typedef int INT;
+typedef uint8_t UINT8;
+typedef uint16_t UINT16;
+typedef int16_t INT16;
+typedef uint32_t UINT32;
+typedef int32_t INT32;
+typedef uint64_t UINT64;
+typedef int64_t INT64;
+typedef uintptr_t UINT_PTR;
 typedef void *LPVOID;
 typedef const void *LPCVOID;
 typedef char *LPSTR;
@@ -237,6 +247,17 @@ typedef CLSID *LPCLSID;
 #define DECLARE_INTERFACE_(iface, baseiface) DECLARE_INTERFACE(iface)
 
 #undef INTERFACE
+#if defined(__cplusplus) && !defined(CINTERFACE)
+/* In C++, IUnknown is a class with virtual functions, so that the
+ * interfaces of Direct2D and DirectWrite (d2d1.h, dwrite.h) can derive
+ * from it. The other headers of softgfx declare their interfaces as
+ * structures with a vtable pointer in C and C++. */
+interface IUnknown {
+  virtual HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppv) = 0;
+  virtual ULONG STDMETHODCALLTYPE AddRef(void) = 0;
+  virtual ULONG STDMETHODCALLTYPE Release(void) = 0;
+};
+#else
 #define INTERFACE IUnknown
 DECLARE_INTERFACE(IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID *ppv) PURE;
@@ -244,6 +265,7 @@ DECLARE_INTERFACE(IUnknown) {
   STDMETHOD_(ULONG, Release)(THIS) PURE;
 };
 #undef INTERFACE
+#endif
 typedef IUnknown *LPUNKNOWN;
 
 /* Event objects. softgfx implements them for the notifications of
