@@ -1021,6 +1021,7 @@ DW_CLASSES = {
         ("dwstream", "IDWriteFontFileStream", one("IDWriteFontFileStream", ["IUnknown"], "fs_")),
         ("dwloader", "IDWriteLocalFontFileLoader",
          one("IDWriteLocalFontFileLoader", ["IUnknown", "IDWriteFontFileLoader"], "lfl_")),
+        ("dwmemloader", "IDWriteFontFileLoader", one("IDWriteFontFileLoader", ["IUnknown"], "mfl_")),
         ("dwfile", "IDWriteFontFile", one("IDWriteFontFile", ["IUnknown"], "ff_")),
         ("dwstrings", "IDWriteLocalizedStrings", one("IDWriteLocalizedStrings", ["IUnknown"], "ls_")),
         ("dwface", "IDWriteFontFace", one("IDWriteFontFace", ["IUnknown"], "fc_")),

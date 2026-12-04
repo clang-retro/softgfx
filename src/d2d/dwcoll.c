@@ -3,7 +3,10 @@
  *
  * The system font collection has the TrueType fonts of the folders of
  * the system:
- * - Windows: the Fonts folder of the Windows folder.
+ * - Windows: the Fonts folder of the Windows folder, then the TrueType
+ *   fonts that GDI knows and that are not in that folder (GDI gives
+ *   their data through GetFontData). Wine keeps its own fonts out of
+ *   the Fonts folder, and Windows 10 can install fonts for one user.
  * - Unix and Mac OS X: the usual font folders (for example
  *   /usr/share/fonts and ~/.fonts), with their subfolders.
  * - DOS: C:\FONTS.
@@ -442,6 +445,140 @@ static void scan_home(dw_coll *c, const char *sub) {
 }
 #endif
 
+#ifdef SGFX_WINDOWS
+/* The GDI fonts. */
+
+/* The names of the TrueType families that GDI knows. */
+typedef struct gdi_names {
+  char (*name)[LF_FACESIZE];
+  size_t n, cap;
+} gdi_names;
+
+/* The font data that the collection got from GDI. The data is never
+ * freed, because the system collection is never freed. */
+typedef struct gdi_blob {
+  uint8_t *data;
+  DWORD size;
+} gdi_blob;
+
+static gdi_blob *gdi_blobs;
+static size_t gdi_nblobs;
+
+/* Adds the name of a TrueType family that EnumFontFamiliesExA gives. */
+static int CALLBACK gdi_family(const LOGFONTA *lf, const TEXTMETRICA *tm, DWORD type, LPARAM lp) {
+  gdi_names *g = (gdi_names *)lp;
+  size_t i;
+  (void)tm;
+  if (!(type & TRUETYPE_FONTTYPE) || lf->lfFaceName[0] == '@' || !lf->lfFaceName[0])
+    return 1;
+  for (i = 0; i < g->n; i++)
+    if (!strcmp(g->name[i], lf->lfFaceName))
+      return 1;
+  if (g->n == g->cap) {
+    size_t cap = g->cap ? g->cap * 2 : 64;
+    char(*p)[LF_FACESIZE] = (char(*)[LF_FACESIZE])realloc(g->name, cap * LF_FACESIZE);
+    if (!p)
+      return 0;
+    g->name = p;
+    g->cap = cap;
+  }
+  memcpy(g->name[g->n], lf->lfFaceName, LF_FACESIZE);
+  g->name[g->n][LF_FACESIZE - 1] = 0;
+  g->n++;
+  return 1;
+}
+
+/* Reads the font file of the font that is selected into a DC (the
+ * whole collection for a font of a .ttc file) and adds its faces,
+ * unless the collection already has the same data. */
+static void gdi_add_selected(dw_coll *c, HDC dc) {
+  static const DWORD ttcf = 0x66637474u; /* the tag 'ttcf' */
+  DWORD table = ttcf, size = GetFontData(dc, ttcf, 0, NULL, 0);
+  uint8_t *data;
+  IDWriteFontFile *file = NULL;
+  gdi_blob *nb;
+  size_t i;
+  if (size == GDI_ERROR || size == 0) {
+    table = 0;
+    size = GetFontData(dc, 0, 0, NULL, 0);
+  }
+  if (size == GDI_ERROR || size < 12 || size > 0x4000000u)
+    return;
+  data = (uint8_t *)malloc(size);
+  if (!data)
+    return;
+  if (GetFontData(dc, table, 0, data, size) != size) {
+    free(data);
+    return;
+  }
+  for (i = 0; i < gdi_nblobs; i++)
+    if (gdi_blobs[i].size == size && !memcmp(gdi_blobs[i].data, data, size)) {
+      free(data);
+      return;
+    }
+  nb = (gdi_blob *)realloc(gdi_blobs, (gdi_nblobs + 1) * sizeof(*nb));
+  if (!nb || FAILED(dw_file_from_memory(data, size, &file))) {
+    if (nb)
+      gdi_blobs = nb;
+    free(data);
+    return;
+  }
+  gdi_blobs = nb;
+  gdi_blobs[gdi_nblobs].data = data;
+  gdi_blobs[gdi_nblobs].size = size;
+  gdi_nblobs++;
+  add_file_memory(c, file, data, size);
+  IDWriteFontFile_Release(file);
+}
+
+/* Adds the TrueType fonts that GDI knows and that the collection does
+ * not have yet. For each family, it reads the regular, bold, italic
+ * and bold italic fonts. When GDI gives the same file for two of them,
+ * the file is added one time. */
+static void scan_gdi(dw_coll *c) {
+  gdi_names g;
+  LOGFONTA lf;
+  HDC dc = CreateCompatibleDC(NULL);
+  size_t i;
+  int k;
+  if (!dc)
+    return;
+  memset(&g, 0, sizeof(g));
+  memset(&lf, 0, sizeof(lf));
+  lf.lfCharSet = DEFAULT_CHARSET;
+  EnumFontFamiliesExA(dc, &lf, (FONTENUMPROCA)gdi_family, (LPARAM)&g, 0);
+  for (i = 0; i < g.n; i++) {
+    WCHAR wname[LF_FACESIZE];
+    if (!MultiByteToWideChar(CP_ACP, 0, g.name[i], -1, (LPWSTR)wname, LF_FACESIZE))
+      continue;
+    if (find_family(c, wname) >= 0)
+      continue;
+    for (k = 0; k < 4; k++) {
+      HFONT f, old;
+      char face[LF_FACESIZE];
+      memset(&lf, 0, sizeof(lf));
+      lf.lfHeight = -16;
+      lf.lfWeight = (k & 1) ? FW_BOLD : FW_NORMAL;
+      lf.lfItalic = (BYTE)((k & 2) ? 1 : 0);
+      lf.lfCharSet = DEFAULT_CHARSET;
+      lf.lfOutPrecision = OUT_TT_ONLY_PRECIS;
+      memcpy(lf.lfFaceName, g.name[i], LF_FACESIZE);
+      f = CreateFontIndirectA(&lf);
+      if (!f)
+        continue;
+      old = (HFONT)SelectObject(dc, f);
+      /* GDI can give a different font when it has no font of the name. */
+      if (GetTextFaceA(dc, LF_FACESIZE, face) && !strcmp(face, g.name[i]))
+        gdi_add_selected(c, dc);
+      SelectObject(dc, old);
+      DeleteObject(f);
+    }
+  }
+  free(g.name);
+  DeleteDC(dc);
+}
+#endif
+
 /* The system collection. */
 static dw_coll *system_coll;
 
@@ -460,6 +597,7 @@ HRESULT dw_system_collection(IDWriteFontCollection **out) {
         strcpy(win + n, "\\Fonts");
         scan_dir(c, win, 0);
       }
+      scan_gdi(c);
     }
 #elif defined(__MSDOS__)
     scan_dir(c, "C:\\FONTS", 0);
