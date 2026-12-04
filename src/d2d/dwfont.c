@@ -164,6 +164,7 @@ char *dw_path_from_wide(const WCHAR *s) {
 /* The objects of this file use the generated vtables. */
 static const IDWriteFontFileStreamVtbl dwstream_vtbl;
 static const IDWriteLocalFontFileLoaderVtbl dwloader_vtbl;
+static const IDWriteFontFileLoaderVtbl dwmemloader_vtbl;
 static const IDWriteFontFileVtbl dwfile_vtbl;
 static const IDWriteLocalizedStringsVtbl dwstrings_vtbl;
 static const IDWriteFontFaceVtbl dwface_vtbl;
@@ -175,6 +176,7 @@ typedef struct dw_stream {
   const IDWriteFontFileStreamVtbl *lpVtbl;
   LONG ref;
   uint8_t *data;
+  uint8_t *owned; /* the memory that Release frees, or NULL */
   UINT64 size;
   UINT64 mtime;
 } dw_stream;
@@ -203,7 +205,7 @@ static ULONG fs_Release(IUnknown *This) {
   dw_stream *s = (dw_stream *)This;
   LONG r = --s->ref;
   if (r == 0) {
-    free(s->data);
+    free(s->owned);
     free(s);
   }
   return (ULONG)r;
@@ -282,6 +284,7 @@ static HRESULT stream_from_path(const char *path, IDWriteFontFileStream **out) {
   fclose(fp);
   s->lpVtbl = &dwstream_vtbl;
   s->ref = 1;
+  s->owned = s->data;
   s->size = (UINT64)n;
   s->mtime = file_time(path);
   *out = (IDWriteFontFileStream *)s;
@@ -393,6 +396,78 @@ static HRESULT lfl_GetLastWriteTimeFromKey(IDWriteLocalFontFileLoader *This, con
   t->dwLowDateTime = (DWORD)v;
   t->dwHighDateTime = (DWORD)(v >> 32);
   return v ? S_OK : DWRITE_E_FILENOTFOUND;
+}
+
+/* The memory font file loader: one static object. Its key is a
+ * dw_mem_key: a pointer to font data that is never freed, and its size.
+ * The system collection uses it for the fonts that it gets from GDI. */
+
+typedef struct dw_mem_key {
+  const uint8_t *data;
+  UINT32 size;
+} dw_mem_key;
+
+static struct {
+  const IDWriteFontFileLoaderVtbl *lpVtbl;
+} mem_loader = {&dwmemloader_vtbl};
+
+/* Gives the loader interfaces. */
+static HRESULT mfl_QueryInterface(IUnknown *This, REFIID riid, void **ppv) {
+  static const IID *const ids[] = {&IID_IDWriteFontFileLoader, NULL};
+  if (!ppv)
+    return E_POINTER;
+  if (!d2d_iid_in(riid, ids)) {
+    *ppv = NULL;
+    return E_NOINTERFACE;
+  }
+  *ppv = This;
+  return S_OK;
+}
+
+/* The static loader has no reference count. */
+static ULONG mfl_AddRef(IUnknown *This) {
+  (void)This;
+  return 2;
+}
+
+/* The static loader has no reference count. */
+static ULONG mfl_Release(IUnknown *This) {
+  (void)This;
+  return 1;
+}
+
+/* Makes a stream that shows the memory of a key. The stream does not
+ * own the memory. */
+static HRESULT mfl_CreateStreamFromKey(IDWriteFontFileLoader *This, const void *key, UINT32 size,
+                                       IDWriteFontFileStream **out) {
+  dw_mem_key k;
+  dw_stream *s;
+  (void)This;
+  if (!out)
+    return E_INVALIDARG;
+  *out = NULL;
+  if (!key || size != sizeof(k))
+    return E_INVALIDARG;
+  memcpy(&k, key, sizeof(k));
+  s = (dw_stream *)calloc(1, sizeof(*s));
+  if (!s)
+    return E_OUTOFMEMORY;
+  s->lpVtbl = &dwstream_vtbl;
+  s->ref = 1;
+  s->data = (uint8_t *)k.data;
+  s->size = k.size;
+  *out = (IDWriteFontFileStream *)s;
+  return S_OK;
+}
+
+/* Makes a font file of font data in memory. The memory must stay
+ * until the end of the program. */
+HRESULT dw_file_from_memory(const void *data, UINT32 size, IDWriteFontFile **out) {
+  dw_mem_key k;
+  memset(&k, 0, sizeof(k));
+  k.data = (const uint8_t *)data;
+  k.size = size;
+  return dw_file_create((IDWriteFontFileLoader *)&mem_loader, &k, (UINT32)sizeof(k), out);
 }
 
 /* Font files. */

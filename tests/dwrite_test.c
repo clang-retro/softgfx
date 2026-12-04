@@ -501,6 +501,56 @@ static void test_collection(void) {
   IDWriteFontCollection_Release(coll);
 }
 
+#ifdef SGFX_WINDOWS
+/* Tells EnumFontFamiliesExA that it found a TrueType font. */
+static int CALLBACK found_tt(const LOGFONTA *lf, const TEXTMETRICA *tm, DWORD type, LPARAM lp) {
+  (void)lf;
+  (void)tm;
+  if (type & TRUETYPE_FONTTYPE)
+    *(int *)lp = 1;
+  return 1;
+}
+
+/* Tests the fonts that the system collection gets from GDI. Wine keeps
+ * its own fonts out of the Fonts folder, so GetFontData gives them.
+ * When GDI has the TrueType font Tahoma, DirectWrite must find it and
+ * measure text with it. */
+static void test_gdi_fonts(void) {
+  IDWriteFontCollection *coll = NULL;
+  IDWriteTextFormat *fmt = NULL;
+  IDWriteTextLayout *tl = NULL;
+  DWRITE_TEXT_METRICS tm;
+  LOGFONTA lf;
+  HDC dc = CreateCompatibleDC(NULL);
+  UINT32 index = 0;
+  BOOL exists = FALSE;
+  int have = 0;
+  memset(&lf, 0, sizeof(lf));
+  lf.lfCharSet = DEFAULT_CHARSET;
+  strcpy(lf.lfFaceName, "Tahoma");
+  EnumFontFamiliesExA(dc, &lf, (FONTENUMPROCA)found_tt, (LPARAM)&have, 0);
+  DeleteDC(dc);
+  printf("GDI has Tahoma: %s\n", have ? "yes" : "no");
+  if (!have)
+    return;
+  CHECK(IDWriteFactory_GetSystemFontCollection(dw, &coll, FALSE) == S_OK && coll);
+  if (!coll)
+    return;
+  CHECK(IDWriteFontCollection_FindFamilyName(coll, ws("Tahoma"), &index, &exists) == S_OK && exists);
+  IDWriteFontCollection_Release(coll);
+  CHECK(IDWriteFactory_CreateTextFormat(dw, ws("Tahoma"), NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                        DWRITE_FONT_STRETCH_NORMAL, 20.0f, ws(""), &fmt) == S_OK);
+  if (!fmt)
+    return;
+  CHECK(IDWriteFactory_CreateTextLayout(dw, ws("Hello"), 5, fmt, 200.0f, 40.0f, &tl) == S_OK);
+  if (tl) {
+    CHECK(IDWriteTextLayout_GetMetrics(tl, &tm) == S_OK && tm.width > 20.0f && tm.width < 100.0f);
+    IDWriteTextLayout_Release(tl);
+  }
+  IDWriteTextFormat_Release(fmt);
+}
+#endif
+
 /* Makes the text format "SgfxTest" of 20 DIPs. */
 static IDWriteTextFormat *format(void) {
   IDWriteTextFormat *fmt = NULL;
@@ -623,6 +673,9 @@ int main(void) {
   test_factory();
   test_face();
   test_collection();
+#ifdef SGFX_WINDOWS
+  test_gdi_fonts();
+#endif
   test_layout();
   test_draw();
   IDWriteFactory_Release(dw);

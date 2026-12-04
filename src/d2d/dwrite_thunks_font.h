@@ -82,6 +82,29 @@ static const IDWriteLocalFontFileLoaderVtbl dwloader_vtbl = {
     dwloader_GetLastWriteTimeFromKey,
 };
 
+/* Calls mfl_QueryInterface for IDWriteFontFileLoader. */
+static D2D_METHOD HRESULT STDMETHODCALLTYPE dwmemloader_QueryInterface(IDWriteFontFileLoader *This, REFIID riid, void **ppvObject) {
+  return mfl_QueryInterface((IUnknown *)This, riid, ppvObject);
+}
+/* Calls mfl_AddRef for IDWriteFontFileLoader. */
+static D2D_METHOD ULONG STDMETHODCALLTYPE dwmemloader_AddRef(IDWriteFontFileLoader *This) {
+  return mfl_AddRef((IUnknown *)This);
+}
+/* Calls mfl_Release for IDWriteFontFileLoader. */
+static D2D_METHOD ULONG STDMETHODCALLTYPE dwmemloader_Release(IDWriteFontFileLoader *This) {
+  return mfl_Release((IUnknown *)This);
+}
+/* Calls mfl_CreateStreamFromKey for IDWriteFontFileLoader. */
+static D2D_METHOD HRESULT STDMETHODCALLTYPE dwmemloader_CreateStreamFromKey(IDWriteFontFileLoader *This, const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, IDWriteFontFileStream **fontFileStream) {
+  return mfl_CreateStreamFromKey((IDWriteFontFileLoader *)This, fontFileReferenceKey, fontFileReferenceKeySize, fontFileStream);
+}
+static const IDWriteFontFileLoaderVtbl dwmemloader_vtbl = {
+    dwmemloader_QueryInterface,
+    dwmemloader_AddRef,
+    dwmemloader_Release,
+    dwmemloader_CreateStreamFromKey,
+};
+
 /* Calls ff_QueryInterface for IDWriteFontFile. */
 static D2D_METHOD HRESULT STDMETHODCALLTYPE dwfile_QueryInterface(IDWriteFontFile *This, REFIID riid, void **ppvObject) {
   return ff_QueryInterface((IUnknown *)This, riid, ppvObject);

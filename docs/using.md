@@ -51,6 +51,11 @@ has DirectWrite (`dwrite.h`) and WIC (`wincodec.h`). Refer to
 cc -Isoftgfx/include app.c softgfx/build/libsgfx-d2d.a softgfx/build/libsgfx.a -lX11 -lm
 ```
 
+On Win32, a program can also link `libuuid.a`. The libraries of
+softgfx define their GUIDs as weak symbols on Win32. When `libuuid.a`
+also defines a GUID, the linker uses that definition, and there are no
+duplicate symbols. The values are the same.
+
 ## The window
 
 On systems other than Windows, there is no `CreateWindow`. Use the

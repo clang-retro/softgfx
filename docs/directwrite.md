@@ -91,8 +91,15 @@ The font engine reads TrueType fonts (`.ttf`) and TrueType collections
 1. The folders in the environment variable `SGFX_FONTS`. The separator
    is `;` on Windows and DOS, and `:` on the other systems.
 2. On Windows: `%WINDIR%\Fonts`.
-3. On DOS: `C:\FONTS`.
-4. On the other systems: `/usr/share/fonts`, `/usr/local/share/fonts`,
+3. On Windows: the TrueType families that GDI knows and that steps 1
+   and 2 did not find. The collection selects the regular, bold,
+   italic and bold italic font of each family into a memory DC, and
+   `GetFontData` gives the data of the font file. The collection keeps
+   this data in memory. Wine keeps its own fonts out of the Fonts
+   folder, and Windows 10 can install fonts for one user. This step
+   finds these fonts.
+4. On DOS: `C:\FONTS`.
+5. On the other systems: `/usr/share/fonts`, `/usr/local/share/fonts`,
    the usual X11 font folders, `/Library/Fonts`,
    `/System/Library/Fonts`, and the font folders in the home folder.
 

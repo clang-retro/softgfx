@@ -49,6 +49,8 @@ char *dw_path_from_wide(const WCHAR *s);
 IDWriteFontFileLoader *dw_local_loader(void);
 /* Makes a font file that the local loader reads. */
 HRESULT dw_file_from_path(const WCHAR *path, IDWriteFontFile **out);
+/* Makes a font file of font data in memory that is never freed. */
+HRESULT dw_file_from_memory(const void *data, UINT32 size, IDWriteFontFile **out);
 /* Makes a font file with a loader and a key. */
 HRESULT dw_file_create(IDWriteFontFileLoader *loader, const void *key, UINT32 size, IDWriteFontFile **out);
 
