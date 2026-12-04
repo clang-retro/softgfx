@@ -107,9 +107,9 @@ static void test_factory(void) {
   CHECK(ID2D1Factory_QueryInterface(factory, &IID_ID2D1Bitmap, (void **)&u) == E_NOINTERFACE && !u);
   ID2D1Factory_GetDesktopDpi(factory, &dx, &dy);
   CHECK(dx == 96.0f && dy == 96.0f);
-  /* No DirectWrite in this version. */
+  /* The DirectWrite factory gives only IDWriteFactory. */
   u = (IUnknown *)factory;
-  CHECK(SgfxDWriteCreateFactory(0, &IID_ID2D1Factory, &u) == E_NOTIMPL && !u);
+  CHECK(SgfxDWriteCreateFactory(0, &IID_ID2D1Factory, &u) == E_NOINTERFACE && !u);
   CHECK(SgfxD2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &IID_ID2D1Bitmap, NULL, (void **)&u) ==
         E_NOINTERFACE);
 }

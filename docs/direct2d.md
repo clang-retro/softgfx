@@ -18,6 +18,7 @@ The library draws with an anti-aliased scan converter. All pixels are
 | `include/d2derr.h` | The `D2DERR_` error codes |
 | `include/dxgiformat.h` | The `DXGI_FORMAT` enumeration |
 | `include/sgfx_d2d.h` | The entry points of softgfx: `SgfxD2D1CreateFactory` and the other functions in this document |
+| `include/dwrite.h` | DirectWrite 1.0. Refer to [directwrite.md](directwrite.md). |
 
 The headers are clean-room. The script `tools/gen-d2d1.py` makes the
 interface part of `d2d1.h` and the method tables of `src/d2d/`. Do not
@@ -40,7 +41,7 @@ form.
 | `SgfxD2D1CreateFactory` | Makes a factory. Only `IID_ID2D1Factory` is supported. |
 | `SgfxD2D1CreateMemoryRenderTarget` | Makes a render target that draws into memory of the caller (32-bit BGRA rows, with a pitch). |
 | `SgfxD2D1MakeRotateMatrix`, `SgfxD2D1MakeSkewMatrix`, `SgfxD2D1IsMatrixInvertible`, `SgfxD2D1InvertMatrix` | The matrix functions of `d2d1.dll` |
-| `SgfxDWriteCreateFactory` | Gives `E_NOTIMPL` in this version. Refer to "Limits". |
+| `SgfxDWriteCreateFactory` | Makes a DirectWrite factory. Refer to [directwrite.md](directwrite.md). |
 
 On systems other than Windows, the library also gives `D2D1CreateFactory`
 and the matrix functions with their usual names. On Windows, it gives
@@ -112,7 +113,8 @@ On systems other than Windows, a window is a softgfx window
 | `PushLayer`, `PopLayer` | Implemented: geometric mask, opacity, opacity brush and content bounds |
 | `SaveDrawingState`, `RestoreDrawingState` | Implemented (`ID2D1DrawingStateBlock`) |
 | `Flush`, `SetTags`, `GetTags` | Implemented |
-| `DrawText`, `DrawTextLayout`, `DrawGlyphRun` | Draw nothing in this version |
+| `DrawText`, `DrawTextLayout`, `DrawGlyphRun` | Implemented with the DirectWrite of softgfx. They also accept the text formats, the layouts and the font faces of a different DirectWrite. Refer to [directwrite.md](directwrite.md). |
+| `SetTextAntialiasMode` | Implemented. `D2D1_TEXT_ANTIALIAS_MODE_ALIASED` gives text without anti-aliasing. The other modes give gray anti-aliasing. |
 
 ## Resources
 
@@ -159,9 +161,8 @@ tolerance.
 
 ## Limits
 
-- No DirectWrite. `SgfxDWriteCreateFactory` gives `E_NOTIMPL`, and the
-  text functions draw nothing. A later version adds DirectWrite with a
-  TrueType font engine.
+- Text has the limits of the DirectWrite of softgfx. Refer to
+  [directwrite.md](directwrite.md).
 - No WIC decoder. A program gives bitmaps from its own WIC or from
   memory.
 - No `ID2D1Factory1` and no Direct2D 1.1 (device contexts and effects).
@@ -186,6 +187,6 @@ tolerance.
 | `src/d2d/bitmap.c`, `src/d2d/wic.c` | Bitmaps, and the read of WIC bitmaps |
 | `src/d2d/target.c` | The render targets, layers and clips |
 | `src/d2d/present.c` | The system part of the window and DC targets (GDI on Windows) |
-| `src/d2d/text.c` | The text functions |
+| `src/d2d/text.c` | The text functions (the DirectWrite files are in [directwrite.md](directwrite.md)) |
 | `src/d2d/factory.c` | The factory, stroke styles and state blocks |
 | `src/d2d/*_thunks.h` | The method tables (made by `tools/gen-d2d1.py`) |

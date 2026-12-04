@@ -4,6 +4,9 @@
  * target. Each frame, it fills the window with a linear gradient, turns
  * a star path with a radial gradient fill and a dashed outline, and
  * draws a row of anti-aliased circles in a layer with half opacity.
+ * A title at the top uses DrawText with the DirectWrite of softgfx
+ * (the font is "Arial" or a similar font of the system; when the
+ * system has no fonts, the title is not drawn).
  * Push Esc to stop.
  *
  *   d2ddemo [frames]
@@ -21,6 +24,7 @@
 
 #define COBJMACROS
 #include <softgfx.h>
+#include <dwrite.h>
 #include <sgfx_d2d.h>
 
 #define W 320
@@ -98,6 +102,14 @@ int main(int argc, char **argv) {
   ID2D1SolidColorBrush *ink = NULL;
   ID2D1StrokeStyle *dash = NULL;
   ID2D1Layer *layer = NULL;
+  IDWriteFactory *dw = NULL;
+  IDWriteTextFormat *title = NULL;
+  static const WCHAR title_text[] = {'s', 'o', 'f', 't', 'g', 'f', 'x', ' ', 'D', 'i', 'r', 'e', 'c', 't',
+                                     '2', 'D', ' ', '+', ' ', 'D', 'i', 'r', 'e', 'c', 't', 'W', 'r', 'i',
+                                     't', 'e', 0};
+  static const WCHAR arial[] = {'A', 'r', 'i', 'a', 'l', 0};
+  static const WCHAR en_us[] = {'e', 'n', '-', 'u', 's', 0};
+  D2D1_RECT_F title_box;
   D2D1_RENDER_TARGET_PROPERTIES p;
   D2D1_HWND_RENDER_TARGET_PROPERTIES hp;
   D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES lp;
@@ -155,6 +167,17 @@ int main(int argc, char **argv) {
     printf("d2ddemo: resources failed\n");
     return 1;
   }
+  if (SgfxDWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory, (IUnknown **)&dw) != S_OK ||
+      IDWriteFactory_CreateTextFormat(dw, arial, NULL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                      DWRITE_FONT_STRETCH_NORMAL, 20.0f, en_us, &title) != S_OK ||
+      IDWriteTextFormat_SetTextAlignment(title, DWRITE_TEXT_ALIGNMENT_CENTER) != S_OK) {
+    printf("d2ddemo: DirectWrite failed\n");
+    return 1;
+  }
+  title_box.left = 0;
+  title_box.top = 6;
+  title_box.right = W;
+  title_box.bottom = 40;
   all.left = 0;
   all.top = 0;
   all.right = W;
@@ -178,6 +201,9 @@ int main(int argc, char **argv) {
     SgfxD2D1MakeRotateMatrix(0, pt(0, 0), &m);
     ID2D1RenderTarget_SetTransform(rt, &m);
     ID2D1RenderTarget_FillRectangle(rt, &all, (ID2D1Brush *)bg);
+    ID2D1RenderTarget_DrawText(rt, title_text, (UINT32)(sizeof(title_text) / sizeof(WCHAR) - 1), title,
+                               &title_box, (ID2D1Brush *)ink, D2D1_DRAW_TEXT_OPTIONS_NONE,
+                               DWRITE_MEASURING_MODE_NATURAL);
 
     /* The circles go up and down in a layer with half opacity. */
     ID2D1RenderTarget_PushLayer(rt, &lay, layer);
@@ -193,7 +219,7 @@ int main(int argc, char **argv) {
     /* The star turns at the center of the window. */
     SgfxD2D1MakeRotateMatrix((float)(t * 2 % 360), pt(0, 0), &m);
     m._31 += W / 2; /* then a move to the center */
-    m._32 += H / 2 - 20;
+    m._32 += H / 2 - 12;
     ID2D1RenderTarget_SetTransform(rt, &m);
     ID2D1RenderTarget_FillGeometry(rt, (ID2D1Geometry *)star, (ID2D1Brush *)fill, NULL);
     ID2D1RenderTarget_DrawGeometry(rt, (ID2D1Geometry *)star, (ID2D1Brush *)ink, 3.0f, dash);
@@ -205,6 +231,8 @@ int main(int argc, char **argv) {
     }
   }
 
+  IDWriteTextFormat_Release(title);
+  IDWriteFactory_Release(dw);
   ID2D1Layer_Release(layer);
   ID2D1StrokeStyle_Release(dash);
   ID2D1SolidColorBrush_Release(ink);

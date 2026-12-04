@@ -23,8 +23,8 @@ HRESULT WINAPI SgfxD2D1CreateFactory(D2D1_FACTORY_TYPE factoryType, REFIID riid,
                                      const D2D1_FACTORY_OPTIONS *pFactoryOptions, void **ppIFactory);
 
 /* Makes a DirectWrite factory of softgfx (IDWriteFactory). factoryType
- * is a DWRITE_FACTORY_TYPE. This version has no DirectWrite: it gives
- * E_NOTIMPL. */
+ * is a DWRITE_FACTORY_TYPE. A shared factory is one static object; an
+ * isolated factory is a new object. */
 HRESULT WINAPI SgfxDWriteCreateFactory(int factoryType, REFIID iid, IUnknown **factory);
 
 /* Makes a render target that draws into memory of the caller. The

@@ -387,6 +387,9 @@ void d2d_draw_text_layout(d2d_rt *rt, D2D1_POINT_2F origin, IDWriteTextLayout *l
 void d2d_draw_glyph_run(d2d_rt *rt, D2D1_POINT_2F origin, const DWRITE_GLYPH_RUN *run, ID2D1Brush *brush,
                         DWRITE_MEASURING_MODE mm);
 
+/* Gives the matrix of the world transform to pixels (target.c). */
+void d2d_rt_world_device(const d2d_rt *rt, D2D1_MATRIX_3X2_F *out);
+
 /* Fills the edges with a brush on a render target (target.c). */
 void d2d_rt_fill_edges(d2d_rt *rt, const d2d_edges *E, int winding, ID2D1Brush *brush, ID2D1Brush *opacity);
 

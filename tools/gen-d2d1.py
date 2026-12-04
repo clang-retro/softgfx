@@ -309,6 +309,337 @@ D2D1 = [
 ]
 
 
+R = "DWRITE_TEXT_RANGE textRange"
+RP = "DWRITE_TEXT_RANGE *textRange = NULL"
+WSS = "DWRITE_FONT_WEIGHT weight, DWRITE_FONT_STRETCH stretch, DWRITE_FONT_STYLE style"
+AN = "IDWriteTextAnalysisSource *analysisSource, UINT32 textPosition, UINT32 textLength, " \
+     "IDWriteTextAnalysisSink *analysisSink"
+
+# DirectWrite 1.0. A method name that starts with '^' replaces a method
+# of a base interface with the same name (refer to dwrite.h).
+DWRITE = [
+    ("IDWriteFontFileStream", "IUnknown", "6d4865fe-0ab8-4d91-8f62-5dd6be34a3e0", [
+        "HRESULT ReadFileFragment(const void **fragmentStart, UINT64 fileOffset, UINT64 fragmentSize, "
+        "void **fragmentContext)",
+        "void ReleaseFileFragment(void *fragmentContext)",
+        "HRESULT GetFileSize(UINT64 *fileSize)",
+        "HRESULT GetLastWriteTime(UINT64 *lastWriteTime)",
+    ]),
+    ("IDWriteFontFileLoader", "IUnknown", "727cad4e-d6af-4c9e-8a08-d695b11caa49", [
+        "HRESULT CreateStreamFromKey(const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, "
+        "IDWriteFontFileStream **fontFileStream)",
+    ]),
+    ("IDWriteLocalFontFileLoader", "IDWriteFontFileLoader", "b2d9f3ec-c9fe-4a11-a2ec-d86208f7c0a2", [
+        "HRESULT GetFilePathLengthFromKey(const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, "
+        "UINT32 *filePathLength)",
+        "HRESULT GetFilePathFromKey(const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, "
+        "WCHAR *filePath, UINT32 filePathSize)",
+        "HRESULT GetLastWriteTimeFromKey(const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, "
+        "FILETIME *lastWriteTime)",
+    ]),
+    ("IDWriteFontFile", "IUnknown", "739d886a-cef5-47dc-8769-1a8b41bebbb0", [
+        "HRESULT GetReferenceKey(const void **fontFileReferenceKey, UINT32 *fontFileReferenceKeySize)",
+        "HRESULT GetLoader(IDWriteFontFileLoader **fontFileLoader)",
+        "HRESULT Analyze(BOOL *isSupportedFontType, DWRITE_FONT_FILE_TYPE *fontFileType, "
+        "DWRITE_FONT_FACE_TYPE *fontFaceType, UINT32 *numberOfFaces)",
+    ]),
+    ("IDWriteFontFileEnumerator", "IUnknown", "72755049-5ff7-435d-8348-4be97cfa6c7c", [
+        "HRESULT MoveNext(BOOL *hasCurrentFile)",
+        "HRESULT GetCurrentFontFile(IDWriteFontFile **fontFile)",
+    ]),
+    ("IDWriteFontCollectionLoader", "IUnknown", "cca920e4-52f0-492b-bfa8-29c72ee0a468", [
+        "HRESULT CreateEnumeratorFromKey(IDWriteFactory *factory, const void *collectionKey, "
+        "UINT32 collectionKeySize, IDWriteFontFileEnumerator **fontFileEnumerator)",
+    ]),
+    ("IDWriteLocalizedStrings", "IUnknown", "08256209-099a-4b34-b86d-c22b110e7771", [
+        "UINT32 GetCount()",
+        "HRESULT FindLocaleName(const WCHAR *localeName, UINT32 *index, BOOL *exists)",
+        "HRESULT GetLocaleNameLength(UINT32 index, UINT32 *length)",
+        "HRESULT GetLocaleName(UINT32 index, WCHAR *localeName, UINT32 size)",
+        "HRESULT GetStringLength(UINT32 index, UINT32 *length)",
+        "HRESULT GetString(UINT32 index, WCHAR *stringBuffer, UINT32 size)",
+    ]),
+    ("IDWriteRenderingParams", "IUnknown", "2f0da53a-2add-47cd-82ee-d9ec34688e75", [
+        "FLOAT GetGamma()",
+        "FLOAT GetEnhancedContrast()",
+        "FLOAT GetClearTypeLevel()",
+        "DWRITE_PIXEL_GEOMETRY GetPixelGeometry()",
+        "DWRITE_RENDERING_MODE GetRenderingMode()",
+    ]),
+    ("IDWriteFontFace", "IUnknown", "5f49804d-7024-4d43-bfa9-d25984f53849", [
+        "DWRITE_FONT_FACE_TYPE GetType()",
+        "HRESULT GetFiles(UINT32 *numberOfFiles, IDWriteFontFile **fontFiles)",
+        "UINT32 GetIndex()",
+        "DWRITE_FONT_SIMULATIONS GetSimulations()",
+        "BOOL IsSymbolFont()",
+        "void GetMetrics(DWRITE_FONT_METRICS *fontFaceMetrics)",
+        "UINT16 GetGlyphCount()",
+        "HRESULT GetDesignGlyphMetrics(const UINT16 *glyphIndices, UINT32 glyphCount, "
+        "DWRITE_GLYPH_METRICS *glyphMetrics, BOOL isSideways = FALSE)",
+        "HRESULT GetGlyphIndices(const UINT32 *codePoints, UINT32 codePointCount, UINT16 *glyphIndices)",
+        "HRESULT TryGetFontTable(UINT32 openTypeTableTag, const void **tableData, UINT32 *tableSize, "
+        "void **tableContext, BOOL *exists)",
+        "void ReleaseFontTable(void *tableContext)",
+        "HRESULT GetGlyphRunOutline(FLOAT emSize, const UINT16 *glyphIndices, const FLOAT *glyphAdvances, "
+        "const DWRITE_GLYPH_OFFSET *glyphOffsets, UINT32 glyphCount, BOOL isSideways, BOOL isRightToLeft, "
+        "IDWriteGeometrySink *geometrySink)",
+        "HRESULT GetRecommendedRenderingMode(FLOAT emSize, FLOAT pixelsPerDip, "
+        "DWRITE_MEASURING_MODE measuringMode, IDWriteRenderingParams *renderingParams, "
+        "DWRITE_RENDERING_MODE *renderingMode)",
+        "HRESULT GetGdiCompatibleMetrics(FLOAT emSize, FLOAT pixelsPerDip, const DWRITE_MATRIX *transform, "
+        "DWRITE_FONT_METRICS *fontFaceMetrics)",
+        "HRESULT GetGdiCompatibleGlyphMetrics(FLOAT emSize, FLOAT pixelsPerDip, const DWRITE_MATRIX *transform, "
+        "BOOL useGdiNatural, const UINT16 *glyphIndices, UINT32 glyphCount, DWRITE_GLYPH_METRICS *glyphMetrics, "
+        "BOOL isSideways = FALSE)",
+    ]),
+    ("IDWriteFont", "IUnknown", "acd16696-8c14-4f5d-877e-fe3fc1d32737", [
+        "HRESULT GetFontFamily(IDWriteFontFamily **fontFamily)",
+        "DWRITE_FONT_WEIGHT GetWeight()",
+        "DWRITE_FONT_STRETCH GetStretch()",
+        "DWRITE_FONT_STYLE GetStyle()",
+        "BOOL IsSymbolFont()",
+        "HRESULT GetFaceNames(IDWriteLocalizedStrings **names)",
+        "HRESULT GetInformationalStrings(DWRITE_INFORMATIONAL_STRING_ID informationalStringID, "
+        "IDWriteLocalizedStrings **informationalStrings, BOOL *exists)",
+        "DWRITE_FONT_SIMULATIONS GetSimulations()",
+        "void GetMetrics(DWRITE_FONT_METRICS *fontMetrics)",
+        "HRESULT HasCharacter(UINT32 unicodeValue, BOOL *exists)",
+        "HRESULT CreateFontFace(IDWriteFontFace **fontFace)",
+    ]),
+    ("IDWriteFontList", "IUnknown", "1a0d8438-1d97-4ec1-aef9-a2fb86ed6acb", [
+        "HRESULT GetFontCollection(IDWriteFontCollection **fontCollection)",
+        "UINT32 GetFontCount()",
+        "HRESULT GetFont(UINT32 index, IDWriteFont **font)",
+    ]),
+    ("IDWriteFontFamily", "IDWriteFontList", "da20d8ef-812a-4c43-9802-62ec4abd7add", [
+        "HRESULT GetFamilyNames(IDWriteLocalizedStrings **names)",
+        "HRESULT GetFirstMatchingFont(" + WSS + ", IDWriteFont **matchingFont)",
+        "HRESULT GetMatchingFonts(" + WSS + ", IDWriteFontList **matchingFonts)",
+    ]),
+    ("IDWriteFontCollection", "IUnknown", "a84cee02-3eea-4eee-a827-87c1a02a0fcc", [
+        "UINT32 GetFontFamilyCount()",
+        "HRESULT GetFontFamily(UINT32 index, IDWriteFontFamily **fontFamily)",
+        "HRESULT FindFamilyName(const WCHAR *familyName, UINT32 *index, BOOL *exists)",
+        "HRESULT GetFontFromFontFace(IDWriteFontFace *fontFace, IDWriteFont **font)",
+    ]),
+    ("IDWritePixelSnapping", "IUnknown", "eaf3a2da-ecf4-4d24-b644-b34f6842024b", [
+        "HRESULT IsPixelSnappingDisabled(void *clientDrawingContext, BOOL *isDisabled)",
+        "HRESULT GetCurrentTransform(void *clientDrawingContext, DWRITE_MATRIX *transform)",
+        "HRESULT GetPixelsPerDip(void *clientDrawingContext, FLOAT *pixelsPerDip)",
+    ]),
+    ("IDWriteTextRenderer", "IDWritePixelSnapping", "ef8a8135-5cc6-45fe-8825-c5a0724eb819", [
+        "HRESULT DrawGlyphRun(void *clientDrawingContext, FLOAT baselineOriginX, FLOAT baselineOriginY, "
+        "DWRITE_MEASURING_MODE measuringMode, const DWRITE_GLYPH_RUN *glyphRun, "
+        "const DWRITE_GLYPH_RUN_DESCRIPTION *glyphRunDescription, IUnknown *clientDrawingEffect)",
+        "HRESULT DrawUnderline(void *clientDrawingContext, FLOAT baselineOriginX, FLOAT baselineOriginY, "
+        "const DWRITE_UNDERLINE *underline, IUnknown *clientDrawingEffect)",
+        "HRESULT DrawStrikethrough(void *clientDrawingContext, FLOAT baselineOriginX, FLOAT baselineOriginY, "
+        "const DWRITE_STRIKETHROUGH *strikethrough, IUnknown *clientDrawingEffect)",
+        "HRESULT DrawInlineObject(void *clientDrawingContext, FLOAT originX, FLOAT originY, "
+        "IDWriteInlineObject *inlineObject, BOOL isSideways, BOOL isRightToLeft, IUnknown *clientDrawingEffect)",
+    ]),
+    ("IDWriteInlineObject", "IUnknown", "8339fde3-106f-47ab-8373-1c6295eb10b3", [
+        "HRESULT Draw(void *clientDrawingContext, IDWriteTextRenderer *renderer, FLOAT originX, FLOAT originY, "
+        "BOOL isSideways, BOOL isRightToLeft, IUnknown *clientDrawingEffect)",
+        "HRESULT GetMetrics(DWRITE_INLINE_OBJECT_METRICS *metrics)",
+        "HRESULT GetOverhangMetrics(DWRITE_OVERHANG_METRICS *overhangs)",
+        "HRESULT GetBreakConditions(DWRITE_BREAK_CONDITION *breakConditionBefore, "
+        "DWRITE_BREAK_CONDITION *breakConditionAfter)",
+    ]),
+    ("IDWriteTextFormat", "IUnknown", "9c906818-31d7-4fd3-a151-7c5e225db55a", [
+        "HRESULT SetTextAlignment(DWRITE_TEXT_ALIGNMENT textAlignment)",
+        "HRESULT SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT paragraphAlignment)",
+        "HRESULT SetWordWrapping(DWRITE_WORD_WRAPPING wordWrapping)",
+        "HRESULT SetReadingDirection(DWRITE_READING_DIRECTION readingDirection)",
+        "HRESULT SetFlowDirection(DWRITE_FLOW_DIRECTION flowDirection)",
+        "HRESULT SetIncrementalTabStop(FLOAT incrementalTabStop)",
+        "HRESULT SetTrimming(const DWRITE_TRIMMING *trimmingOptions, IDWriteInlineObject *trimmingSign)",
+        "HRESULT SetLineSpacing(DWRITE_LINE_SPACING_METHOD lineSpacingMethod, FLOAT lineSpacing, "
+        "FLOAT baseline)",
+        "DWRITE_TEXT_ALIGNMENT GetTextAlignment()",
+        "DWRITE_PARAGRAPH_ALIGNMENT GetParagraphAlignment()",
+        "DWRITE_WORD_WRAPPING GetWordWrapping()",
+        "DWRITE_READING_DIRECTION GetReadingDirection()",
+        "DWRITE_FLOW_DIRECTION GetFlowDirection()",
+        "FLOAT GetIncrementalTabStop()",
+        "HRESULT GetTrimming(DWRITE_TRIMMING *trimmingOptions, IDWriteInlineObject **trimmingSign)",
+        "HRESULT GetLineSpacing(DWRITE_LINE_SPACING_METHOD *lineSpacingMethod, FLOAT *lineSpacing, "
+        "FLOAT *baseline)",
+        "HRESULT GetFontCollection(IDWriteFontCollection **fontCollection)",
+        "UINT32 GetFontFamilyNameLength()",
+        "HRESULT GetFontFamilyName(WCHAR *fontFamilyName, UINT32 nameSize)",
+        "DWRITE_FONT_WEIGHT GetFontWeight()",
+        "DWRITE_FONT_STYLE GetFontStyle()",
+        "DWRITE_FONT_STRETCH GetFontStretch()",
+        "FLOAT GetFontSize()",
+        "UINT32 GetLocaleNameLength()",
+        "HRESULT GetLocaleName(WCHAR *localeName, UINT32 nameSize)",
+    ]),
+    ("IDWriteTypography", "IUnknown", "55f1112b-1dc2-4b3c-9541-f46894ed85b6", [
+        "HRESULT AddFontFeature(DWRITE_FONT_FEATURE fontFeature)",
+        "UINT32 GetFontFeatureCount()",
+        "HRESULT GetFontFeature(UINT32 fontFeatureIndex, DWRITE_FONT_FEATURE *fontFeature)",
+    ]),
+    ("IDWriteBitmapRenderTarget", "IUnknown", "5e5a32a3-8dff-4773-9ff6-0696eab77267", [
+        "HRESULT DrawGlyphRun(FLOAT baselineOriginX, FLOAT baselineOriginY, DWRITE_MEASURING_MODE measuringMode, "
+        "const DWRITE_GLYPH_RUN *glyphRun, IDWriteRenderingParams *renderingParams, COLORREF textColor, "
+        "RECT *blackBoxRect = NULL)",
+        "HDC GetMemoryDC()",
+        "FLOAT GetPixelsPerDip()",
+        "HRESULT SetPixelsPerDip(FLOAT pixelsPerDip)",
+        "HRESULT GetCurrentTransform(DWRITE_MATRIX *transform)",
+        "HRESULT SetCurrentTransform(const DWRITE_MATRIX *transform)",
+        "HRESULT GetSize(SIZE *size)",
+        "HRESULT Resize(UINT32 width, UINT32 height)",
+    ]),
+    ("IDWriteGdiInterop", "IUnknown", "1edd9491-9853-4299-898f-6432983b6f3a", [
+        "HRESULT CreateFontFromLOGFONT(const LOGFONTW *logFont, IDWriteFont **font)",
+        "HRESULT ConvertFontToLOGFONT(IDWriteFont *font, LOGFONTW *logFont, BOOL *isSystemFont)",
+        "HRESULT ConvertFontFaceToLOGFONT(IDWriteFontFace *font, LOGFONTW *logFont)",
+        "HRESULT CreateFontFaceFromHdc(HDC hdc, IDWriteFontFace **fontFace)",
+        "HRESULT CreateBitmapRenderTarget(HDC hdc, UINT32 width, UINT32 height, "
+        "IDWriteBitmapRenderTarget **renderTarget)",
+    ]),
+    ("IDWriteTextLayout", "IDWriteTextFormat", "53737037-6d14-410b-9bfe-0b182bb70961", [
+        "HRESULT SetMaxWidth(FLOAT maxWidth)",
+        "HRESULT SetMaxHeight(FLOAT maxHeight)",
+        "HRESULT SetFontCollection(IDWriteFontCollection *fontCollection, " + R + ")",
+        "HRESULT SetFontFamilyName(const WCHAR *fontFamilyName, " + R + ")",
+        "HRESULT SetFontWeight(DWRITE_FONT_WEIGHT fontWeight, " + R + ")",
+        "HRESULT SetFontStyle(DWRITE_FONT_STYLE fontStyle, " + R + ")",
+        "HRESULT SetFontStretch(DWRITE_FONT_STRETCH fontStretch, " + R + ")",
+        "HRESULT SetFontSize(FLOAT fontSize, " + R + ")",
+        "HRESULT SetUnderline(BOOL hasUnderline, " + R + ")",
+        "HRESULT SetStrikethrough(BOOL hasStrikethrough, " + R + ")",
+        "HRESULT SetDrawingEffect(IUnknown *drawingEffect, " + R + ")",
+        "HRESULT SetInlineObject(IDWriteInlineObject *inlineObject, " + R + ")",
+        "HRESULT SetTypography(IDWriteTypography *typography, " + R + ")",
+        "HRESULT SetLocaleName(const WCHAR *localeName, " + R + ")",
+        "FLOAT GetMaxWidth()",
+        "FLOAT GetMaxHeight()",
+        "HRESULT ^GetFontCollection(UINT32 currentPosition, IDWriteFontCollection **fontCollection, " + RP + ")",
+        "HRESULT ^GetFontFamilyNameLength(UINT32 currentPosition, UINT32 *nameLength, " + RP + ")",
+        "HRESULT ^GetFontFamilyName(UINT32 currentPosition, WCHAR *fontFamilyName, UINT32 nameSize, " + RP + ")",
+        "HRESULT ^GetFontWeight(UINT32 currentPosition, DWRITE_FONT_WEIGHT *fontWeight, " + RP + ")",
+        "HRESULT ^GetFontStyle(UINT32 currentPosition, DWRITE_FONT_STYLE *fontStyle, " + RP + ")",
+        "HRESULT ^GetFontStretch(UINT32 currentPosition, DWRITE_FONT_STRETCH *fontStretch, " + RP + ")",
+        "HRESULT ^GetFontSize(UINT32 currentPosition, FLOAT *fontSize, " + RP + ")",
+        "HRESULT GetUnderline(UINT32 currentPosition, BOOL *hasUnderline, " + RP + ")",
+        "HRESULT GetStrikethrough(UINT32 currentPosition, BOOL *hasStrikethrough, " + RP + ")",
+        "HRESULT GetDrawingEffect(UINT32 currentPosition, IUnknown **drawingEffect, " + RP + ")",
+        "HRESULT GetInlineObject(UINT32 currentPosition, IDWriteInlineObject **inlineObject, " + RP + ")",
+        "HRESULT GetTypography(UINT32 currentPosition, IDWriteTypography **typography, " + RP + ")",
+        "HRESULT ^GetLocaleNameLength(UINT32 currentPosition, UINT32 *nameLength, " + RP + ")",
+        "HRESULT ^GetLocaleName(UINT32 currentPosition, WCHAR *localeName, UINT32 nameSize, " + RP + ")",
+        "HRESULT Draw(void *clientDrawingContext, IDWriteTextRenderer *renderer, FLOAT originX, FLOAT originY)",
+        "HRESULT GetLineMetrics(DWRITE_LINE_METRICS *lineMetrics, UINT32 maxLineCount, UINT32 *actualLineCount)",
+        "HRESULT GetMetrics(DWRITE_TEXT_METRICS *textMetrics)",
+        "HRESULT GetOverhangMetrics(DWRITE_OVERHANG_METRICS *overhangs)",
+        "HRESULT GetClusterMetrics(DWRITE_CLUSTER_METRICS *clusterMetrics, UINT32 maxClusterCount, "
+        "UINT32 *actualClusterCount)",
+        "HRESULT DetermineMinWidth(FLOAT *minWidth)",
+        "HRESULT HitTestPoint(FLOAT pointX, FLOAT pointY, BOOL *isTrailingHit, BOOL *isInside, "
+        "DWRITE_HIT_TEST_METRICS *hitTestMetrics)",
+        "HRESULT HitTestTextPosition(UINT32 textPosition, BOOL isTrailingHit, FLOAT *pointX, FLOAT *pointY, "
+        "DWRITE_HIT_TEST_METRICS *hitTestMetrics)",
+        "HRESULT HitTestTextRange(UINT32 textPosition, UINT32 textLength, FLOAT originX, FLOAT originY, "
+        "DWRITE_HIT_TEST_METRICS *hitTestMetrics, UINT32 maxHitTestMetricsCount, "
+        "UINT32 *actualHitTestMetricsCount)",
+    ]),
+    ("IDWriteNumberSubstitution", "IUnknown", "14885cc9-bab0-4f90-b6ed-5c366a2cd03d", []),
+    ("IDWriteTextAnalysisSource", "IUnknown", "688e1a58-5094-47c8-adc8-fbcea60ae92b", [
+        "HRESULT GetTextAtPosition(UINT32 textPosition, const WCHAR **textString, UINT32 *textLength)",
+        "HRESULT GetTextBeforePosition(UINT32 textPosition, const WCHAR **textString, UINT32 *textLength)",
+        "DWRITE_READING_DIRECTION GetParagraphReadingDirection()",
+        "HRESULT GetLocaleName(UINT32 textPosition, UINT32 *textLength, const WCHAR **localeName)",
+        "HRESULT GetNumberSubstitution(UINT32 textPosition, UINT32 *textLength, "
+        "IDWriteNumberSubstitution **numberSubstitution)",
+    ]),
+    ("IDWriteTextAnalysisSink", "IUnknown", "5810cd44-0ca0-4701-b3fa-bec5182ae4f6", [
+        "HRESULT SetScriptAnalysis(UINT32 textPosition, UINT32 textLength, "
+        "const DWRITE_SCRIPT_ANALYSIS *scriptAnalysis)",
+        "HRESULT SetLineBreakpoints(UINT32 textPosition, UINT32 textLength, "
+        "const DWRITE_LINE_BREAKPOINT *lineBreakpoints)",
+        "HRESULT SetBidiLevel(UINT32 textPosition, UINT32 textLength, UINT8 explicitLevel, UINT8 resolvedLevel)",
+        "HRESULT SetNumberSubstitution(UINT32 textPosition, UINT32 textLength, "
+        "IDWriteNumberSubstitution *numberSubstitution)",
+    ]),
+    ("IDWriteTextAnalyzer", "IUnknown", "b7e6163e-7f46-43b4-84b3-e4e6249c365d", [
+        "HRESULT AnalyzeScript(" + AN + ")",
+        "HRESULT AnalyzeBidi(" + AN + ")",
+        "HRESULT AnalyzeNumberSubstitution(" + AN + ")",
+        "HRESULT AnalyzeLineBreakpoints(" + AN + ")",
+        "HRESULT GetGlyphs(const WCHAR *textString, UINT32 textLength, IDWriteFontFace *fontFace, "
+        "BOOL isSideways, BOOL isRightToLeft, const DWRITE_SCRIPT_ANALYSIS *scriptAnalysis, "
+        "const WCHAR *localeName, IDWriteNumberSubstitution *numberSubstitution, "
+        "const DWRITE_TYPOGRAPHIC_FEATURES **features, const UINT32 *featureRangeLengths, UINT32 featureRanges, "
+        "UINT32 maxGlyphCount, UINT16 *clusterMap, DWRITE_SHAPING_TEXT_PROPERTIES *textProps, "
+        "UINT16 *glyphIndices, DWRITE_SHAPING_GLYPH_PROPERTIES *glyphProps, UINT32 *actualGlyphCount)",
+        "HRESULT GetGlyphPlacements(const WCHAR *textString, const UINT16 *clusterMap, "
+        "DWRITE_SHAPING_TEXT_PROPERTIES *textProps, UINT32 textLength, const UINT16 *glyphIndices, "
+        "const DWRITE_SHAPING_GLYPH_PROPERTIES *glyphProps, UINT32 glyphCount, IDWriteFontFace *fontFace, "
+        "FLOAT fontEmSize, BOOL isSideways, BOOL isRightToLeft, const DWRITE_SCRIPT_ANALYSIS *scriptAnalysis, "
+        "const WCHAR *localeName, const DWRITE_TYPOGRAPHIC_FEATURES **features, "
+        "const UINT32 *featureRangeLengths, UINT32 featureRanges, FLOAT *glyphAdvances, "
+        "DWRITE_GLYPH_OFFSET *glyphOffsets)",
+        "HRESULT GetGdiCompatibleGlyphPlacements(const WCHAR *textString, const UINT16 *clusterMap, "
+        "DWRITE_SHAPING_TEXT_PROPERTIES *textProps, UINT32 textLength, const UINT16 *glyphIndices, "
+        "const DWRITE_SHAPING_GLYPH_PROPERTIES *glyphProps, UINT32 glyphCount, IDWriteFontFace *fontFace, "
+        "FLOAT fontEmSize, FLOAT pixelsPerDip, const DWRITE_MATRIX *transform, BOOL useGdiNatural, "
+        "BOOL isSideways, BOOL isRightToLeft, const DWRITE_SCRIPT_ANALYSIS *scriptAnalysis, "
+        "const WCHAR *localeName, const DWRITE_TYPOGRAPHIC_FEATURES **features, "
+        "const UINT32 *featureRangeLengths, UINT32 featureRanges, FLOAT *glyphAdvances, "
+        "DWRITE_GLYPH_OFFSET *glyphOffsets)",
+    ]),
+    ("IDWriteGlyphRunAnalysis", "IUnknown", "7d97dbf7-e085-42d4-81e3-6a883bded118", [
+        "HRESULT GetAlphaTextureBounds(DWRITE_TEXTURE_TYPE textureType, RECT *textureBounds)",
+        "HRESULT CreateAlphaTexture(DWRITE_TEXTURE_TYPE textureType, const RECT *textureBounds, "
+        "BYTE *alphaValues, UINT32 bufferSize)",
+        "HRESULT GetAlphaBlendParams(IDWriteRenderingParams *renderingParams, FLOAT *blendGamma, "
+        "FLOAT *blendEnhancedContrast, FLOAT *blendClearTypeLevel)",
+    ]),
+    ("IDWriteFactory", "IUnknown", "b859ee5a-d838-4b5b-a2e8-1adc7d93db48", [
+        "HRESULT GetSystemFontCollection(IDWriteFontCollection **fontCollection, BOOL checkForUpdates = FALSE)",
+        "HRESULT CreateCustomFontCollection(IDWriteFontCollectionLoader *collectionLoader, "
+        "const void *collectionKey, UINT32 collectionKeySize, IDWriteFontCollection **fontCollection)",
+        "HRESULT RegisterFontCollectionLoader(IDWriteFontCollectionLoader *fontCollectionLoader)",
+        "HRESULT UnregisterFontCollectionLoader(IDWriteFontCollectionLoader *fontCollectionLoader)",
+        "HRESULT CreateFontFileReference(const WCHAR *filePath, const FILETIME *lastWriteTime, "
+        "IDWriteFontFile **fontFile)",
+        "HRESULT CreateCustomFontFileReference(const void *fontFileReferenceKey, UINT32 fontFileReferenceKeySize, "
+        "IDWriteFontFileLoader *fontFileLoader, IDWriteFontFile **fontFile)",
+        "HRESULT CreateFontFace(DWRITE_FONT_FACE_TYPE fontFaceType, UINT32 numberOfFiles, "
+        "IDWriteFontFile *const *fontFiles, UINT32 faceIndex, DWRITE_FONT_SIMULATIONS fontFaceSimulationFlags, "
+        "IDWriteFontFace **fontFace)",
+        "HRESULT CreateRenderingParams(IDWriteRenderingParams **renderingParams)",
+        "HRESULT CreateMonitorRenderingParams(HMONITOR monitor, IDWriteRenderingParams **renderingParams)",
+        "HRESULT CreateCustomRenderingParams(FLOAT gamma, FLOAT enhancedContrast, FLOAT clearTypeLevel, "
+        "DWRITE_PIXEL_GEOMETRY pixelGeometry, DWRITE_RENDERING_MODE renderingMode, "
+        "IDWriteRenderingParams **renderingParams)",
+        "HRESULT RegisterFontFileLoader(IDWriteFontFileLoader *fontFileLoader)",
+        "HRESULT UnregisterFontFileLoader(IDWriteFontFileLoader *fontFileLoader)",
+        "HRESULT CreateTextFormat(const WCHAR *fontFamilyName, IDWriteFontCollection *fontCollection, "
+        "DWRITE_FONT_WEIGHT fontWeight, DWRITE_FONT_STYLE fontStyle, DWRITE_FONT_STRETCH fontStretch, "
+        "FLOAT fontSize, const WCHAR *localeName, IDWriteTextFormat **textFormat)",
+        "HRESULT CreateTypography(IDWriteTypography **typography)",
+        "HRESULT GetGdiInterop(IDWriteGdiInterop **gdiInterop)",
+        "HRESULT CreateTextLayout(const WCHAR *string, UINT32 stringLength, IDWriteTextFormat *textFormat, "
+        "FLOAT maxWidth, FLOAT maxHeight, IDWriteTextLayout **textLayout)",
+        "HRESULT CreateGdiCompatibleTextLayout(const WCHAR *string, UINT32 stringLength, "
+        "IDWriteTextFormat *textFormat, FLOAT layoutWidth, FLOAT layoutHeight, FLOAT pixelsPerDip, "
+        "const DWRITE_MATRIX *transform, BOOL useGdiNatural, IDWriteTextLayout **textLayout)",
+        "HRESULT CreateEllipsisTrimmingSign(IDWriteTextFormat *textFormat, IDWriteInlineObject **trimmingSign)",
+        "HRESULT CreateTextAnalyzer(IDWriteTextAnalyzer **textAnalyzer)",
+        "HRESULT CreateNumberSubstitution(DWRITE_NUMBER_SUBSTITUTION_METHOD substitutionMethod, "
+        "const WCHAR *localeName, BOOL ignoreUserOverride, IDWriteNumberSubstitution **numberSubstitution)",
+        "HRESULT CreateGlyphRunAnalysis(const DWRITE_GLYPH_RUN *glyphRun, FLOAT pixelsPerDip, "
+        "const DWRITE_MATRIX *transform, DWRITE_RENDERING_MODE renderingMode, "
+        "DWRITE_MEASURING_MODE measuringMode, FLOAT baselineOriginX, FLOAT baselineOriginY, "
+        "IDWriteGlyphRunAnalysis **glyphRunAnalysis)",
+    ]),
+]
+
+
 def split_params(text):
     """Splits a parameter list at the commas that are not in brackets."""
     out, depth, cur = [], 0, ""
@@ -330,7 +661,7 @@ def split_params(text):
 def parse(method):
     """Gives (type, aggregate, name, params) of a method text. Each
     parameter is (declaration, default or None)."""
-    m = re.match(r"\s*(&?)([\w ]+?\**)\s*(\w+)\((.*)\)\s*$", method)
+    m = re.match(r"\s*(&?)([\w ]+?\**)\s*\^?(\w+)\((.*)\)\s*$", method)
     if not m:
         sys.exit("bad method: " + method)
     agg, typ, name, ptext = m.groups()
@@ -342,6 +673,18 @@ def parse(method):
         else:
             params.append((p, None))
     return typ.strip(), agg == "&", name, params
+
+
+def overrides(method):
+    """Tells if a method replaces a method of a base interface with the
+    same name (its name starts with '^')."""
+    return re.search(r"\^\w+\(", method) is not None
+
+
+def field(iface, method):
+    """Gives the name of the vtable entry of a method of iface."""
+    name = parse(method)[2]
+    return "%s_%s" % (iface, name) if overrides(method) else name
 
 
 def param_name(decl):
@@ -391,6 +734,9 @@ def emit(table):
         o.append("#if defined(__cplusplus) && !defined(CINTERFACE)")
         o.append("interface %s : public %s {" % (name, base))
         for mt in methods:
+            if overrides(mt):
+                o.append("  using %s::%s;" % (base, parse(mt)[2]))
+        for mt in methods:
             typ, agg, mname, params = parse(mt)
             decls = ", ".join(d + (" = " + v if v else "") for d, v in params)
             if agg:
@@ -418,25 +764,32 @@ def emit(table):
                     ps.append("%s *__ret" % typ)
                 ps += [d for d, _ in params]
                 rt = typ + " *" if agg else typ + " "
-                o.append("  %s(STDMETHODCALLTYPE *%s)(%s);" % (rt, mname, ", ".join(ps)))
+                o.append("  %s(STDMETHODCALLTYPE *%s)(%s);" % (rt, field(iname, mt), ", ".join(ps)))
         o.append("} %sVtbl;" % name)
         o.append("interface %s {" % name)
         o.append("  const %sVtbl *lpVtbl;" % name)
         o.append("};")
         o.append("#ifdef COBJMACROS")
+        last = {}
+        for iname, _, _, ms in chain(table, name):
+            for mt in ms:
+                last[parse(mt)[2]] = iname
         for iname, _, _, ms in chain(table, name):
             for mt in ms:
                 typ, agg, mname, params = parse(mt)
+                if last[mname] != iname:
+                    continue
+                fname = field(iname, mt)
                 names = [param_name(d) for d, _ in params]
                 if agg:
                     ps = ", ".join(["%s *This" % name] + [d for d, _ in params])
                     o.append("static inline %s %s_%s(%s) {" % (typ, name, mname, ps))
                     o.append("  %s __ret;" % typ)
-                    o.append("  return *This->lpVtbl->%s(%s);" % (mname, ", ".join(["This", "&__ret"] + names)))
+                    o.append("  return *This->lpVtbl->%s(%s);" % (fname, ", ".join(["This", "&__ret"] + names)))
                     o.append("}")
                 else:
                     a = ", ".join(["This"] + names)
-                    o.append("#define %s_%s(%s) (This)->lpVtbl->%s(%s)" % (name, mname, a, mname, a))
+                    o.append("#define %s_%s(%s) (This)->lpVtbl->%s(%s)" % (name, mname, a, fname, a))
         o.append("#endif")
         o.append("#endif")
         o.append("")
@@ -488,9 +841,45 @@ CLASSES = {
 }
 
 
+
+def one(iface, base_chain, pre):
+    """Gives the prefixes of a class whose methods all use one prefix."""
+    return dict((n, pre) for n in base_chain + [iface])
+
+
+# The classes of softgfx DirectWrite.
+DW_CLASSES = {
+    "src/d2d/dwrite_thunks_font.h": [
+        ("dwstream", "IDWriteFontFileStream", one("IDWriteFontFileStream", ["IUnknown"], "fs_")),
+        ("dwloader", "IDWriteLocalFontFileLoader",
+         one("IDWriteLocalFontFileLoader", ["IUnknown", "IDWriteFontFileLoader"], "lfl_")),
+        ("dwfile", "IDWriteFontFile", one("IDWriteFontFile", ["IUnknown"], "ff_")),
+        ("dwstrings", "IDWriteLocalizedStrings", one("IDWriteLocalizedStrings", ["IUnknown"], "ls_")),
+        ("dwface", "IDWriteFontFace", one("IDWriteFontFace", ["IUnknown"], "fc_")),
+    ],
+    "src/d2d/dwrite_thunks_coll.h": [
+        ("dwfont", "IDWriteFont", one("IDWriteFont", ["IUnknown"], "fn_")),
+        ("dwlist", "IDWriteFontList", one("IDWriteFontList", ["IUnknown"], "fl_")),
+        ("dwfamily", "IDWriteFontFamily", one("IDWriteFontFamily", ["IUnknown", "IDWriteFontList"], "fam_")),
+        ("dwcoll", "IDWriteFontCollection", one("IDWriteFontCollection", ["IUnknown"], "col_")),
+    ],
+    "src/d2d/dwrite_thunks_layout.h": [
+        ("dwformat", "IDWriteTextFormat", one("IDWriteTextFormat", ["IUnknown"], "tf_")),
+        ("dwlayout", "IDWriteTextLayout", one("IDWriteTextLayout", ["IUnknown", "IDWriteTextFormat"], "tl_")),
+        ("dwtypo", "IDWriteTypography", one("IDWriteTypography", ["IUnknown"], "ty_")),
+        ("dwinline", "IDWriteInlineObject", one("IDWriteInlineObject", ["IUnknown"], "el_")),
+    ],
+    "src/d2d/dwrite_thunks_factory.h": [
+        ("dwparams", "IDWriteRenderingParams", one("IDWriteRenderingParams", ["IUnknown"], "rp_")),
+        ("dwnumsub", "IDWriteNumberSubstitution", one("IDWriteNumberSubstitution", ["IUnknown"], "ns_")),
+        ("dwfactory", "IDWriteFactory", one("IDWriteFactory", ["IUnknown"], "dwf_")),
+    ],
+}
+
 def emit_thunks(table, classes, guard):
     """Gives the lines of a file of thunks and vtables."""
-    o = ["/* %s - the vtables of softgfx Direct2D objects." % guard.split("/")[-1], " *",
+    o = ["/* %s - the vtables of softgfx %s objects." % (guard.split("/")[-1],
+                                                      "DirectWrite" if "dwrite" in guard else "Direct2D"), " *",
          " * This file comes from tools/gen-d2d1.py. Do not change it by hand.", " *",
          " * Part of clang-retro softgfx.", " * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception", " */", ""]
     for cname, iface, prefixes in classes:
@@ -499,7 +888,9 @@ def emit_thunks(table, classes, guard):
             pre = prefixes[dname]
             for mt in ms:
                 typ, agg, mname, params = parse(mt)
-                tname = "%s_%s" % (cname, mname)
+                tname = "%s_%s" % (cname, field(dname, mt))
+                if overrides(mt):
+                    mname += "At"
                 ps = ["%s *This" % iface]
                 args = ["(%s *)This" % dname]
                 if agg:
@@ -525,8 +916,11 @@ def emit_thunks(table, classes, guard):
 def main():
     """Writes the headers and the vtables of the implementation."""
     write("include/d2d1.h", D2D1)
+    write("include/dwrite.h", DWRITE)
     for path, classes in CLASSES.items():
         open(path, "w").write("\n".join(emit_thunks(D2D1, classes, path)))
+    for path, classes in DW_CLASSES.items():
+        open(path, "w").write("\n".join(emit_thunks(DWRITE, classes, path)))
     return 0
 
 
