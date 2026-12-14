@@ -38,12 +38,12 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the packages
         uses: ./.github/actions/apt-install
         with:
           packages: gcc-multilib libx11-dev xvfb xauth xdotool
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
@@ -120,8 +120,8 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
@@ -149,8 +149,8 @@ jobs:
       matrix:
         arch: [x86_64, arm64]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
@@ -176,14 +176,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install DOSBox-X
         uses: ./.github/actions/apt-install
         with:
           packages: dosbox-x xvfb xauth imagemagick
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
@@ -274,7 +274,7 @@ jobs:
           cat ljoin.txt dhost.txt
           test $ok = 0
           grep -q "^dpchat: 5 messages" ljoin.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dos32-screenshots
@@ -285,7 +285,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install Wine
@@ -293,7 +293,7 @@ jobs:
         with:
           packages: wine wine32:i386 fonts-wine xvfb xauth imagemagick xdotool
           i386: "true"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
@@ -303,7 +303,7 @@ jobs:
       # wineboot makes the Wine prefix in about a minute. The cache keeps
       # it; a new key each week follows the Wine updates.
       - name: Restore the Wine prefix
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.wine
           key: wineprefix-v1-${{ runner.os }}-${{ steps.week.outputs.week }}
@@ -379,7 +379,7 @@ jobs:
           sh tools/run-wine.sh build-win95/tests/dwrite_test.exe "PASS dwrite"
           sh tools/run-wine.sh build-win95/tests/wic_test.exe "PASS wic"
           SHOT=shots/win95-d2ddemo.png SHOT_DELAY=4 sh tools/run-wine.sh build-win95/examples/d2ddemo.exe "d2ddemo: 1500 frames" 1500
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: win16-screenshots
@@ -390,12 +390,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/softgl
           path: softgl
