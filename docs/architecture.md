@@ -75,6 +75,21 @@ function: DirectDraw calls it before it uses the pixels, and the
 Direct3D device writes what it drew. Refer to
 [direct3d.md](direct3d.md).
 
+## Direct3D 8
+
+`src/d3d/core.c` and `src/d3d/coreres.c` are the core of Direct3D 8
+and 9. Their interface is `src/d3d/d3dcore.h`. It includes only
+`sgfx_win.h`, because the headers of Direct3D 7 and Direct3D 8 use the
+same names for different types. The core keeps a device of Direct3D 7
+and draws with it. A core object starts with its vtable, so the
+interface pointer of a version is the core object.
+
+`src/d3d8/` gives the interfaces of `d3d8.h` on the core. It keeps the
+states that the core does not have: the vertex shader, the streams,
+the indices and the shader constants. `tools/gen-d3d8.py` makes
+`include/d3d8.h` from the lists of the methods. Refer to
+[direct3d8.md](direct3d8.md).
+
 ## Direct3D retained mode
 
 `src/d3drm/` implements `d3drm.h` on the public Direct3D interfaces
@@ -178,6 +193,7 @@ systems that are not Windows.
 | `include/wing.h` | WinG 1.0 |
 | `include/ddraw.h` | DirectDraw of DirectX 3 to 7 |
 | `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
+| `include/d3d8.h`, `include/d3d8types.h`, `include/d3d8caps.h` | Direct3D 8 |
 | `include/d3drm.h`, `include/d3drmobj.h`, `include/d3drmdef.h`, `include/d3drmwin.h` | Direct3D retained mode of DirectX 3 to 7 |
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |

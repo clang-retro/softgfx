@@ -19,11 +19,11 @@
 | `IDirect3DExecuteBuffer` | Implemented, but `Validate` |
 | `IDirect3DViewport`, `IDirect3DMaterial`, `IDirect3DTexture` (DirectX 3) | Implemented, as the DirectX 5 interfaces |
 | `IDirect3D3` (DirectX 6) | Implemented. `EnumZBufferFormats` gives 16, 32 and 24 bits with 8 stencil bits. |
-| `IDirect3DDevice3` (DirectX 6) | Implemented, with 2 texture stages |
+| `IDirect3DDevice3` (DirectX 6) | Implemented, with 8 texture stages |
 | `IDirect3DViewport3`, `IDirect3DMaterial3` (DirectX 6) | Implemented. `SetBackgroundDepth2` gives `DDERR_UNSUPPORTED`. |
 | `IDirect3DVertexBuffer` (DirectX 6) | Implemented. The vertices are in system memory. |
 | `IDirect3D7` (DirectX 7) | Implemented |
-| `IDirect3DDevice7` (DirectX 7) | Implemented, with 2 texture stages and 6 user clip planes |
+| `IDirect3DDevice7` (DirectX 7) | Implemented, with 8 texture stages and 6 user clip planes |
 | `IDirect3DVertexBuffer7` (DirectX 7) | Implemented |
 
 ## How to get the interfaces
@@ -133,8 +133,7 @@ buffers of `IDirect3DDevice3` use a flexible vertex format (FVF).
 ### Texture stages
 
 - `SetTexture` and `SetTextureStageState` set 8 stages. softgfx draws
-  the first 2 stages. `ValidateDevice` gives
-  `D3DERR_TOOMANYOPERATIONS` when more stages are on.
+  all 8 stages in one pass (softgl has 8 texture units).
 - The operations are all the `D3DTOP_` operations, but the bump
   operations. `ValidateDevice` gives an error for a bump operation and
   for the argument `D3DTA_SPECULAR`.

@@ -22,6 +22,12 @@ sgl_context *d3d_gl_root(void) {
   return gl_root;
 }
 
+/* Gives the GL type for 0xAARRGGBB values with GL_BGRA. */
+GLenum d3d_gl_argb_type(void) {
+  static const uint32_t one = 1;
+  return *(const uint8_t *)&one ? GL_UNSIGNED_BYTE : GL_UNSIGNED_INT_8_8_8_8_REV;
+}
+
 /* Fills the primitive capabilities of softgfx. */
 static void prim_caps(D3DPRIMCAPS *p) {
   p->dwSize = sizeof(*p);

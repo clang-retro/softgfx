@@ -18,6 +18,14 @@ cc -Isoftgfx/include game.c softgfx/build/libsgfx-d3d.a softgfx/build/libsgfx-dd
   softgfx/build/libsgfx.a softgl/build/libsoftgl.a -lX11 -lm
 ```
 
+A Direct3D 8 program links `libsgfx-d3d8.a` before the Direct3D
+libraries:
+
+```sh
+cc -Isoftgfx/include game.c softgfx/build/libsgfx-d3d8.a softgfx/build/libsgfx-d3d.a \
+  softgfx/build/libsgfx-ddraw.a softgfx/build/libsgfx.a softgl/build/libsoftgl.a -lX11 -lm
+```
+
 A Direct3D retained mode program links `libsgfx-d3drm.a` before the
 Direct3D libraries:
 

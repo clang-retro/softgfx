@@ -98,7 +98,7 @@ static void upload(d3d_texture *t, int keyed) {
     }
   }
   glTexImage2D(GL_TEXTURE_2D, 0, (amask || keyed) ? GL_RGBA : GL_RGB, pw, ph, 0, GL_BGRA,
-               GL_UNSIGNED_INT_8_8_8_8_REV, buf);
+               d3d_gl_argb_type(), buf);
   free(buf);
 }
 

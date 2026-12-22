@@ -15,6 +15,7 @@
 
 #include "../ddraw/ddraw_int.h"
 #include "../../include/d3d.h"
+#include "d3dcore.h"
 
 /* softgl uses the C calling convention on all systems. windows.h sets
  * APIENTRY to __stdcall, so set it to nothing while the GL headers are
@@ -44,17 +45,23 @@ typedef struct d3d_vbuf d3d_vbuf;
 typedef struct d3d_vsrc d3d_vsrc;
 typedef struct d3d_sblock d3d_sblock;
 
-/* The number of render states (D3DRENDERSTATE_CLIPPLANEENABLE + 1). */
-#define D3D_NUM_RS 153
+/* The number of render states: D3DRS_BLENDOPALPHA of Direct3D 9 + 1.
+ * DirectX 7 uses the first 153; Direct3D 8 and 9 (d3dcore.h) use the
+ * others. */
+#define D3D_NUM_RS 210
+/* The render states that DirectX 5 to 7 accept. */
+#define D3D_NUM_RS7 153
 /* The number of light states (D3DLIGHTSTATE_COLORVERTEX + 1). */
 #define D3D_NUM_LS 9
-/* The number of texture stages, and of their states
- * (D3DTSS_TEXTURETRANSFORMFLAGS + 1). */
+/* The number of texture stages, and of their states (D3DTSS_CONSTANT
+ * of Direct3D 9 + 1). DirectX 7 uses the first 25. */
 #define D3D_NUM_STAGES 8
-#define D3D_NUM_TSS 25
+#define D3D_NUM_TSS 33
+/* The texture stage states that DirectX 6 and 7 accept. */
+#define D3D_NUM_TSS7 25
 /* The number of texture stages that softgl can do at one time (its
  * texture units). */
-#define D3D_GL_STAGES 2
+#define D3D_GL_STAGES 8
 /* The number of lights that a viewport can use at one time. */
 #define D3D_MAX_LIGHTS 8
 /* The number of user clip planes (DirectX 7). */
@@ -65,6 +72,50 @@ typedef struct d3d_sblock d3d_sblock;
 #define D3D_MAX_LIGHT7 4096
 /* The largest texture that softgl accepts. */
 #define D3D_MAX_TEX 1024
+
+/* The states, operations and values of Direct3D 8 and 9 that d3dtypes.h
+ * does not have. The numbers are the numbers of d3d8types.h and
+ * d3d9types.h. */
+#define SGFX_RS_POINTSIZE 154
+#define SGFX_RS_POINTSIZE_MIN 155
+#define SGFX_RS_POINTSPRITEENABLE 156
+#define SGFX_RS_POINTSCALEENABLE 157
+#define SGFX_RS_POINTSCALE_A 158
+#define SGFX_RS_MULTISAMPLEANTIALIAS 161
+#define SGFX_RS_MULTISAMPLEMASK 162
+#define SGFX_RS_PATCHSEGMENTS 164
+#define SGFX_RS_POINTSIZE_MAX 166
+#define SGFX_RS_COLORWRITEENABLE 168
+#define SGFX_RS_BLENDOP 171
+#define SGFX_RS_POSITIONORDER 172
+#define SGFX_RS_NORMALORDER 173
+#define SGFX_RS_SCISSORTESTENABLE 174
+#define SGFX_RS_MINTESSELLATIONLEVEL 178
+#define SGFX_RS_MAXTESSELLATIONLEVEL 179
+#define SGFX_RS_CCW_STENCILFAIL 186
+#define SGFX_RS_CCW_STENCILZFAIL 187
+#define SGFX_RS_CCW_STENCILPASS 188
+#define SGFX_RS_CCW_STENCILFUNC 189
+#define SGFX_RS_COLORWRITEENABLE1 190
+#define SGFX_RS_BLENDFACTOR 193
+#define SGFX_RS_SEPARATEALPHABLENDENABLE 206
+#define SGFX_RS_SRCBLENDALPHA 207
+#define SGFX_RS_DESTBLENDALPHA 208
+#define SGFX_RS_BLENDOPALPHA 209
+#define SGFX_TSS_ADDRESSW 25
+#define SGFX_TSS_COLORARG0 26
+#define SGFX_TSS_ALPHAARG0 27
+#define SGFX_TSS_RESULTARG 28
+#define SGFX_TOP_MULTIPLYADD 25
+#define SGFX_TOP_LERP 26
+#define SGFX_TADDRESS_MIRRORONCE 5
+#define SGFX_BLEND_BLENDFACTOR 14
+#define SGFX_BLEND_INVBLENDFACTOR 15
+#define SGFX_BLENDOP_ADD 1
+#define SGFX_BLENDOP_SUBTRACT 2
+#define SGFX_BLENDOP_REVSUBTRACT 3
+#define SGFX_BLENDOP_MIN 4
+#define SGFX_BLENDOP_MAX 5
 
 /* The IDirect3D2 object of a DirectDraw object. */
 struct d3d_object {
@@ -142,6 +193,9 @@ struct d3d_device {
   int stage_mode;
   DWORD tss[D3D_NUM_STAGES][D3D_NUM_TSS];
   d3d_texture *stage_tex[D3D_NUM_STAGES]; /* one reference each */
+  /* The textures of Direct3D 8 and 9 (d3dcore.h), one reference each.
+   * A stage uses stage_x when it is not NULL, else stage_tex. */
+  d3dc_res *stage_x[D3D_NUM_STAGES];
   /* DirectX 7: the device keeps the viewport, the material and the
    * lights. dx7 is 1 for a device of IDirect3D7. */
   int dx7;
@@ -155,7 +209,14 @@ struct d3d_device {
   d3d_sblock **sblocks;
   DWORD nsblocks;
   d3d_sblock *rec; /* the block of BeginStateBlock, or NULL */
+  /* The functions of the state of a newer interface in a state block
+   * (d3dcore.h), or NULL. */
+  const d3dc_sb_ext *sb_ext;
+  void *sb_user;
 };
+
+/* The state of a newer interface in a state block (d3dcore.h). */
+typedef d3dc_sb_ext d3d_sb_ext;
 
 /* A viewport: IDirect3DViewport2. */
 struct d3d_viewport {
@@ -236,7 +297,9 @@ struct d3d_vsrc {
   int ntex;      /* the number of sets of texture coordinates */
   const BYTE *pos, *normal, *diffuse, *specular;
   DWORD pos_stride, normal_stride, diffuse_stride, specular_stride;
-  int nblend; /* the number of blend weights: they follow the position */
+  int nblend; /* the number of blend weights */
+  const BYTE *blend; /* the blend weights (after the position in an FVF) */
+  DWORD blend_stride;
   const BYTE *tex[D3DDP_MAXTEXCOORD];
   DWORD tex_stride[D3DDP_MAXTEXCOORD];
   int tex_dim[D3DDP_MAXTEXCOORD]; /* the number of values of each set */
@@ -260,6 +323,10 @@ extern const IDirect3DDevice7Vtbl d3d_dev7_vtbl;
 /* Makes the root softgl context if necessary, and gives it. All the
  * device contexts share its textures. Gives NULL on failure. */
 sgl_context *d3d_gl_root(void);
+/* Gives the GL type for 0xAARRGGBB values in memory with GL_BGRA. On a
+ * little-endian processor it is GL_UNSIGNED_BYTE, which softgl copies
+ * without floats (about 5 times faster than the packed type). */
+GLenum d3d_gl_argb_type(void);
 
 /* Makes the Direct3D object of dd. Gives the interface of the version
  * ver: 1 (IDirect3D), 2 (IDirect3D2), 3 (IDirect3D3) or 7
@@ -283,6 +350,20 @@ HRESULT d3d_device_draw(d3d_device *dev, D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, 
  * is not NULL). */
 HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
                             const WORD *idx, DWORD nidx, DWORD flags);
+
+/* d3d_device_draw_src with indices of isize bytes (2 or 4). */
+HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
+                           const void *idx, int isize, DWORD nidx, DWORD flags);
+
+/* The functions of the textures of Direct3D 8 and 9 (core.c). */
+
+/* Binds the texture t in the current texture unit and sends its pixels
+ * to softgl when they changed. Gives the GL target (GL_TEXTURE_2D,
+ * GL_TEXTURE_CUBE_MAP or GL_TEXTURE_3D) and sets *levels to the number
+ * of mipmap levels. */
+GLenum d3dc_res_bind(d3dc_res *t, int *levels);
+/* Adds and removes a reference of the texture t, when t is not NULL. */
+void d3dc_res_ref(d3dc_res *t, int add);
 
 /* Gives the size of one vertex of the format fvf, or 0 when the format
  * is not correct. */
@@ -355,6 +436,13 @@ DWORD d3d_device_ambient(const d3d_device *dev);
  * viewport of DirectX 7 or the full render target. Gives 0 when the
  * device has no viewport for 3D vertices. */
 int d3d_device_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp);
+
+/* Change a render state, a texture stage state or a texture of Direct3D
+ * 8 or 9 of dev, or of the state block that dev records (dx7.c). They
+ * accept all the states of D3D_NUM_RS and D3D_NUM_TSS. */
+HRESULT d3d_device_set_rs_rec(d3d_device *dev, DWORD t, DWORD v);
+HRESULT d3d_device_set_tss_rec(d3d_device *dev, DWORD stage, DWORD t, DWORD v);
+HRESULT d3d_device_set_xtex(d3d_device *dev, DWORD stage, d3dc_res *t);
 
 /* Frees the state blocks of dev. */
 void d3d_sblock_free_all(d3d_device *dev);

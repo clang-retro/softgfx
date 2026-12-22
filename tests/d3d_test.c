@@ -949,7 +949,7 @@ static void test_dx6(LPDIRECTDRAW dd) {
   memset(found_buf, 0, sizeof(found_buf));
   found->dwSize = sizeof(D3DFINDDEVICERESULT);
   CHECK(d3d->lpVtbl->FindDevice(d3d, &search, found) == D3D_OK);
-  CHECK(found->ddHwDesc.wMaxTextureBlendStages == 2);
+  CHECK(found->ddHwDesc.wMaxTextureBlendStages == 8);
   memset(found_buf, 0, sizeof(found_buf));
   found->dwSize = (DWORD)offsetof(D3DFINDDEVICERESULT, ddHwDesc) + 2 * D3DDEVICEDESCSIZE_V2;
   CHECK(d3d->lpVtbl->FindDevice(d3d, &search, found) == D3D_OK);
@@ -969,8 +969,8 @@ static void test_dx6(LPDIRECTDRAW dd) {
   memset(&hel, 0, sizeof(hel));
   hel.dwSize = sizeof(hel);
   CHECK(dev->lpVtbl->GetCaps(dev, &hw, &hel) == D3D_OK);
-  CHECK(hw.wMaxTextureBlendStages == 2 && hw.wMaxSimultaneousTextures == 2);
-  CHECK((hw.dwFVFCaps & D3DFVFCAPS_TEXCOORDCOUNTMASK) == 2);
+  CHECK(hw.wMaxTextureBlendStages == 8 && hw.wMaxSimultaneousTextures == 8);
+  CHECK((hw.dwFVFCaps & D3DFVFCAPS_TEXCOORDCOUNTMASK) == 8);
   CHECK(hw.dwStencilCaps & D3DSTENCILCAPS_REPLACE);
   CHECK(hw.dwTextureOpCaps & D3DTEXOPCAPS_DOTPRODUCT3);
   pf_count = 0;
@@ -1072,9 +1072,9 @@ static void test_dx6(LPDIRECTDRAW dd) {
   CHECK(dev->lpVtbl->ValidateDevice(dev, &passes) == D3D_OK && passes == 1);
   CHECK(rect3(dev, 0, 0, RT, RT, 0xFF0000FFUL) == D3D_OK);
   CHECK(pixel(rt, 10, 10) == 0xFFE0);
-  /* Three stages are too many for softgl. */
+  /* softgl has 8 texture units: three stages are one pass. */
   CHECK(dev->lpVtbl->SetTextureStageState(dev, 2, D3DTSS_COLOROP, D3DTOP_MODULATE) == D3D_OK);
-  CHECK(dev->lpVtbl->ValidateDevice(dev, &passes) == D3DERR_TOOMANYOPERATIONS);
+  CHECK(dev->lpVtbl->ValidateDevice(dev, &passes) == D3D_OK && passes == 1);
   CHECK(dev->lpVtbl->SetTextureStageState(dev, 2, D3DTSS_COLOROP, D3DTOP_DISABLE) == D3D_OK);
   CHECK(dev->lpVtbl->SetTextureStageState(dev, 1, D3DTSS_COLOROP, D3DTOP_DISABLE) == D3D_OK);
   CHECK(dev->lpVtbl->SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) == D3D_OK);
@@ -1258,7 +1258,7 @@ static HRESULT WINAPI count_devices7(LPSTR desc, LPSTR name, LPD3DDEVICEDESC7 d,
   (void)name;
   (void)ctx;
   CHECK(d->dwMaxActiveLights == 8 && d->wMaxUserClipPlanes == 6);
-  CHECK(d->wMaxTextureBlendStages == 2);
+  CHECK(d->wMaxTextureBlendStages == 8);
   if (same_guid(&d->deviceGUID, &IID_IDirect3DTnLHalDevice))
     CHECK(d->dwDevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT);
   dev7_count++;

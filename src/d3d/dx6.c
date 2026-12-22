@@ -327,7 +327,7 @@ static HRESULT STDMETHODCALLTYPE dev3_SetRenderTarget(IDirect3DDevice3 FAR *This
   dd_surface *s = DD_SURF(surf);
   if (!s)
     return DDERR_INVALIDPARAMS;
-  return d3d_dev2_vtbl.SetRenderTarget(D2(This), dd_surface_iface(s), flags);
+  return d3d_dev2_vtbl.SetRenderTarget(D2(This), &s->iface1, flags);
 }
 
 /* Gives the render target as IDirectDrawSurface4, with one more
@@ -638,7 +638,7 @@ static HRESULT STDMETHODCALLTYPE dev3_GetTextureStageState(IDirect3DDevice3 FAR 
                                                            D3DTEXTURESTAGESTATETYPE t,
                                                            LPDWORD v) {
   d3d_device *dev = DEV3(This);
-  if (!v || stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS)
+  if (!v || stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS7)
     return DDERR_INVALIDPARAMS;
   *v = dev->tss[stage][t];
   return D3D_OK;
@@ -648,6 +648,8 @@ static HRESULT STDMETHODCALLTYPE dev3_GetTextureStageState(IDirect3DDevice3 FAR 
 static HRESULT STDMETHODCALLTYPE dev3_SetTextureStageState(IDirect3DDevice3 FAR *This, DWORD stage,
                                                            D3DTEXTURESTAGESTATETYPE t, DWORD v) {
   d3d_device *dev = DEV3(This);
+  if (t >= D3D_NUM_TSS7)
+    return DDERR_INVALIDPARAMS;
   d3d_device_use_stages(dev);
   return d3d_device_set_tss(dev, stage, (DWORD)t, v);
 }

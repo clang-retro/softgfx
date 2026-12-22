@@ -1,6 +1,6 @@
 # softgfx documentation
 
-softgfx gives the APIs of WinG, DirectDraw, Direct3D (immediate mode and retained mode), DirectInput,
+softgfx gives the APIs of WinG, DirectDraw, Direct3D (immediate mode of DirectX 3 to 8 and retained mode), DirectInput,
 DirectSound, DirectPlay, Glide 2.x, Direct2D, DirectWrite and WIC on systems that do not have them. It does not use code from Microsoft, Wine or other
 implementations. All headers and all code are new.
 
@@ -15,6 +15,7 @@ implementations. All headers and all code are new.
 | [wing.md](wing.md) | The WinG library: what it does and its limits |
 | [directdraw.md](directdraw.md) | The DirectDraw library: what it does and its limits |
 | [direct3d.md](direct3d.md) | The Direct3D library: what it does and its limits |
+| [direct3d8.md](direct3d8.md) | The Direct3D 8 library: what it does and its limits |
 | [direct3drm.md](direct3drm.md) | The Direct3D retained mode library: what it does and its limits |
 | [directinput.md](directinput.md) | The DirectInput library: what it does and its limits |
 | [directsound.md](directsound.md) | The DirectSound library: what it does and its limits |
