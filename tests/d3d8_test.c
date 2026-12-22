@@ -311,6 +311,40 @@ static void test_textures(IDirect3DDevice8 *dev) {
   IDirect3DTexture8_Release(t);
 }
 
+/* Gives 1 when each channel of the colors a and b differs by at most 2. */
+static int near_color(DWORD a, DWORD b) {
+  int i;
+  for (i = 0; i < 24; i += 8) {
+    int d = (int)((a >> i) & 255) - (int)((b >> i) & 255);
+    if (d < -2 || d > 2)
+      return 0;
+  }
+  return 1;
+}
+
+/* Tests D3DTOP_MULTIPLYADD: arg1 + arg2 * arg0. */
+static void test_multiply_add(IDirect3DDevice8 *dev) {
+  tl_vertex v[4];
+  DWORD passes = 0;
+  quad(v, 0, 0, RT, RT, 0x808080);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_TEXTUREFACTOR, 0x00300000) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MULTIPLYADD) ==
+        D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG0, D3DTA_DIFFUSE) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_TFACTOR) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE) == D3D_OK);
+  CHECK(IDirect3DDevice8_ValidateDevice(dev, &passes) == D3D_OK && passes == 1);
+  CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) ==
+        D3D_OK);
+  /* 0x30 + 0x80 * 0x80 / 255 = 0x70 for red, 0x40 for green and blue. */
+  CHECK(near_color(back_pixel(dev, 10, 10), 0x704040));
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) ==
+        D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG0, D3DTA_CURRENT) == D3D_OK);
+}
+
 /* Tests a render target texture and CopyRects. */
 static void test_targets(IDirect3DDevice8 *dev) {
   IDirect3DTexture8 *t = NULL;
@@ -325,6 +359,15 @@ static void test_targets(IDirect3DDevice8 *dev) {
   IDirect3DTexture8_GetSurfaceLevel(t, 0, &lvl);
   IDirect3DDevice8_GetRenderTarget(dev, &old);
   IDirect3DDevice8_GetDepthStencilSurface(dev, &ds);
+  /* A near quad in the depth stencil surface of the back buffer. */
+  CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_ZENABLE, D3DZB_TRUE) == D3D_OK);
+  CHECK(IDirect3DDevice8_Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0, 1.0f, 0) ==
+        D3D_OK);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
+  quad(v, 0, 0, RT, RT, 0x00FF00);
+  v[0].z = v[1].z = v[2].z = v[3].z = 0.2f;
+  CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) ==
+        D3D_OK);
   CHECK(IDirect3DDevice8_SetRenderTarget(dev, lvl, NULL) == D3D_OK);
   CHECK(IDirect3DDevice8_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0x404040, 1.0f, 0) == D3D_OK);
   CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
@@ -340,6 +383,12 @@ static void test_targets(IDirect3DDevice8 *dev) {
     IDirect3DSurface8_Release(img);
   }
   CHECK(IDirect3DDevice8_SetRenderTarget(dev, old, ds) == D3D_OK);
+  /* The depth stencil surface kept its values: a far quad is hidden. */
+  quad(v, 0, 0, RT, RT, 0x0000FF);
+  CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) ==
+        D3D_OK);
+  CHECK(back_pixel(dev, 40, 40) == 0x00FF00);
+  CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_ZENABLE, D3DZB_FALSE) == D3D_OK);
   if (old)
     IDirect3DSurface8_Release(old);
   if (ds)
@@ -432,6 +481,7 @@ int main(void) {
     test_buffers(dev);
     test_declaration(dev);
     test_textures(dev);
+    test_multiply_add(dev);
     test_targets(dev);
     test_state_blocks(dev);
     test_misc(dev);

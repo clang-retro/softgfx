@@ -152,6 +152,7 @@ static void free_surface(dd_surface *s) {
       s->dd->primary = NULL;
   }
   sgfx_big_free(s->mem);
+  sgfx_big_free(s->depth_mem);
   free(s);
 }
 

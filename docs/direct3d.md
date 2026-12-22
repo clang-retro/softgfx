@@ -103,7 +103,9 @@ DirectDraw before `main` starts. The compiler must be GCC or Clang.
   `EndScene`. DirectDraw also tells the device to write the shadow
   buffer before `Lock`, `Blt`, `BltFast` and `Flip` of the render
   target.
-- The Z-buffer surface keeps no depth values. softgl keeps the depth
+- Each Z-buffer keeps its depth and stencil values in memory that
+  softgl draws into, so the values stay when the render target
+  changes. The pixels of a lock of the Z-buffer surface are not these
   values. Do not lock the Z-buffer surface to read or write depth
   values.
 - Direct3D is not available for Windows 3.x. Its programs have no
