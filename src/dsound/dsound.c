@@ -52,6 +52,8 @@ static DWORD WINAPI ds_thread(LPVOID arg) {
 }
 #endif
 
+void (*ds_before_mix)(void);
+
 /* Locks the state (Win32) and mixes the sound. */
 void ds_enter(void) {
 #if defined(_WIN32)
@@ -228,6 +230,8 @@ void ds_update(void) {
   if (!ds_dev.users || !ds_dev.open || ds_dev.in_update)
     return;
   ds_dev.in_update = 1;
+  if (ds_before_mix)
+    ds_before_mix();
   for (b = ds_dev.buffers; b; b = b->next)
     if (b->playing && !b->draining && (b->flags & DSBCAPS_CTRL3D))
       ds3d_update(b);

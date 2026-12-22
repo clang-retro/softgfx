@@ -168,7 +168,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
       - name: Build softgl and the tests
         run: |
-          cc="clang-18 --target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk"
+          # The SDK directory was MacOSX11.sdk in older nightlies; it is MacOSX.sdk now.
+          sdk=$(ls -d "$CLANG_RETRO"/macos11/MacOSX*.sdk | head -n 1)
+          cc="clang-18 --target=${{ matrix.arch }}-apple-macos11 -isysroot $sdk"
           make -C softgl -j"$(nproc)" NURBS=0 OUT=build-macos CC="$cc" AR=llvm-ar-18 CFLAGS="-O2" \
             build-macos/libsoftgl.a
           make -j"$(nproc)" tests BACKEND=memory EXE= OUT=build-macos SOFTGL=softgl \
@@ -203,7 +205,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput dsound d3d d3drm glide dplay dplay8 d2d dwrite wic; do
+          for t in core ddraw wing dinput dsound dmusic d3d d3drm glide dplay dplay8 d2d dwrite wic; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X
