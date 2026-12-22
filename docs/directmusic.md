@@ -1,8 +1,8 @@
 # DirectMusic
 
 `libsgfx-dmusic.a` implements the core layer of DirectMusic of DirectX 6,
-7 and 8: the ports, the buffers, the clocks and the downloads of DLS
-instruments. The headers are `include/dmusicc.h`, `include/dmusbuff.h`,
+7 and 8: the ports, the buffers, the clocks, the DLS collections and the
+downloads of DLS instruments. The headers are `include/dmusicc.h`, `include/dmusbuff.h`,
 `include/dmdls.h`, `include/dls1.h`, `include/dls2.h` and
 `include/dmerror.h`. The library has a software synthesizer. It plays
 the music through DirectSound, so a program also links
@@ -17,7 +17,9 @@ the music through DirectSound, so a program also links
 | `IDirectMusicPort` | DirectX 6 | The software synthesizer. |
 | `IDirectMusicPortDownload` | DirectX 6 | On the port. |
 | `IDirectMusicDownload` | DirectX 6 | From `AllocateBuffer`. |
-| `IDirectMusicDownloadedInstrument` | DirectX 6 | Declared. `DownloadInstrument` gives `E_NOTIMPL`. |
+| `IDirectMusicCollection` | DirectX 6 | A DLS file (level 1 or level 2). Also `IPersistStream`. |
+| `IDirectMusicInstrument` | DirectX 6 | From `GetInstrument`. |
+| `IDirectMusicDownloadedInstrument` | DirectX 6 | From `DownloadInstrument`. |
 | `IDirectMusicBuffer` | DirectX 6 | From `CreateMusicBuffer`. |
 | `IReferenceClock` | DirectX 6 | The master clock and the latency clock. |
 
@@ -30,7 +32,8 @@ softgfx has no COM registry and no `CoCreateInstance`. Use
     SgfxDirectMusicCreate(&CLSID_DirectMusic, &IID_IDirectMusic8,
                           (void **)&dm);
 
-The function gives `CLASS_E_CLASSNOTAVAILABLE` for other classes.
+`CLSID_DirectMusicCollection` gives an empty collection. The function
+gives `CLASS_E_CLASSNOTAVAILABLE` for other classes.
 
 ## How to play notes
 
@@ -78,6 +81,28 @@ connections of DLS level 2 have no effect. An ID that is downloaded
 again gives `DMUS_E_ALREADY_DOWNLOADED`. `Unload` stops the voices that
 use the instrument or the wave.
 
+## The collections
+
+1. Call `SgfxDirectMusicCreate` with `CLSID_DirectMusicCollection`.
+2. Get `IPersistStream` and call `Load` with a stream on a DLS file.
+   The collection reads the whole file and keeps a copy.
+3. Call `GetInstrument` with a patch, or `EnumInstrument` to find the
+   patches and the names.
+4. Call `SetPatch` on the instrument to play it with a different patch.
+5. Call `DownloadInstrument` on the port. Note ranges limit the regions
+   (and thus the waves) that go to the port.
+
+The collection converts the instrument to a DLS level 2 download and
+each wave to a wave download. A port downloads each wave of a
+collection one time: the instruments that use it share it. The port
+unloads the wave when the last of these instruments unloads.
+
+The release of the last reference to a downloaded instrument does not
+unload it. Call `UnloadInstrument`. A downloaded instrument does not
+need its collection: release the collection when you want.
+
+`IPersistStream::Save` and `GetSizeMax` give `E_NOTIMPL`.
+
 ## The built-in instruments
 
 softgfx does not use `gm.dls` from Microsoft, and it does not include
@@ -111,8 +136,8 @@ The time increases linearly with the rate and the number of voices.
 
 - No reverb, no chorus and no DLS level 2 filter.
 - No `IDirectMusicPort8`, no waves on the port and no audio paths.
-- `DownloadInstrument` gives `E_NOTIMPL`. The collections, the loader
-  and the performance layer (`dmusici.h`) are part 2 of milestone 14.
+- The loader and the performance layer (`dmusici.h`) are part 2 of
+  milestone 14. Until then, load a collection through `IPersistStream`.
 - The clocks have no `AdvisePeriodic` or `AdviseTime`.
 - No `IKsControl` and no GS sysex messages for the drum parts.
 - There is one port: the software synthesizer. There are no MIDI input

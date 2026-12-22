@@ -1,6 +1,7 @@
 /* dmusic_test.c - tests of DirectMusic: the synthesizer, the downloads
- * of DLS instruments and waves, the buffers, the clocks and the port
- * with the test sound device of the memory back end.
+ * of DLS instruments and waves, the buffers, the clocks, the port
+ * with the test sound device of the memory back end, and the DLS
+ * collections.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -424,7 +425,7 @@ static void test_port(void) {
   const short *out;
   dl_builder *b = (dl_builder *)malloc(sizeof(dl_builder));
 
-  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusicCollection, &IID_IDirectMusic, (void **)&dm) ==
+  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusicSynth, &IID_IDirectMusic, (void **)&dm) ==
         (HRESULT)0x80040111L);
   CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusic, &IID_IDirectMusic, (void **)&dm7) == S_OK);
   if (!dm7 || !b)
@@ -544,10 +545,391 @@ static void test_port(void) {
   free(b);
 }
 
+/* ---- Collections ---- */
+
+/* A RIFF file that is being written. */
+typedef struct riff_writer {
+  BYTE buf[4096];
+  DWORD n;
+  DWORD open[8]; /* the size fields of the open chunks */
+  int depth;
+} riff_writer;
+
+/* Writes a little-endian value. */
+static void put(riff_writer *w, DWORD v, int bytes) {
+  int i;
+  for (i = 0; i < bytes; i++)
+    w->buf[w->n++] = (BYTE)(v >> (8 * i));
+}
+
+/* Starts a chunk; a list when type is not 0. */
+static void ck_begin(riff_writer *w, DWORD id, DWORD type) {
+  put(w, id, 4);
+  w->open[w->depth++] = w->n;
+  put(w, 0, 4);
+  if (type)
+    put(w, type, 4);
+}
+
+/* Ends the last chunk that started. */
+static void ck_end(riff_writer *w) {
+  DWORD at = w->open[--w->depth], size = w->n - at - 4, i;
+  for (i = 0; i < 4; i++)
+    w->buf[at + i] = (BYTE)(size >> (8 * i));
+  if (size & 1)
+    w->buf[w->n++] = 0;
+}
+
+/* Writes an rgnh chunk. */
+static void put_rgnh(riff_writer *w, int lo, int hi, int dls2) {
+  ck_begin(w, FOURCC_RGNH, 0);
+  put(w, (DWORD)lo, 2), put(w, (DWORD)hi, 2), put(w, 0, 2), put(w, 127, 2);
+  put(w, 0, 2), put(w, 0, 2);
+  if (dls2)
+    put(w, 0, 2);
+  ck_end(w);
+}
+
+/* Writes a wsmp chunk with the unity note and, when loop is not 0, a
+ * forward loop of loop samples. */
+static void put_wsmp(riff_writer *w, int unity, DWORD loop) {
+  ck_begin(w, FOURCC_WSMP, 0);
+  put(w, 20, 4), put(w, (DWORD)unity, 2), put(w, 0, 2), put(w, 0, 4), put(w, 0, 4);
+  put(w, loop ? 1 : 0, 4);
+  if (loop)
+    put(w, 16, 4), put(w, 0, 4), put(w, 0, 4), put(w, loop, 4);
+  ck_end(w);
+}
+
+/* Writes a wlnk chunk for the pool index. */
+static void put_wlnk(riff_writer *w, DWORD pool) {
+  ck_begin(w, FOURCC_WLNK, 0);
+  put(w, 0, 2), put(w, 0, 2), put(w, 1, 4), put(w, pool, 4);
+  ck_end(w);
+}
+
+/* Writes an articulation list with one connection that sets the release
+ * time. */
+static void put_art(riff_writer *w, int dls2) {
+  ck_begin(w, DM_FOURCC_LIST, dls2 ? FOURCC_LAR2 : FOURCC_LART);
+  ck_begin(w, dls2 ? FOURCC_ART2 : FOURCC_ART1, 0);
+  put(w, 8, 4), put(w, 1, 4);
+  put(w, CONN_SRC_NONE, 2), put(w, CONN_SRC_NONE, 2), put(w, CONN_DST_EG1_RELEASETIME, 2);
+  put(w, CONN_TRN_NONE, 2), put(w, (DWORD)(-1200L * 65536L), 4); /* about 0.5 s */
+  ck_end(w);
+  ck_end(w);
+}
+
+/* Writes a DLS file: "Sine" (DLS level 1, program 5, a 16-bit sine wave
+ * of 441 Hz at the unity note 69) and "Kit" (DLS level 2, a drum kit:
+ * key 36 plays an 8-bit wave, key 38 plays the sine wave). */
+static DWORD make_dls(riff_writer *w) {
+  DWORD cues, pool, wave0, wave1;
+  int i;
+  w->n = 0;
+  w->depth = 0;
+  ck_begin(w, DM_FOURCC_RIFF, FOURCC_DLS);
+  ck_begin(w, FOURCC_COLH, 0);
+  put(w, 2, 4);
+  ck_end(w);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_LINS);
+  /* Sine */
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_INS);
+  ck_begin(w, FOURCC_INSH, 0);
+  put(w, 1, 4), put(w, 0, 4), put(w, 5, 4);
+  ck_end(w);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_LRGN);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_RGN);
+  put_rgnh(w, 0, 127, 0);
+  put_wsmp(w, 69, 100);
+  put_wlnk(w, 0);
+  ck_end(w);
+  ck_end(w);
+  put_art(w, 0);
+  ck_begin(w, DM_FOURCC_LIST, mmioFOURCC('I', 'N', 'F', 'O'));
+  ck_begin(w, mmioFOURCC('I', 'N', 'A', 'M'), 0);
+  put(w, 'S', 1), put(w, 'i', 1), put(w, 'n', 1), put(w, 'e', 1), put(w, 0, 1);
+  ck_end(w);
+  ck_end(w);
+  ck_end(w);
+  /* Kit */
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_INS);
+  ck_begin(w, FOURCC_INSH, 0);
+  put(w, 2, 4), put(w, F_INSTRUMENT_DRUMS, 4), put(w, 0, 4);
+  ck_end(w);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_LRGN);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_RGN2);
+  put_rgnh(w, 36, 36, 1);
+  put_wlnk(w, 1);
+  put_art(w, 1);
+  ck_end(w);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_RGN2);
+  put_rgnh(w, 38, 38, 1);
+  put_wsmp(w, 38, 100);
+  put_wlnk(w, 0);
+  ck_end(w);
+  ck_end(w);
+  ck_end(w);
+  ck_end(w);
+  /* The pool table: the offsets come after the wave pool. */
+  ck_begin(w, FOURCC_PTBL, 0);
+  put(w, 8, 4), put(w, 2, 4);
+  cues = w->n;
+  put(w, 0, 4), put(w, 0, 4);
+  ck_end(w);
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_WVPL);
+  pool = w->n;
+  wave0 = w->n - pool;
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_wave);
+  ck_begin(w, mmioFOURCC('f', 'm', 't', ' '), 0);
+  put(w, WAVE_FORMAT_PCM, 2), put(w, 1, 2), put(w, 44100, 4), put(w, 88200, 4), put(w, 2, 2);
+  put(w, 16, 2);
+  ck_end(w);
+  ck_begin(w, mmioFOURCC('d', 'a', 't', 'a'), 0);
+  for (i = 0; i < 100; i++)
+    put(w, (DWORD)(WORD)(dm_sine[(i * 256 / 100) & 255] / 2), 2);
+  ck_end(w);
+  ck_end(w);
+  wave1 = w->n - pool;
+  ck_begin(w, DM_FOURCC_LIST, FOURCC_wave);
+  ck_begin(w, mmioFOURCC('f', 'm', 't', ' '), 0);
+  put(w, WAVE_FORMAT_PCM, 2), put(w, 1, 2), put(w, 22050, 4), put(w, 22050, 4), put(w, 1, 2);
+  put(w, 8, 2);
+  ck_end(w);
+  put_wsmp(w, 36, 50);
+  ck_begin(w, mmioFOURCC('d', 'a', 't', 'a'), 0);
+  for (i = 0; i < 101; i++) /* an odd size: a pad byte follows */
+    put(w, (DWORD)((i % 50) < 25 ? 192 : 64), 1);
+  ck_end(w);
+  ck_end(w);
+  ck_end(w);
+  ck_end(w);
+  for (i = 0; i < 4; i++) {
+    w->buf[cues + i] = (BYTE)(wave0 >> (8 * i));
+    w->buf[cues + 4 + i] = (BYTE)(wave1 >> (8 * i));
+  }
+  return w->n;
+}
+
+/* A stream on bytes in memory (only Read operates). */
+typedef struct mem_stream {
+  IStream iface;
+  const BYTE *data;
+  ULONG size, at;
+} mem_stream;
+
+static HRESULT STDMETHODCALLTYPE ms_QueryInterface(IStream *This, REFIID iid, void **out) {
+  (void)iid;
+  *out = This;
+  return S_OK;
+}
+static ULONG STDMETHODCALLTYPE ms_AddRef(IStream *This) {
+  (void)This;
+  return 1;
+}
+static ULONG STDMETHODCALLTYPE ms_Release(IStream *This) {
+  (void)This;
+  return 1;
+}
+static HRESULT STDMETHODCALLTYPE ms_Read(IStream *This, void *pv, ULONG cb, ULONG *got) {
+  mem_stream *s = (mem_stream *)(void *)This;
+  ULONG n = s->size - s->at < cb ? s->size - s->at : cb;
+  memcpy(pv, s->data + s->at, n);
+  s->at += n;
+  if (got)
+    *got = n;
+  return n == cb ? S_OK : S_FALSE;
+}
+static HRESULT STDMETHODCALLTYPE ms_Write(IStream *This, const void *pv, ULONG cb, ULONG *n) {
+  (void)This, (void)pv, (void)cb, (void)n;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Seek(IStream *This, LARGE_INTEGER d, DWORD o,
+                                         ULARGE_INTEGER *at) {
+  (void)This, (void)d, (void)o, (void)at;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_SetSize(IStream *This, ULARGE_INTEGER n) {
+  (void)This, (void)n;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_CopyTo(IStream *This, IStream *to, ULARGE_INTEGER cb,
+                                           ULARGE_INTEGER *r, ULARGE_INTEGER *w) {
+  (void)This, (void)to, (void)cb, (void)r, (void)w;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Commit(IStream *This, DWORD f) {
+  (void)This, (void)f;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Revert(IStream *This) {
+  (void)This;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Lock(IStream *This, ULARGE_INTEGER o, ULARGE_INTEGER cb,
+                                         DWORD t) {
+  (void)This, (void)o, (void)cb, (void)t;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Stat(IStream *This, STATSTG *st, DWORD f) {
+  (void)This, (void)st, (void)f;
+  return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE ms_Clone(IStream *This, IStream **out) {
+  (void)This, (void)out;
+  return E_NOTIMPL;
+}
+static const IStreamVtbl ms_vtbl = {ms_QueryInterface, ms_AddRef,  ms_Release, ms_Read,   ms_Write,
+                                    ms_Seek,           ms_SetSize, ms_CopyTo,  ms_Commit, ms_Revert,
+                                    ms_Lock,           ms_Lock,    ms_Stat,    ms_Clone};
+
+/* Gives the number of the waves of a port, and the uses of the first. */
+static int port_waves(dm_port *p, int *refs) {
+  dm_pwave *w;
+  int n = 0;
+  *refs = p->waves ? p->waves->refs : 0;
+  for (w = p->waves; w; w = w->next)
+    n++;
+  return n;
+}
+
+/* Tests the collections and DownloadInstrument. */
+static void test_collection(void) {
+  riff_writer *w = (riff_writer *)malloc(sizeof(riff_writer));
+  IDirectMusic8 *dm = NULL;
+  IDirectMusicPort *port = NULL;
+  IDirectMusicCollection *coll = NULL;
+  IPersistStream *ps = NULL;
+  IDirectMusicInstrument *sine = NULL, *kit = NULL, *bad = NULL;
+  IDirectMusicDownloadedInstrument *dsine = NULL, *dkit = NULL, *dnone = NULL, *dkit2 = NULL;
+  DMUS_PORTPARAMS params;
+  DMUS_NOTERANGE range;
+  mem_stream ms;
+  CLSID clsid;
+  WCHAR name[8];
+  DWORD patch, size;
+  dm_port *p;
+  short *f;
+  int refs;
+
+  if (!w)
+    return;
+  size = make_dls(w);
+  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusicCollection, &IID_IDirectMusicCollection,
+                              (void **)&coll) == S_OK);
+  if (!coll) {
+    free(w);
+    return;
+  }
+  CHECK(IDirectMusicCollection_QueryInterface(coll, &IID_IPersistStream, (void **)&ps) == S_OK);
+  CHECK(ps->lpVtbl->GetClassID(ps, &clsid) == S_OK &&
+        dm_guid_equal(&clsid, &CLSID_DirectMusicCollection));
+  /* A stream that is not a DLS file. */
+  ms.iface.lpVtbl = &ms_vtbl;
+  ms.data = (const BYTE *)"RIFF\4\0\0\0WAVE";
+  ms.size = 12;
+  ms.at = 0;
+  CHECK(ps->lpVtbl->Load(ps, &ms.iface) == DMUS_E_NOTADLSCOL);
+  ms.data = w->buf;
+  ms.size = size;
+  ms.at = 0;
+  CHECK(ps->lpVtbl->Load(ps, &ms.iface) == S_OK);
+  ps->lpVtbl->Release(ps);
+
+  /* The instruments. */
+  CHECK(IDirectMusicCollection_EnumInstrument(coll, 0, &patch, name, 8) == S_OK && patch == 5 &&
+        name[0] == 'S' && name[3] == 'e' && name[4] == 0);
+  CHECK(IDirectMusicCollection_EnumInstrument(coll, 0, &patch, name, 3) == S_OK && name[2] == 0);
+  CHECK(IDirectMusicCollection_EnumInstrument(coll, 1, &patch, NULL, 0) == S_OK &&
+        patch == F_INSTRUMENT_DRUMS);
+  CHECK(IDirectMusicCollection_EnumInstrument(coll, 2, &patch, NULL, 0) == S_FALSE);
+  CHECK(IDirectMusicCollection_GetInstrument(coll, 6, &bad) == DMUS_E_INVALIDPATCH && !bad);
+  CHECK(IDirectMusicCollection_GetInstrument(coll, 5, &sine) == S_OK);
+  CHECK(IDirectMusicCollection_GetInstrument(coll, F_INSTRUMENT_DRUMS, &kit) == S_OK);
+  if (!sine || !kit) {
+    IDirectMusicCollection_Release(coll);
+    free(w);
+    return;
+  }
+  CHECK(IDirectMusicInstrument_SetPatch(sine, 0x80000000UL | 0x800000UL) == DMUS_E_INVALIDPATCH);
+  CHECK(IDirectMusicInstrument_SetPatch(sine, 0x000107) == S_OK); /* bank LSB 1, program 7 */
+  CHECK(IDirectMusicInstrument_GetPatch(sine, &patch) == S_OK && patch == 0x000107);
+
+  /* The downloads to a port. */
+  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusic, &IID_IDirectMusic8, (void **)&dm) == S_OK);
+  memset(&params, 0, sizeof(params));
+  params.dwSize = sizeof(params);
+  CHECK(dm && IDirectMusic8_CreatePort(dm, &GUID_NULL_TEST, &params, &port, NULL) == S_OK);
+  if (!port) {
+    free(w);
+    return;
+  }
+  p = DM_CONTAINER(port, dm_port, iface);
+  CHECK(IDirectMusicPort_DownloadInstrument(port, sine, &dsine, NULL, 0) == S_OK && dsine);
+  CHECK(port_waves(p, &refs) == 1 && refs == 1);
+  CHECK(IDirectMusicPort_DownloadInstrument(port, kit, &dkit, NULL, 0) == S_OK && dkit);
+  CHECK(port_waves(p, &refs) == 2);
+  IDirectMusicInstrument_Release(kit);
+
+  /* Sine plays at bank LSB 1, program 7. */
+  midi(p->synth, 0xB0, 32, 1);
+  midi(p->synth, 0xC0, 7, 0);
+  midi(p->synth, 0x90, 69, 127);
+  f = render(p->synth, RATE / 4);
+  CHECK(f && close_to(frequency(f, RATE / 4), 441, 2));
+  free(f);
+  midi(p->synth, 0x80, 69, 0);
+  dm_synth_reset(p->synth);
+  /* The kit plays on channel 10: an 8-bit wave and the shared wave. */
+  midi(p->synth, 0x99, 36, 127);
+  f = render(p->synth, RATE / 10);
+  CHECK(f && peak(f, RATE / 10) > 1000);
+  free(f);
+  dm_synth_reset(p->synth);
+  midi(p->synth, 0x99, 38, 127);
+  f = render(p->synth, RATE / 4);
+  CHECK(f && close_to(frequency(f, RATE / 4), 441, 2)); /* unity note 38 */
+  free(f);
+  dm_synth_reset(p->synth);
+
+  /* The instruments share the sine wave: it stays until both unload. */
+  CHECK(IDirectMusicPort_UnloadInstrument(port, dsine) == S_OK);
+  CHECK(port_waves(p, &refs) == 2);
+  CHECK(IDirectMusicPort_UnloadInstrument(port, dsine) == DMUS_E_NOT_DOWNLOADED_TO_PORT);
+  CHECK(IDirectMusicPort_UnloadInstrument(port, dkit) == S_OK);
+  CHECK(port_waves(p, &refs) == 0);
+  CHECK(dm_synth_active(p->synth) == 0);
+
+  /* A note range with no region downloads no wave. */
+  range.dwLowNote = 40;
+  range.dwHighNote = 50;
+  CHECK(IDirectMusicCollection_GetInstrument(coll, F_INSTRUMENT_DRUMS, &kit) == S_OK);
+  CHECK(IDirectMusicPort_DownloadInstrument(port, kit, &dnone, &range, 1) == S_OK);
+  CHECK(port_waves(p, &refs) == 0);
+  range.dwLowNote = 30;
+  range.dwHighNote = 36;
+  CHECK(IDirectMusicPort_DownloadInstrument(port, kit, &dkit2, &range, 1) == S_OK);
+  CHECK(port_waves(p, &refs) == 1 && refs == 1);
+  IDirectMusicInstrument_Release(kit);
+  /* The downloads do not use the collection: release it. */
+  CHECK(IDirectMusicCollection_Release(coll) == 1); /* sine keeps it */
+
+  IDirectMusicDownloadedInstrument_Release(dsine);
+  IDirectMusicDownloadedInstrument_Release(dkit);
+  if (dkit2)
+    IDirectMusicDownloadedInstrument_Release(dkit2);
+  IDirectMusicDownloadedInstrument_Release(dnone);
+  IDirectMusicInstrument_Release(sine); /* the last use of the collection */
+  CHECK(IDirectMusicPort_Release(port) == 0);
+  CHECK(IDirectMusic8_Release(dm) == 0);
+  free(w);
+}
+
 int main(void) {
   test_numbers();
   test_builtin();
   test_downloads();
   test_port();
+  test_collection();
   return DONE("dmusic");
 }

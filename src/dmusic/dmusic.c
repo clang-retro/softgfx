@@ -259,6 +259,14 @@ HRESULT WINAPI SgfxDirectMusicCreate(REFCLSID clsid, REFIID iid, LPVOID FAR *out
   if (!clsid || !iid || !out)
     return E_POINTER;
   *out = NULL;
+  if (dm_guid_equal(clsid, &CLSID_DirectMusicCollection)) {
+    dm_collection *c;
+    if (FAILED(hr = dm_collection_create(&c)))
+      return hr;
+    hr = IDirectMusicCollection_QueryInterface(&c->iface, iid, out);
+    IDirectMusicCollection_Release(&c->iface);
+    return hr;
+  }
   if (!dm_guid_equal(clsid, &CLSID_DirectMusic))
     return CLASS_E_CLASSNOTAVAILABLE;
   o = (dm_object *)calloc(1, sizeof(*o));
