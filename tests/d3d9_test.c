@@ -103,8 +103,9 @@ static void test_object(IDirect3D9 *d3d) {
   CHECK(IDirect3D9_EnumAdapterModes(d3d, 0, D3DFMT_X8R8G8B8, 0, &m) == D3D_OK);
   CHECK(IDirect3D9_GetDeviceCaps(d3d, 0, D3DDEVTYPE_HAL, &caps) == D3D_OK);
   CHECK(caps.MaxStreams == 16);
-  CHECK(caps.VertexShaderVersion == D3DVS_VERSION(1, 1));
-  CHECK(caps.PixelShaderVersion == D3DPS_VERSION(1, 4));
+  CHECK(caps.VertexShaderVersion == D3DVS_VERSION(3, 0));
+  CHECK(caps.PixelShaderVersion == D3DPS_VERSION(3, 0));
+  CHECK(caps.MaxVertexShaderConst == 256 && caps.PS20Caps.NumTemps == 32);
   CHECK(caps.RasterCaps & D3DPRASTERCAPS_SCISSORTEST);
   CHECK(caps.StencilCaps & D3DSTENCILCAPS_TWOSIDED);
   CHECK(caps.NumSimultaneousRTs == 1);
@@ -324,7 +325,7 @@ static void test_shaders(IDirect3DDevice9 *dev) {
                              D3DSIO_MOV, T_DST(D3DSPR_TEMP, 0, T_ALL),
                              T_SRC(D3DSPR_INPUT, 0) | D3DSPSM_COMP,
                              D3DSIO_END};
-  static const DWORD ps20[] = {D3DPS_VERSION(3, 0), D3DSIO_END};
+  static const DWORD ps20[] = {D3DPS_VERSION(4, 0), D3DSIO_END};
   static const float mat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   struct {
     float x, y, z;
@@ -377,6 +378,235 @@ static void test_shaders(IDirect3DDevice9 *dev) {
   CHECK(IDirect3DDevice9_SetFVF(dev, TL_FVF) == D3D_OK);
   CHECK(IDirect3DVertexShader9_Release(vsh) == 0);
   CHECK(IDirect3DPixelShader9_Release(psh) == 0);
+}
+
+/* Shader model 2 and 3: an instruction token with its length, a dcl
+ * usage token, a sampler dcl token and the float 1. */
+#define I2(op, n) ((DWORD)(op) | ((DWORD)(n) << D3DSI_INSTLENGTH_SHIFT))
+#define DCLU(u, i) (0x80000000UL | (DWORD)(u) | ((DWORD)(i) << 16))
+#define DCL2D (0x80000000UL | (DWORD)D3DSTT_2D)
+#define ONE 0x3F800000UL
+
+/* Draws a quad of the clip space x0 to x1 (y -1 to 1) with the
+ * declaration decl: a position (float3) and a texture coordinate
+ * (float2). */
+static void draw_clip(IDirect3DDevice9 *dev, IDirect3DVertexDeclaration9 *decl, float x0,
+                      float x1) {
+  struct {
+    float x, y, z, u, v;
+  } q[4];
+  int i;
+  for (i = 0; i < 4; i++) {
+    q[i].x = i & 1 ? x1 : x0;
+    q[i].y = i & 2 ? -1.0f : 1.0f;
+    q[i].z = 0.5f;
+    q[i].u = i & 1 ? 1.0f : 0.0f;
+    q[i].v = i & 2 ? 1.0f : 0.0f;
+  }
+  CHECK(IDirect3DDevice9_SetVertexDeclaration(dev, decl) == D3D_OK);
+  CHECK(IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(q[0])) == D3D_OK);
+}
+
+/* Tests vs_2_0 and ps_2_0: a texture read and a constant. */
+static void test_sm2(IDirect3DDevice9 *dev, IDirect3DVertexDeclaration9 *decl) {
+  static const DWORD vs[] = {
+      D3DVS_VERSION(2, 0),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_POSITION, 0), T_DST(D3DSPR_INPUT, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_TEXCOORD, 0), T_DST(D3DSPR_INPUT, 1, T_ALL),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_RASTOUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_TEXCRDOUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 1),
+      D3DSIO_END};
+  static const DWORD ps[] = {
+      D3DPS_VERSION(2, 0),
+      I2(D3DSIO_DCL, 2), 0x80000000UL, T_DST(D3DSPR_TEXTURE, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), DCL2D, T_DST(D3DSPR_SAMPLER, 0, T_ALL),
+      I2(D3DSIO_TEX, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEXTURE, 0),
+      T_SRC(D3DSPR_SAMPLER, 0),
+      I2(D3DSIO_MUL, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0), T_SRC(D3DSPR_CONST, 0),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0),
+      D3DSIO_END};
+  static const float c0[4] = {0.5f, 1.0f, 1.0f, 1.0f};
+  IDirect3DVertexShader9 *vsh = NULL;
+  IDirect3DPixelShader9 *psh = NULL;
+  IDirect3DTexture9 *t = NULL;
+  D3DLOCKED_RECT lr;
+  int x, y;
+  CHECK(IDirect3DDevice9_CreateVertexShader(dev, vs, &vsh) == D3D_OK);
+  CHECK(IDirect3DDevice9_CreatePixelShader(dev, ps, &psh) == D3D_OK);
+  CHECK(IDirect3DDevice9_CreateTexture(dev, 4, 4, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &t,
+                                       NULL) == D3D_OK);
+  if (!vsh || !psh || !t)
+    goto out;
+  /* The left half of the texture is red, the right half is blue. */
+  CHECK(IDirect3DTexture9_LockRect(t, 0, &lr, NULL, 0) == D3D_OK);
+  for (y = 0; y < 4; y++)
+    for (x = 0; x < 4; x++)
+      ((DWORD *)(void *)((BYTE *)lr.pBits + y * lr.Pitch))[x] = x < 2 ? 0xFF0000 : 0x0000FF;
+  IDirect3DTexture9_UnlockRect(t, 0);
+  CHECK(IDirect3DDevice9_SetTexture(dev, 0, (IDirect3DBaseTexture9 *)t) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_MINFILTER, D3DTEXF_POINT) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_MAGFILTER, D3DTEXF_POINT) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetPixelShaderConstantF(dev, 0, c0, 1) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetVertexShader(dev, vsh) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetPixelShader(dev, psh) == D3D_OK);
+  CHECK(IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0) == D3D_OK);
+  draw_clip(dev, decl, -1.0f, 1.0f);
+  CHECK(near_color(back_pixel(dev, 10, 30), 0x800000));
+  CHECK(back_pixel(dev, 50, 30) == 0x0000FF);
+  /* vs_2_0 with the fixed function pixel pipeline: the texture. */
+  CHECK(IDirect3DDevice9_SetPixelShader(dev, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1) ==
+        D3D_OK);
+  draw_clip(dev, decl, -1.0f, 1.0f);
+  CHECK(back_pixel(dev, 10, 30) == 0xFF0000);
+  CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) == D3D_OK);
+  /* The fixed function vertex pipeline with ps_2_0. */
+  CHECK(IDirect3DDevice9_SetVertexShader(dev, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetPixelShader(dev, psh) == D3D_OK);
+  {
+    tex_vertex v[4];
+    int i;
+    for (i = 0; i < 4; i++) {
+      v[i].x = i & 1 ? (float)RT : 0.0f;
+      v[i].y = i & 2 ? (float)RT : 0.0f;
+      v[i].z = 0.5f;
+      v[i].rhw = 1.0f;
+      v[i].u = i & 1 ? 1.0f : 0.0f;
+      v[i].v = i & 2 ? 1.0f : 0.0f;
+    }
+    CHECK(IDirect3DDevice9_SetFVF(dev, TEX_FVF) == D3D_OK);
+    CHECK(IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) == D3D_OK);
+    CHECK(back_pixel(dev, 50, 30) == 0x0000FF);
+    CHECK(near_color(back_pixel(dev, 10, 30), 0x800000));
+  }
+out:
+  IDirect3DDevice9_SetPixelShader(dev, NULL);
+  IDirect3DDevice9_SetVertexShader(dev, NULL);
+  IDirect3DDevice9_SetTexture(dev, 0, NULL);
+  IDirect3DDevice9_SetFVF(dev, TL_FVF);
+  if (vsh)
+    IDirect3DVertexShader9_Release(vsh);
+  if (psh)
+    IDirect3DPixelShader9_Release(psh);
+  if (t)
+    IDirect3DTexture9_Release(t);
+}
+
+/* Tests vs_3_0 and ps_3_0: rep, if with a boolean constant, a
+ * subroutine, loop with aL as a relative address, setp with a
+ * predicated instruction, vPos and texkill. */
+static void test_sm3(IDirect3DDevice9 *dev, IDirect3DVertexDeclaration9 *decl) {
+  static const DWORD vs[] = {
+      D3DVS_VERSION(3, 0),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_POSITION, 0), T_DST(D3DSPR_INPUT, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_POSITION, 0), T_DST(D3DSPR_OUTPUT, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_COLOR, 0), T_DST(D3DSPR_OUTPUT, 1, T_ALL),
+      I2(D3DSIO_DEFI, 5), T_DST(D3DSPR_CONSTINT, 0, T_ALL), 3, 0, 0, 0,
+      I2(D3DSIO_DEF, 5), T_DST(D3DSPR_CONST, 10, T_ALL), 0, 0, 0, ONE,
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_OUTPUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_CONST, 10),
+      I2(D3DSIO_REP, 1), T_SRC(D3DSPR_CONSTINT, 0),
+      I2(D3DSIO_ADD, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0), T_SRC(D3DSPR_CONST, 4),
+      I2(D3DSIO_ENDREP, 0),
+      I2(D3DSIO_IF, 1), T_SRC(D3DSPR_CONSTBOOL, 0),
+      I2(D3DSIO_ADD, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0), T_SRC(D3DSPR_CONST, 5),
+      I2(D3DSIO_ENDIF, 0),
+      I2(D3DSIO_CALL, 1), T_SRC(D3DSPR_LABEL, 0),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_OUTPUT, 1, T_ALL), T_SRC(D3DSPR_TEMP, 0),
+      I2(D3DSIO_RET, 0),
+      I2(D3DSIO_LABEL, 1), T_SRC(D3DSPR_LABEL, 0),
+      I2(D3DSIO_MUL, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0), T_SRC(D3DSPR_CONST, 6),
+      I2(D3DSIO_RET, 0),
+      D3DSIO_END};
+  /* r0 = v0 + c[1] + c[2] (loop aL from 1, 2 times); r1 = vPos - c3;
+   * texkill r1.x; setp_gt p0.x, r1.x, 0; (p0.x) mov r0.y, 1. */
+  static const DWORD ps[] = {
+      D3DPS_VERSION(3, 0),
+      I2(D3DSIO_DCL, 2), DCLU(D3DDECLUSAGE_COLOR, 0), T_DST(D3DSPR_INPUT, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), 0x80000000UL, T_DST(D3DSPR_MISCTYPE, 0, 3),
+      I2(D3DSIO_DEFI, 5), T_DST(D3DSPR_CONSTINT, 0, T_ALL), 2, 1, 1, 0,
+      I2(D3DSIO_DEF, 5), T_DST(D3DSPR_CONST, 9, T_ALL), 0, 0, 0, ONE,
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+      I2(D3DSIO_LOOP, 2), T_SRC(D3DSPR_LOOP, 0), T_SRC(D3DSPR_CONSTINT, 0),
+      I2(D3DSIO_ADD, 4), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0),
+      T_SRC(D3DSPR_CONST, 0) | D3DSHADER_ADDRMODE_RELATIVE, T_SRC(D3DSPR_LOOP, 0),
+      I2(D3DSIO_ENDLOOP, 0),
+      I2(D3DSIO_ADD, 3), T_DST(D3DSPR_TEMP, 1, T_ALL), T_SRC(D3DSPR_MISCTYPE, 0),
+      T_SRC(D3DSPR_CONST, 3) | D3DSPSM_NEG,
+      I2(D3DSIO_TEXKILL, 1), T_DST(D3DSPR_TEMP, 1, 1),
+      I2(D3DSIO_SETP, 3) | (D3DSPC_GT << 16), T_DST(D3DSPR_PREDICATE, 0, 1),
+      T_SRC(D3DSPR_TEMP, 1), T_SRC(D3DSPR_CONST, 9) & ~D3DSP_SWIZZLE_MASK,
+      I2(D3DSIO_MOV, 3) | D3DSHADER_INSTRUCTION_PREDICATED, T_DST(D3DSPR_TEMP, 0, 2),
+      T_SRC(D3DSPR_PREDICATE, 0) & ~D3DSP_SWIZZLE_MASK,
+      (T_SRC(D3DSPR_CONST, 9) & ~D3DSP_SWIZZLE_MASK) | D3DSP_REPLICATEALPHA,
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0),
+      D3DSIO_END};
+  static const float vsc[12] = {0.2f, 0, 0, 0, 0, 0.5f, 0, 0, 1, 1, 1, 1}; /* c4 to c6 */
+  static const float psc[16] = {9, 9, 9, 9, 0, 0, 0.25f, 0, 0, 0, 0.25f, 0, 40, 0, 0, 0};
+  static const BOOL on = TRUE, off = FALSE;
+  IDirect3DVertexShader9 *vsh = NULL;
+  IDirect3DPixelShader9 *psh = NULL;
+  CHECK(IDirect3DDevice9_CreateVertexShader(dev, vs, &vsh) == D3D_OK);
+  CHECK(IDirect3DDevice9_CreatePixelShader(dev, ps, &psh) == D3D_OK);
+  if (!vsh || !psh)
+    goto out;
+  CHECK(IDirect3DDevice9_SetVertexShaderConstantF(dev, 4, vsc, 3) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetPixelShaderConstantF(dev, 0, psc, 4) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetVertexShader(dev, vsh) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetPixelShader(dev, psh) == D3D_OK);
+  /* 3 times 0.2 red; c5 is off. The loop adds 0.25 blue twice. */
+  CHECK(IDirect3DDevice9_SetVertexShaderConstantB(dev, 0, &off, 1) == D3D_OK);
+  CHECK(IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0x123456, 1.0f, 0) == D3D_OK);
+  draw_clip(dev, decl, -1.0f, 1.0f);
+  /* x < 40 is killed. x > 40 has green from the predicate. */
+  CHECK(back_pixel(dev, 20, 30) == 0x123456);
+  CHECK(near_color(back_pixel(dev, 50, 30), 0x99FF80));
+  CHECK(IDirect3DDevice9_SetVertexShaderConstantB(dev, 0, &on, 1) == D3D_OK);
+  draw_clip(dev, decl, -1.0f, 1.0f);
+  CHECK(near_color(back_pixel(dev, 50, 30), 0x99FF80));
+  /* With a ps_2_0 that shows the vertex color, c5 adds 0.5 green. */
+  {
+    static const DWORD ps2[] = {
+        D3DPS_VERSION(2, 0),
+        I2(D3DSIO_DCL, 2), 0x80000000UL, T_DST(D3DSPR_INPUT, 0, T_ALL),
+        I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+        D3DSIO_END};
+    IDirect3DPixelShader9 *p2 = NULL;
+    CHECK(IDirect3DDevice9_CreatePixelShader(dev, ps2, &p2) == D3D_OK);
+    if (p2) {
+      CHECK(IDirect3DDevice9_SetPixelShader(dev, p2) == D3D_OK);
+      draw_clip(dev, decl, -1.0f, 1.0f);
+      CHECK(near_color(back_pixel(dev, 20, 30), 0x998000));
+      CHECK(IDirect3DDevice9_SetVertexShaderConstantB(dev, 0, &off, 1) == D3D_OK);
+      draw_clip(dev, decl, -1.0f, 1.0f);
+      CHECK(near_color(back_pixel(dev, 20, 30), 0x990000));
+      CHECK(IDirect3DDevice9_SetPixelShader(dev, NULL) == D3D_OK);
+      IDirect3DPixelShader9_Release(p2);
+    }
+  }
+out:
+  IDirect3DDevice9_SetPixelShader(dev, NULL);
+  IDirect3DDevice9_SetVertexShader(dev, NULL);
+  if (vsh)
+    IDirect3DVertexShader9_Release(vsh);
+  if (psh)
+    IDirect3DPixelShader9_Release(psh);
+}
+
+/* Tests the shaders of shader model 2 and 3. */
+static void test_shader_models(IDirect3DDevice9 *dev) {
+  static const D3DVERTEXELEMENT9 elems[] = {
+      {0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+      {0, 12, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
+      D3DDECL_END()};
+  IDirect3DVertexDeclaration9 *decl = NULL;
+  CHECK(IDirect3DDevice9_CreateVertexDeclaration(dev, elems, &decl) == D3D_OK);
+  if (!decl)
+    return;
+  test_sm2(dev, decl);
+  test_sm3(dev, decl);
+  CHECK(IDirect3DDevice9_SetFVF(dev, TL_FVF) == D3D_OK);
+  IDirect3DVertexDeclaration9_Release(decl);
 }
 
 /* Tests textures with the sampler states and the stage constant. */
@@ -848,6 +1078,7 @@ int main(void) {
     test_buffers(dev);
     test_declaration(dev);
     test_shaders(dev);
+    test_shader_models(dev);
     test_textures(dev);
     test_autogen(dev);
     test_raster(dev);

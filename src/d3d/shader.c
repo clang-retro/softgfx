@@ -14,25 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "core_int.h"
-
-/* The opcodes of the shader tokens (D3DSIO_). Direct3D 8 and 9 use the
- * same values. */
-enum {
-  SH_NOP = 0, SH_MOV, SH_ADD, SH_SUB, SH_MAD, SH_MUL, SH_RCP, SH_RSQ, SH_DP3, SH_DP4, SH_MIN,
-  SH_MAX, SH_SLT, SH_SGE, SH_EXP, SH_LOG, SH_LIT, SH_DST, SH_LRP, SH_FRC, SH_M4x4, SH_M4x3,
-  SH_M3x4, SH_M3x3, SH_M3x2,
-  SH_DCL = 31,
-  SH_TEXCOORD = 64, SH_TEXKILL, SH_TEX, SH_TEXBEM, SH_TEXBEML, SH_TEXREG2AR, SH_TEXREG2GB,
-  SH_TEXM3x2PAD, SH_TEXM3x2TEX, SH_TEXM3x3PAD, SH_TEXM3x3TEX, SH_TEXM3x3DIFF, SH_TEXM3x3SPEC,
-  SH_TEXM3x3VSPEC, SH_EXPP, SH_LOGP, SH_CND, SH_DEF, SH_TEXREG2RGB, SH_TEXDP3TEX,
-  SH_TEXM3x2DEPTH, SH_TEXDP3, SH_TEXM3x3, SH_TEXDEPTH, SH_CMP, SH_BEM,
-  SH_PHASE = 0xFFFD, SH_COMMENT = 0xFFFE, SH_END = 0xFFFF
-};
-
-/* The register types (D3DSPR_). */
-enum { RT_TEMP = 0, RT_INPUT, RT_CONST, RT_ADDR, RT_RASTOUT, RT_ATTROUT, RT_TEXCRDOUT };
-#define RT_TEXTURE RT_ADDR
+#include "shader_int.h"
 
 /* The fields of the tokens. */
 #define TOK_COISSUE 0x40000000UL
@@ -56,15 +38,8 @@ enum { RT_TEMP = 0, RT_INPUT, RT_CONST, RT_ADDR, RT_RASTOUT, RT_ATTROUT, RT_TEXC
 
 /* ---- Text ---- */
 
-/* A text that grows. err is 1 after a failed allocation. */
-typedef struct sbuf {
-  char *p;
-  size_t len, cap;
-  int err;
-} sbuf;
-
 /* Adds the printf text fmt to b. */
-static void put(sbuf *b, const char *fmt, ...) {
+void sh_put(sbuf *b, const char *fmt, ...) {
   va_list ap;
   int n;
   for (;;) {
@@ -154,17 +129,6 @@ static int op_params(int op, int pixel, int ps14) {
   default:
     return -1;
   }
-}
-
-/* Gives the register type of a parameter token. Direct3D 9 keeps two
- * more bits of the type in bits 11 and 12. */
-static int reg_type(DWORD t) {
-  return (int)(((t >> 28) & 7) | ((t >> 8) & 0x18));
-}
-
-/* Gives the register number of a parameter token. */
-static int reg_num(DWORD t) {
-  return (int)(t & 0x7FF);
 }
 
 /* ---- The translation ---- */
@@ -857,39 +821,67 @@ static UINT check_tokens(const DWORD *tok, int pixel, int *ver) {
  * and the color (clamped). Attribute 0 is the position. */
 static const signed char full_attribs[12] = {0, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
-/* Finds the input registers that the vertex shader tok (after the
- * version token) reads, and gives each one an attribute of
+/* Gives each input register of the mask used an attribute of
  * full_attribs in slot (-1 for a register that the shader does not
  * read). Gives 0 when the shader reads too many registers. */
-static int map_inputs(const DWORD *tok, signed char *slot) {
-  int used[16] = {0}, r, n = 0;
-  for (;;) {
-    DWORD inst = *tok++;
-    int op = (int)(inst & 0xFFFF), k, np;
-    if (op == SH_END)
-      break;
-    if (op == SH_COMMENT) {
-      tok += (inst >> 16) & 0x7FFF;
-      continue;
-    }
-    np = op_params(op, 0, 0);
-    if (np < 0)
-      return 0;
-    /* The sources, and the input register of a dcl (Direct3D 9). */
-    for (k = 1; k < np && op != SH_DEF; k++)
-      if (reg_type(tok[k]) == RT_INPUT && reg_num(tok[k]) < 16)
-        used[reg_num(tok[k])] = 1;
-    tok += np;
-  }
+static int assign_slots(uint32_t used, signed char *slot) {
+  int r, n = 0;
   for (r = 0; r < 16; r++) {
     slot[r] = -1;
-    if (used[r]) {
+    if (used & (1u << r)) {
       if (n >= 12)
         return 0;
       slot[r] = full_attribs[n++];
     }
   }
   return 1;
+}
+
+/* Gives the next instruction of the shader tokens tok at *i (after the
+ * version token): its token, and its parameters in *p and *n. Skips
+ * the comments. sm2 is 1 for shader model 2 and 3, where each
+ * instruction gives its length. Gives 0 at the end, or -1 for an
+ * instruction that is not correct. */
+static int next_ins(const DWORD *tok, UINT *i, int sm2, int pixel, int ps14, DWORD *inst,
+                    UINT *n) {
+  for (;;) {
+    int op, np;
+    *inst = tok[(*i)++];
+    op = (int)(*inst & 0xFFFF);
+    if (op == SH_END)
+      return 0;
+    if (op == SH_COMMENT) {
+      *i += (*inst >> 16) & 0x7FFF;
+      continue;
+    }
+    np = sm2 ? (int)((*inst >> 24) & 15) : op_params(op, pixel, ps14);
+    if (np < 0)
+      return -1;
+    *n = (UINT)np;
+    *i += (UINT)np;
+    return 1;
+  }
+}
+
+/* Finds the input registers that the vertex shader tok reads (shader
+ * model 1) or declares (dcl, shader model 2 and 3), and gives each one
+ * an attribute in slot. Gives 0 when the shader has too many. */
+static int map_inputs(const DWORD *tok, int sm2, signed char *slot) {
+  uint32_t used = 0;
+  UINT i = 1, n = 0, k;
+  DWORD inst;
+  int r;
+  while ((r = next_ins(tok, &i, sm2, 0, 0, &inst, &n)) > 0) {
+    const DWORD *p = tok + i - n;
+    int op = (int)(inst & 0xFFFF);
+    if (sm2 && op == SH_DCL && n >= 2 && reg_type(p[1]) == RT_INPUT && reg_num(p[1]) < 16)
+      used |= 1u << reg_num(p[1]);
+    /* The sources, and the input register of a dcl (shader model 1). */
+    for (k = 1; !sm2 && k < n && op != SH_DEF; k++)
+      if (reg_type(p[k]) == RT_INPUT && reg_num(p[k]) < 16)
+        used |= 1u << reg_num(p[k]);
+  }
+  return r == 0 && assign_slots(used, slot);
 }
 
 /* Writes the ARB program of the shader tok with the key to a new text.
@@ -926,13 +918,17 @@ static char *translate(const DWORD *tok, int pixel, const signed char *slot, uin
 
 /* The number of programs that a shader keeps. */
 #define SH_CACHE 8
+/* The number of linked GLSL programs that softgfx keeps. */
+#define LINK_CACHE 32
 
 /* A shader: its tokens and its programs. */
 struct d3dc_shader {
   int pixel;
+  int glsl;             /* 1 for shader model 2 and 3 */
   DWORD *tok;
   UINT ntok;
   DWORD flags;
+  sh_glsl_info info;    /* shader model 2 and 3 */
   signed char slot[16]; /* the attribute of each input register */
   struct {
     uint32_t key;
@@ -941,24 +937,193 @@ struct d3dc_shader {
   int ncache, next;   /* next: the entry that a new program replaces */
 };
 
+/* A linked GLSL program of a vertex shader and a pixel shader (either
+ * can be NULL: then the stage uses an ARB program or the fixed
+ * functions). */
+typedef struct link_entry {
+  d3dc_shader *vs, *ps;
+  uint32_t vkey, pkey;
+  unsigned long used; /* the time of the last use */
+  d3dc_glsl_link link;
+} link_entry;
+
+static link_entry links[LINK_CACHE];
+static unsigned long link_clock;
+
+/* Compiles the GLSL shader of s with the key. Gives the shader object,
+ * or 0. */
+static GLuint compile_glsl(const d3dc_shader *s, uint32_t key) {
+  char *text = sh_glsl_text(s->tok, s->pixel, s->slot, key, NULL);
+  GLuint sh;
+  GLint ok = 0;
+  const GLchar *src = text;
+  if (!text)
+    return 0;
+  sh = glCreateShader(s->pixel ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+  glShaderSource(sh, 1, &src, NULL);
+  glCompileShader(sh);
+  glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+  free(text);
+  if (!ok) {
+    glDeleteShader(sh);
+    return 0;
+  }
+  return sh;
+}
+
+/* Deletes the programs of the entries of links that use s (all entries
+ * for NULL). */
+static void unlink_shader(const d3dc_shader *s) {
+  sgl_context *cur = NULL;
+  int i, switched = 0;
+  for (i = 0; i < LINK_CACHE; i++) {
+    link_entry *e = &links[i];
+    if (!e->link.prog || (s && e->vs != s && e->ps != s))
+      continue;
+    if (!switched) {
+      /* The programs are shared with the root context. */
+      cur = sgl_get_current();
+      sgl_make_current(d3d_gl_root());
+      switched = 1;
+    }
+    glDeleteProgram(e->link.prog);
+    memset(e, 0, sizeof(*e));
+  }
+  if (switched)
+    sgl_make_current(cur);
+}
+
+/* Links the GLSL program of the vertex shader vs and the pixel shader
+ * ps with their keys into e. Gives 0 when softgl does not accept it. */
+static int link_glsl(link_entry *e) {
+  GLuint prog = glCreateProgram(), v = 0, f = 0;
+  GLint ok = 0;
+  int i;
+  char name[16];
+  if (e->vs && !(v = compile_glsl(e->vs, e->vkey)))
+    goto fail;
+  if (e->ps && !(f = compile_glsl(e->ps, e->pkey)))
+    goto fail;
+  if (v) {
+    glAttachShader(prog, v);
+    for (i = 0; i < 16; i++)
+      if (e->vs->slot[i] >= 0) {
+        sprintf(name, "v%d", i);
+        glBindAttribLocation(prog, (GLuint)e->vs->slot[i], name);
+      }
+  }
+  if (f)
+    glAttachShader(prog, f);
+  glLinkProgram(prog);
+  glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+  if (v)
+    glDeleteShader(v);
+  if (f)
+    glDeleteShader(f);
+  v = f = 0;
+  if (!ok)
+    goto fail;
+  e->link.prog = prog;
+  e->link.vc = glGetUniformLocation(prog, "vc");
+  e->link.vi = glGetUniformLocation(prog, "vi");
+  e->link.vb = glGetUniformLocation(prog, "vb");
+  e->link.pc = glGetUniformLocation(prog, "pc");
+  e->link.pi = glGetUniformLocation(prog, "pi");
+  e->link.pb = glGetUniformLocation(prog, "pb");
+  e->link.rth = glGetUniformLocation(prog, "d3d_rth");
+  e->link.nvc = e->vs ? e->vs->info.nconsts : 0;
+  e->link.npc = e->ps ? e->ps->info.nconsts : 0;
+  /* The sampler s<n> reads the texture unit n. */
+  glUseProgram(prog);
+  for (i = 0; e->ps && i < 16; i++)
+    if (e->ps->info.samplers & (1u << i)) {
+      sprintf(name, "s%d", i);
+      glUniform1i(glGetUniformLocation(prog, name), i);
+    }
+  glUseProgram(0);
+  return 1;
+fail:
+  if (v)
+    glDeleteShader(v);
+  if (f)
+    glDeleteShader(f);
+  glDeleteProgram(prog);
+  return 0;
+}
+
+/* Gives the linked GLSL program of the vertex shader vs and the pixel
+ * shader ps (each NULL or a shader of shader model 2 or 3) with their
+ * keys, or NULL when softgl does not accept it. The current context
+ * must share its objects with the root context. */
+const d3dc_glsl_link *d3dc_glsl_program(d3dc_shader *vs, uint32_t vkey, d3dc_shader *ps,
+                                        uint32_t pkey) {
+  link_entry *e = NULL;
+  int i;
+  if (vs && !vs->glsl)
+    vs = NULL;
+  if (ps && !ps->glsl)
+    ps = NULL;
+  if (!vs && !ps)
+    return NULL;
+  if (!vs)
+    vkey = 0;
+  if (!ps)
+    pkey = 0;
+  link_clock++;
+  for (i = 0; i < LINK_CACHE; i++) {
+    link_entry *c = &links[i];
+    if (c->link.prog && c->vs == vs && c->ps == ps && c->vkey == vkey && c->pkey == pkey) {
+      c->used = link_clock;
+      return &c->link;
+    }
+    /* A free entry, or the entry of the oldest use. */
+    if (!e || !c->link.prog || (e->link.prog && c->used < e->used))
+      e = c;
+  }
+  if (e->link.prog) {
+    sgl_context *cur = sgl_get_current();
+    sgl_make_current(d3d_gl_root());
+    glDeleteProgram(e->link.prog);
+    sgl_make_current(cur);
+  }
+  memset(e, 0, sizeof(*e));
+  e->vs = vs;
+  e->ps = ps;
+  e->vkey = vkey;
+  e->pkey = pkey;
+  e->used = link_clock;
+  if (!link_glsl(e)) {
+    memset(e, 0, sizeof(*e));
+    return NULL;
+  }
+  return &e->link;
+}
+
+/* Gives 1 for a shader of shader model 2 or 3 (a GLSL shader). */
+int d3dc_shader_glsl(const d3dc_shader *s) {
+  return s && s->glsl;
+}
+
 /* Makes a shader of the function func: a vertex shader (pixel 0) or a
  * pixel shader (pixel 1). */
 HRESULT d3dc_shader_create(d3dc_device *d, const DWORD *func, int pixel, d3dc_shader **out) {
   d3dc_shader *s;
   UINT n;
-  int ver;
+  int ver, sm2;
   char *text;
   (void)d;
   if (!func || !out)
     return D3DC_INVALIDCALL;
   *out = NULL;
-  n = check_tokens(func, pixel, &ver);
+  sm2 = ((func[0] >> 8) & 0xFF) >= 2;
+  n = sm2 ? sh_glsl_check(func, pixel) : check_tokens(func, pixel, &ver);
   if (!n)
     return D3DC_INVALIDCALL;
   s = (d3dc_shader *)calloc(1, sizeof(*s));
   if (!s)
     return E_OUTOFMEMORY;
   s->pixel = pixel;
+  s->glsl = sm2;
   s->ntok = n;
   s->tok = (DWORD *)malloc(n * sizeof(DWORD));
   if (!s->tok) {
@@ -967,12 +1132,18 @@ HRESULT d3dc_shader_create(d3dc_device *d, const DWORD *func, int pixel, d3dc_sh
   }
   memcpy(s->tok, func, n * sizeof(DWORD));
   /* Translate one time to find the errors. */
-  text = (pixel || map_inputs(func + 1, s->slot)) ? translate(func, pixel, s->slot, 0, &s->flags)
-                                                  : NULL;
+  if (!pixel && !map_inputs(func, sm2, s->slot))
+    text = NULL;
+  else if (sm2)
+    text = sh_glsl_text(func, pixel, s->slot, 0, &s->info);
+  else
+    text = translate(func, pixel, s->slot, 0, &s->flags);
   if (!text) {
     d3dc_shader_free(s);
     return D3DC_INVALIDCALL;
   }
+  if (sm2)
+    s->flags = s->info.flags;
   free(text);
   *out = s;
   return D3D_OK;
@@ -983,6 +1154,8 @@ void d3dc_shader_free(d3dc_shader *s) {
   int i;
   if (!s)
     return;
+  if (s->glsl)
+    unlink_shader(s);
   if (s->ncache) {
     /* The programs are shared with the root context. */
     sgl_context *cur = sgl_get_current();
@@ -1007,15 +1180,17 @@ DWORD d3dc_shader_flags(const d3dc_shader *s) {
   return s->flags;
 }
 
-/* Gives the ARB program of a shader for the key, or 0 when softgl does
- * not accept it. The current context must share its objects with the
- * root context. */
+/* Gives the ARB program of a shader of shader model 1 for the key, or 0
+ * when softgl does not accept it. The current context must share its
+ * objects with the root context. */
 unsigned d3dc_shader_program(d3dc_shader *s, uint32_t key) {
   GLenum target = s->pixel ? GL_FRAGMENT_PROGRAM_ARB : GL_VERTEX_PROGRAM_ARB;
   GLuint prog;
   GLint err = -1;
   char *text;
   int i;
+  if (s->glsl)
+    return 0;
   for (i = 0; i < s->ncache; i++)
     if (s->cache[i].key == key)
       return s->cache[i].prog;
@@ -1043,9 +1218,12 @@ unsigned d3dc_shader_program(d3dc_shader *s, uint32_t key) {
   return prog;
 }
 
-/* Writes the ARB program of a shader for the key to a new text (for
- * the tests and the tools). Gives NULL when the shader is not correct. */
+/* Writes the program of a shader for the key to a new text: an ARB
+ * program, or a GLSL shader for shader model 2 and 3 (for the tests and
+ * the tools). Gives NULL when the shader is not correct. */
 char *d3dc_shader_text(const d3dc_shader *s, uint32_t key) {
+  if (s->glsl)
+    return sh_glsl_text(s->tok, s->pixel, s->slot, key, NULL);
   return translate(s->tok, s->pixel, s->slot, key, NULL);
 }
 
@@ -1058,27 +1236,17 @@ int d3dc_shader_input(const d3dc_shader *s, int reg) {
 /* Gives the input register of a vertex shader that a dcl instruction
  * (Direct3D 9) gives the usage and the usage index, or -1. */
 int d3dc_shader_dcl(const d3dc_shader *s, int usage, int index) {
-  UINT i = 1;
+  UINT i = 1, n = 0;
+  DWORD inst;
   if (s->pixel)
     return -1;
-  while (i < s->ntok) {
-    DWORD inst = s->tok[i++];
-    int op = (int)(inst & 0xFFFF), np;
-    if (op == SH_END)
-      break;
-    if (op == SH_COMMENT) {
-      i += (inst >> 16) & 0x7FFF;
-      continue;
-    }
-    np = op_params(op, 0, 0);
-    if (np < 0)
-      break;
-    /* dcl: the usage token (usage in bits 0 to 3, index in bits 16 to
+  while (next_ins(s->tok, &i, s->glsl, 0, 0, &inst, &n) > 0) {
+    const DWORD *p = s->tok + i - n;
+    /* dcl: the usage token (usage in bits 0 to 4, index in bits 16 to
      * 19), then the input register. */
-    if (op == SH_DCL && reg_type(s->tok[i + 1]) == RT_INPUT &&
-        (int)(s->tok[i] & 0xF) == usage && (int)((s->tok[i] >> 16) & 0xF) == index)
-      return reg_num(s->tok[i + 1]);
-    i += (UINT)np;
+    if ((inst & 0xFFFF) == SH_DCL && n >= 2 && reg_type(p[1]) == RT_INPUT &&
+        (int)(p[0] & 0x1F) == usage && (int)((p[0] >> 16) & 0xF) == index)
+      return reg_num(p[1]);
   }
   return -1;
 }

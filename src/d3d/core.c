@@ -979,6 +979,19 @@ void d3dc_set_shaders(d3dc_device *d, d3dc_shader *vs, const float *vsc, UINT nv
   dev->nvsc = vsc ? nvsc : 0;
   dev->psc = psc;
   dev->npsc = psc ? npsc : 0;
+  dev->vsi = dev->vsb = dev->psi = dev->psb = NULL;
+}
+
+/* Sets the integer constants (4 for each register) and the boolean
+ * constants of the shaders of the next draws (16 registers each), after
+ * d3dc_set_shaders. NULL gives zeros. */
+void d3dc_set_shader_ib(d3dc_device *d, const int *vsi, const int *vsb, const int *psi,
+                        const int *psb) {
+  d3d_device *dev = d->dev;
+  dev->vsi = vsi;
+  dev->vsb = vsb;
+  dev->psi = psi;
+  dev->psb = psb;
 }
 
 /* Transforms and lights vertices to a vertex buffer. */

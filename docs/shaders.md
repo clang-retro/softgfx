@@ -1,15 +1,21 @@
 # Shaders of Direct3D 8 and 9
 
-softgfx runs the vertex shaders `vs_1_0` and `vs_1_1` and the pixel
-shaders `ps_1_0` to `ps_1_4`. It changes each shader into an ARB
-program of [softgl](https://github.com/clang-retro/softgl):
+softgfx runs the vertex shaders `vs_1_0` to `vs_3_0` and the pixel
+shaders `ps_1_0` to `ps_3_0`. Direct3D 8 accepts shader model 1 only.
+softgfx changes each shader into a program of
+[softgl](https://github.com/clang-retro/softgl):
 
-- A vertex shader becomes an ARB vertex program (`!!ARBvp1.0`).
-- A pixel shader becomes an ARB fragment program (`!!ARBfp1.0`).
+- A vertex shader of shader model 1 becomes an ARB vertex program
+  (`!!ARBvp1.0`).
+- A pixel shader of shader model 1 becomes an ARB fragment program
+  (`!!ARBfp1.0`).
+- A shader of shader model 2 or 3 becomes a GLSL 1.10 shader. Refer to
+  "Shader models 2 and 3".
 
 softgl reads the program text and runs it in its interpreter. The code
-is in `src/d3d/shader.c`. Its interface is in `src/d3d/d3dcore.h`
-("Shaders"). Direct3D 8 and Direct3D 9 use it. In Direct3D 9, the
+is in `src/d3d/shader.c` (shader model 1 and the program cache) and
+`src/d3d/glsl.c` (shader models 2 and 3). Its interface is in
+`src/d3d/d3dcore.h` ("Shaders"). Direct3D 8 and Direct3D 9 use it. In Direct3D 9, the
 `dcl` instructions of a vertex shader connect the usages of the vertex
 declaration to the input registers.
 
@@ -119,6 +125,62 @@ scratch register. Negation and the swizzle are parts of the operand.
 | `texdepth` (`ps_1_4`) | `result.depth` = r5.r / r5.g |
 | `phase` | Nothing |
 
+## Shader models 2 and 3
+
+The ARB programs have no flow control, so the shaders of shader models
+2 and 3 become GLSL shaders. softgl uses each stage separately: a
+stage with a GLSL shader uses it, a stage with an ARB program uses the
+program, and a stage with neither uses the fixed function pipeline. Thus
+a `vs_2_0` shader can draw with the fixed function pixel pipeline or
+with a `ps_1_4` shader.
+
+1. `d3dc_shader_create` checks the tokens (with the instruction lengths
+   of shader model 2) and makes the GLSL text one time to find the
+   errors.
+2. Before a draw, the device links the vertex shader and the pixel
+   shader into one GLSL program (`d3dc_glsl_program`). A cache keeps the
+   last 32 programs, with the shaders and the keys of the two stages.
+3. The device sets the uniforms and calls `glUseProgram`. After the
+   draw, it calls `glUseProgram(0)`.
+
+Registers and uniforms:
+
+| Direct3D | GLSL |
+| --- | --- |
+| `c#`, `i#`, `b#` of a vertex shader | `uniform vec4 vc[]`, `ivec4 vi[16]`, `bool vb[16]` |
+| `c#`, `i#`, `b#` of a pixel shader | `pc[]`, `pi[16]`, `pb[16]` |
+| `def`, `defi`, `defb` | `const` values `k#`, `ki#`, `kb#` |
+| `r#`, `a0`, `aL`, `p0` | Globals `r#` (`vec4`), `a0` (`ivec4`), `aL` (`int`), `p0` (`bvec4`) |
+| `v#` of a vertex shader | `attribute vec4 v#`, at the slot of its usage |
+| `s#` | `uniform sampler2D`, `samplerCube` or `sampler3D` `s#`, on texture unit # |
+| `vPos`, `vFace` | `gl_FragCoord` (with the render target height `d3d_rth`), `gl_FrontFacing` |
+| `oC0`, `oDepth` | `gl_FragColor`, `gl_FragDepth` |
+
+The vertex shader and the pixel shader connect through the semantics
+of the `dcl` instructions:
+
+| Usage | GLSL varying |
+| --- | --- |
+| `TEXCOORD0` to `TEXCOORD7` | `gl_TexCoord[n]` |
+| `COLOR0`, `COLOR1` | `gl_FrontColor`, `gl_FrontSecondaryColor` (`gl_Color`, `gl_SecondaryColor` in the pixel shader) |
+| `FOG` | `gl_FogFragCoord` |
+| Other | `varying vec4 d3d_u<usage>_<index>` |
+
+The flow control:
+
+- `rep` and `loop` become `for` loops. `loop` keeps `aL` and sets it
+  back at `endloop`. `break`, `breakc` and `breakp` become `break`.
+- `if`, `ifc`, `else` and `endif` become `if` and `else`.
+- A `label` becomes a function. `call` and `callnz` call it. `ret` in
+  a function becomes `return`.
+- An instruction with a predicate writes only the components where
+  `p0` is true.
+
+The position of Direct3D has z from 0 to w. The vertex shader writes
+`gl_Position.z = 2z - w` for GL. A `ps_2_0` or `ps_2_x` shader applies
+the fog of the device in the shader. A `ps_3_0` shader does its own
+fog, as in Direct3D.
+
 ## Program keys
 
 The text of a program changes with these states, so the key of a
@@ -151,6 +213,20 @@ Xvfb, 400 frames of 320 x 240:
 | Fixed function | 1.14 s |
 | `vs_1_1` and `ps_1_4` | 1.61 s |
 
+Measured with `examples/d3d9cube` on the memory back end, 300 frames of
+320 x 240:
+
+| Mode | Time |
+| --- | --- |
+| Fixed function | 0.91 s |
+| `vs_1_1` and `ps_1_4` (light for each vertex) | 1.23 s |
+| `vs_3_0` and `ps_3_0` (light for each pixel) | 3.12 s |
+
+The `ps_3_0` shader has more instructions for each pixel (`nrm`, `dp3`,
+`add`). Callgrind gives 63% of the time to the interpreter of softgl
+(`run_from`). The GLSL text of the translator has no extra
+instructions.
+
 Before the pixel shader instructions wrote their destinations directly,
 the shader mode took 2.50 s. Callgrind gives half of the time to the
 interpreter of softgl (`run_from`). Fewer instructions in a program
@@ -167,3 +243,7 @@ give a faster draw.
 - At the start of phase 2 of `ps_1_4`, the alpha of the registers stays.
 - `texm3x3diff` is not supported. The patches and the tessellator are
   not supported.
+- Shader models 2 and 3: a shader can use the samplers 0 to 7 only.
+  `texldd` does not use its gradients. A vertex shader cannot read a
+  texture. The relative addressing of the input and output registers
+  (`v[aL]`, `o[aL]`) is not supported.

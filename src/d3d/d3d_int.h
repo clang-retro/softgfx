@@ -226,6 +226,8 @@ struct d3d_device {
   d3dc_shader *vs, *ps;
   const float *vsc, *psc;
   UINT nvsc, npsc;
+  const int *vsi, *vsb, *psi, *psb; /* the integer and boolean constants, or NULL */
+  int glsl_on;                      /* 1 while a GLSL program draws */
 };
 
 /* The state of a newer interface in a state block (d3dcore.h). */

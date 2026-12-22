@@ -1027,6 +1027,12 @@ static UINT add_entry(void ***list, UINT *n, void *p) {
   return ++*n;
 }
 
+/* Gives 1 when the shader function func (or NULL) is of shader model 1.
+ * Direct3D 8 does not accept the later shader models. */
+static int sm1_only(const DWORD *func) {
+  return !func || ((func[0] >> 8) & 0xFF) < 2;
+}
+
 static HRESULT STDMETHODCALLTYPE dev8_CreateVertexShader(IDirect3DDevice8 *This,
                                                         CONST DWORD *decl, CONST DWORD *func,
                                                         DWORD *handle, DWORD usage) {
@@ -1035,7 +1041,7 @@ static HRESULT STDMETHODCALLTYPE dev8_CreateVertexShader(IDirect3DDevice8 *This,
   UINT ntok, ne, i;
   HRESULT hr;
   (void)usage;
-  if (!decl || !handle)
+  if (!decl || !handle || !sm1_only(func))
     return D3DERR_INVALIDCALL;
   ntok = parse_decl(decl, NULL, &ne);
   if (!ntok)
@@ -1237,7 +1243,7 @@ static HRESULT STDMETHODCALLTYPE dev8_CreatePixelShader(IDirect3DDevice8 *This,
   d3d8_pshader *ps;
   HRESULT hr;
   UINT i;
-  if (!func || !handle)
+  if (!func || !handle || !sm1_only(func))
     return D3DERR_INVALIDCALL;
   ps = (d3d8_pshader *)calloc(1, sizeof(*ps));
   if (!ps)

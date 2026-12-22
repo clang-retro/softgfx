@@ -9,13 +9,15 @@
  * changes. A state block object keeps the states of the frame, and the
  * scissor rectangle keeps the frame inside a border. Push Esc to stop.
  *
- *   d3d9cube [frames] [shaders]
+ *   d3d9cube [frames] [shaders | sm3]
  *
  * With frames, it stops after that number of frames and writes
  * "d3d9cube: N frames" (for the tests). With "shaders", a vertex shader
  * (vs_1_1 with dcl instructions) transforms and lights the cube and a
  * pixel shader (ps_1_4) mixes the texture with the light and the
- * color.
+ * color. With "sm3", a vs_3_0 vertex shader and a ps_3_0 pixel shader
+ * do the same, but the pixel shader calculates the light for each
+ * pixel.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -97,10 +99,13 @@ static void columns(float *c, const D3DMATRIX *m) {
 }
 
 /* The tokens of the shaders: an instruction, a destination register
- * (type, number, write mask) and a source register. */
-#define DST(type, n, mask) (0x80000000UL | ((DWORD)(type) << 28) | ((DWORD)(mask) << 16) | (n))
-#define SRC(type, n) (0x80000000UL | ((DWORD)(type) << 28) | D3DSP_NOSWIZZLE | (n))
-#define SRC_X(type, n) (0x80000000UL | ((DWORD)(type) << 28) | D3DSP_REPLICATERED | (n))
+ * (type, number, write mask) and a source register. Bits 28 to 30 and
+ * 11 to 12 hold the register type. */
+#define REG(type, n) \
+  (0x80000000UL | (((DWORD)(type) & 7) << 28) | (((DWORD)(type) & 0x18) << 8) | (n))
+#define DST(type, n, mask) (REG(type, n) | ((DWORD)(mask) << 16))
+#define SRC(type, n) (REG(type, n) | D3DSP_NOSWIZZLE)
+#define SRC_X(type, n) (REG(type, n) | D3DSP_REPLICATERED)
 #define DCL(usage) (0x80000000UL | (DWORD)(usage))
 
 /* vs_1_1. The dcl instructions connect the position to v0, the normal
@@ -139,6 +144,57 @@ static const DWORD ps_func[] = {
     SRC(D3DSPR_TEMP, 0),
     D3DSIO_END};
 
+/* Shader model 3: an instruction token with its length in tokens and
+ * a dcl usage token. */
+#define INS(op, n) ((DWORD)(op) | ((DWORD)(n) << D3DSI_INSTLENGTH_SHIFT))
+#define DCL3(usage, i) (0x80000000UL | (DWORD)(usage) | ((DWORD)(i) << 16))
+
+/* vs_3_0. The same constants as vs_1_1. The world normal goes to the
+ * pixel shader as TEXCOORD1.
+ *   dcl_position v0, dcl_normal v1, dcl_texcoord v2
+ *   dcl_position o0, dcl_texcoord o1.xy, dcl_texcoord1 o2.xyz
+ *   m4x4 o0, v0, c0
+ *   m3x3 o2.xyz, v1, c4
+ *   mov o1.xy, v2 */
+static const DWORD vs3_func[] = {
+    D3DVS_VERSION(3, 0),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_POSITION, 0), DST(D3DSPR_INPUT, 0, 15),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_NORMAL, 0), DST(D3DSPR_INPUT, 1, 15),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_TEXCOORD, 0), DST(D3DSPR_INPUT, 2, 15),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_POSITION, 0), DST(D3DSPR_OUTPUT, 0, 15),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_TEXCOORD, 0), DST(D3DSPR_OUTPUT, 1, 3),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_TEXCOORD, 1), DST(D3DSPR_OUTPUT, 2, 7),
+    INS(D3DSIO_M4x4, 3), DST(D3DSPR_OUTPUT, 0, 15), SRC(D3DSPR_INPUT, 0), SRC(D3DSPR_CONST, 0),
+    INS(D3DSIO_M3x3, 3), DST(D3DSPR_OUTPUT, 2, 7), SRC(D3DSPR_INPUT, 1), SRC(D3DSPR_CONST, 4),
+    INS(D3DSIO_MOV, 2), DST(D3DSPR_OUTPUT, 1, 3), SRC(D3DSPR_INPUT, 2),
+    D3DSIO_END};
+
+/* ps_3_0. c0: the part of the color, c1: the color, c2: the direction
+ * to the light, c3: the ambient color.
+ *   dcl_texcoord v0.xy, dcl_texcoord1 v1.xyz, dcl_2d s0
+ *   nrm r1.xyz, v1
+ *   dp3_sat r1.x, r1, c2
+ *   add r1, c3, r1.x
+ *   texld r0, v0, s0
+ *   mul r0, r0, r1
+ *   lrp r0.rgb, c0, c1, r0
+ *   mov oC0, r0 */
+static const DWORD ps3_func[] = {
+    D3DPS_VERSION(3, 0),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_TEXCOORD, 0), DST(D3DSPR_INPUT, 0, 3),
+    INS(D3DSIO_DCL, 2), DCL3(D3DDECLUSAGE_TEXCOORD, 1), DST(D3DSPR_INPUT, 1, 7),
+    INS(D3DSIO_DCL, 2), 0x80000000UL | (DWORD)D3DSTT_2D, DST(D3DSPR_SAMPLER, 0, 15),
+    INS(D3DSIO_NRM, 2), DST(D3DSPR_TEMP, 1, 7), SRC(D3DSPR_INPUT, 1),
+    INS(D3DSIO_DP3, 3), DST(D3DSPR_TEMP, 1, 1) | D3DSPDM_SATURATE, SRC(D3DSPR_TEMP, 1),
+    SRC(D3DSPR_CONST, 2),
+    INS(D3DSIO_ADD, 3), DST(D3DSPR_TEMP, 1, 15), SRC(D3DSPR_CONST, 3), SRC_X(D3DSPR_TEMP, 1),
+    INS(D3DSIO_TEX, 3), DST(D3DSPR_TEMP, 0, 15), SRC(D3DSPR_INPUT, 0), SRC(D3DSPR_SAMPLER, 0),
+    INS(D3DSIO_MUL, 3), DST(D3DSPR_TEMP, 0, 15), SRC(D3DSPR_TEMP, 0), SRC(D3DSPR_TEMP, 1),
+    INS(D3DSIO_LRP, 4), DST(D3DSPR_TEMP, 0, 7), SRC(D3DSPR_CONST, 0), SRC(D3DSPR_CONST, 1),
+    SRC(D3DSPR_TEMP, 0),
+    INS(D3DSIO_MOV, 2), DST(D3DSPR_COLOROUT, 0, 15), SRC(D3DSPR_TEMP, 0),
+    D3DSIO_END};
+
 /* Sets the shaders and their constants for the world matrix world, the
  * camera view * proj and the color c (0 to 1). */
 static void set_shaders(IDirect3DDevice9 *dev, IDirect3DVertexShader9 *vs,
@@ -156,6 +212,14 @@ static void set_shaders(IDirect3DDevice9 *dev, IDirect3DVertexShader9 *vs,
   IDirect3DDevice9_SetVertexShaderConstantF(dev, 7, light, 2);
   IDirect3DDevice9_SetPixelShaderConstantF(dev, 0, part, 1);
   IDirect3DDevice9_SetPixelShaderConstantF(dev, 1, c, 1);
+  {
+    /* For ps_3_0: the normalized direction to the light and the
+     * ambient color. */
+    float len = sqrtf(light[0] * light[0] + light[1] * light[1] + light[2] * light[2]);
+    float pl[8] = {light[0] / len, light[1] / len, light[2] / len, 0.0f,
+                   light[4], light[5], light[6], 1.0f};
+    IDirect3DDevice9_SetPixelShaderConstantF(dev, 2, pl, 2);
+  }
   IDirect3DDevice9_SetVertexShader(dev, vs);
   IDirect3DDevice9_SetPixelShader(dev, ps);
 }
@@ -243,7 +307,8 @@ int main(int argc, char **argv) {
   HWND hwnd;
   void *data;
   int frames = argc > 1 ? atoi(argv[1]) : 0, t;
-  int shaders = argc > 2 && !strcmp(argv[2], "shaders");
+  int sm3 = argc > 2 && !strcmp(argv[2], "sm3");
+  int shaders = sm3 || (argc > 2 && !strcmp(argv[2], "shaders"));
 
   hwnd = SgfxCreateWindow("softgfx Direct3D 9 cube", W, H);
   if (!hwnd) {
@@ -338,10 +403,10 @@ int main(int argc, char **argv) {
   border.bottom = (LONG)pp.BackBufferHeight - 8;
   IDirect3DDevice9_SetScissorRect(dev, &border);
   if (shaders) {
-    hr = IDirect3DDevice9_CreateVertexShader(dev, vs_func, &vs);
+    hr = IDirect3DDevice9_CreateVertexShader(dev, sm3 ? vs3_func : vs_func, &vs);
     if (FAILED(hr))
       return fail("CreateVertexShader", hr);
-    hr = IDirect3DDevice9_CreatePixelShader(dev, ps_func, &ps);
+    hr = IDirect3DDevice9_CreatePixelShader(dev, sm3 ? ps3_func : ps_func, &ps);
     if (FAILED(hr))
       return fail("CreatePixelShader", hr);
   }
