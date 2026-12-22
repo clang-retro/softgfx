@@ -14,6 +14,7 @@
 
 #include "../include/dplay8.h"
 #include "../include/dvoice.h"
+#include "dplay/dplay_int.h"
 #include "harness.h"
 #include "sgfx_int.h"
 
@@ -227,13 +228,19 @@ static void test_setup(void) {
 }
 
 /* Feeds frames of 40 ms to the test input device, at the speed of a
- * real device (the mixing server takes one frame each 40 ms). */
+ * real device: one frame each 40 ms of the engine clock. The clock of
+ * DOS has steps of 55 ms, so a step can give two frames. */
 static void speak(int frames, int amplitude) {
   short s[320];
+  unsigned long next = dp_ticks();
   tone(s, 320, amplitude);
-  while (frames-- > 0) {
-    sgfx_mem_capture_feed(s, 320);
-    pump(8);
+  while (frames > 0) {
+    while (frames > 0 && dp_ticks() - next < 0x80000000UL) {
+      sgfx_mem_capture_feed(s, 320);
+      next += 40;
+      frames--;
+    }
+    pump(1);
   }
 }
 
