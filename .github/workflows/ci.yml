@@ -67,7 +67,7 @@ jobs:
           make -j"$(nproc)" examples SOFTGL=softgl CC=${{ matrix.cc }} CFLAGS="-O2 -Werror"
           xvfb-run -a sh -c 'build/examples/ddplasma 60 && build/examples/wingdemo 60 &&
             build/examples/d3dcube 60 && build/examples/d3dexec 60 &&
-            build/examples/d3dstage 60 && build/examples/d3dtnl 60 &&
+            build/examples/d3dstage 60 && build/examples/d3dtnl 60 && build/examples/d3d8cube 60 &&
             build/examples/grdemo 60 && build/examples/d2ddemo 60' | tee out.txt
           grep -q "^ddplasma: 60 frames" out.txt
           grep -q "^wingdemo: 60 frames" out.txt
@@ -75,6 +75,7 @@ jobs:
           grep -q "^d3dexec: 60 frames" out.txt
           grep -q "^d3dstage: 60 frames" out.txt
           grep -q "^d3dtnl: 60 frames" out.txt
+          grep -q "^d3d8cube: 60 frames" out.txt
           grep -q "^grdemo: lfb ok" out.txt
           grep -q "^grdemo: drawn" out.txt
           grep -q "^grdemo: 60 frames" out.txt

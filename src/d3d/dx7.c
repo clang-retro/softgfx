@@ -185,6 +185,12 @@ struct d3d_sblock {
   BYTE clip_on[D3D_MAX_CLIP];
   sb_light *lights;
   DWORD nlights, lcap;
+  /* The textures of Direct3D 8 and 9 of the stages with tex_on: a stage
+   * has its texture in tex or in xtex. One reference each. */
+  d3dc_res *xtex[D3D_NUM_STAGES];
+  /* The state of a newer interface (d3d_sb_ext), or NULL. */
+  const d3d_sb_ext *ext;
+  void *ext_user, *ext_data;
 };
 
 /* Adds a reference to the texture t (of a surface), if t is not
@@ -205,10 +211,31 @@ static void sb_free(d3d_sblock *b) {
   int i;
   if (!b)
     return;
-  for (i = 0; i < D3D_NUM_STAGES; i++)
+  for (i = 0; i < D3D_NUM_STAGES; i++) {
     tex_release(b->tex[i]);
+    d3dc_res_ref(b->xtex[i], 0);
+  }
+  if (b->ext && b->ext_data)
+    b->ext->destroy(b->ext_user, b->ext_data);
   free(b->lights);
   free(b);
+}
+
+/* Makes an empty state block of dev, with the data of the newer
+ * interface for the type t (0 for a recorded block). Gives NULL when no
+ * memory is available. */
+static d3d_sblock *sb_new(d3d_device *dev, DWORD t) {
+  d3d_sblock *b = (d3d_sblock *)calloc(1, sizeof(*b));
+  if (!b || !dev->sb_ext)
+    return b;
+  b->ext = dev->sb_ext;
+  b->ext_user = dev->sb_user;
+  b->ext_data = b->ext->create(b->ext_user, t);
+  if (!b->ext_data) {
+    free(b);
+    return NULL;
+  }
+  return b;
 }
 
 /* Frees the state blocks of dev. */
@@ -370,7 +397,12 @@ static const BYTE pixel_rs[] = {
     D3DRENDERSTATE_WRAP0 + 1,        D3DRENDERSTATE_WRAP0 + 2,
     D3DRENDERSTATE_WRAP0 + 3,        D3DRENDERSTATE_WRAP0 + 4,
     D3DRENDERSTATE_WRAP0 + 5,        D3DRENDERSTATE_WRAP0 + 6,
-    D3DRENDERSTATE_WRAP0 + 7,        D3DRENDERSTATE_COLORKEYBLENDENABLE};
+    D3DRENDERSTATE_WRAP0 + 7,        D3DRENDERSTATE_COLORKEYBLENDENABLE,
+    /* Direct3D 8 and 9. */
+    SGFX_RS_MULTISAMPLEANTIALIAS,     SGFX_RS_MULTISAMPLEMASK,
+    SGFX_RS_COLORWRITEENABLE,         SGFX_RS_BLENDOP,
+    174, 175, 176, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195,
+    198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209};
 static const BYTE vertex_rs[] = {
     D3DRENDERSTATE_SHADEMODE,         D3DRENDERSTATE_SPECULARENABLE,
     D3DRENDERSTATE_CULLMODE,          D3DRENDERSTATE_FOGENABLE,
@@ -383,7 +415,10 @@ static const BYTE vertex_rs[] = {
     D3DRENDERSTATE_LOCALVIEWER,       D3DRENDERSTATE_NORMALIZENORMALS,
     D3DRENDERSTATE_DIFFUSEMATERIALSOURCE, D3DRENDERSTATE_SPECULARMATERIALSOURCE,
     D3DRENDERSTATE_AMBIENTMATERIALSOURCE, D3DRENDERSTATE_EMISSIVEMATERIALSOURCE,
-    D3DRENDERSTATE_VERTEXBLEND,       D3DRENDERSTATE_CLIPPLANEENABLE};
+    D3DRENDERSTATE_VERTEXBLEND,       D3DRENDERSTATE_CLIPPLANEENABLE,
+    /* Direct3D 8 and 9. */
+    153, 154, 155, 156, 157, 158, 159, 160, 163, 164, 166, 167, 170, 172, 173,
+    178, 179, 180, 181, 182, 183, 184};
 
 /* Copies the values of the states that the block b keeps from dev. */
 static void sb_capture(d3d_device *dev, d3d_sblock *b) {
@@ -400,8 +435,13 @@ static void sb_capture(d3d_device *dev, d3d_sblock *b) {
       tex_addref(dev->stage_tex[i]);
       tex_release(b->tex[i]);
       b->tex[i] = dev->stage_tex[i];
+      d3dc_res_ref(dev->stage_x[i], 1);
+      d3dc_res_ref(b->xtex[i], 0);
+      b->xtex[i] = dev->stage_x[i];
     }
   }
+  if (b->ext)
+    b->ext->capture(b->ext_user, b->ext_data);
   for (i = 0; i < D3D_NUM_XF; i++) {
     D3DMATRIX *m = d3d_device_xform(dev, (DWORD)i);
     if (b->xf_on[i] && m)
@@ -437,9 +477,13 @@ static void sb_apply(d3d_device *dev, const d3d_sblock *b) {
     for (j = 0; j < D3D_NUM_TSS; j++)
       if (b->tss_on[i][j])
         d3d_device_set_tss(dev, (DWORD)i, (DWORD)j, b->tss[i][j]);
-    if (b->tex_on[i])
+    if (b->tex_on[i]) {
       d3d_device_set_texture(dev, (DWORD)i, b->tex[i]);
+      d3d_device_set_xtex(dev, (DWORD)i, b->xtex[i]);
+    }
   }
+  if (b->ext)
+    b->ext->apply(b->ext_user, b->ext_data);
   for (i = 0; i < D3D_NUM_XF; i++) {
     D3DMATRIX *m = d3d_device_xform(dev, (DWORD)i);
     if (b->xf_on[i] && m)
@@ -582,7 +626,7 @@ static HRESULT STDMETHODCALLTYPE dev7_SetRenderTarget(IDirect3DDevice7 FAR *This
   HRESULT hr;
   if (!s)
     return DDERR_INVALIDPARAMS;
-  hr = d3d_dev2_vtbl.SetRenderTarget(D2(This), dd_surface_iface(s), flags);
+  hr = d3d_dev2_vtbl.SetRenderTarget(D2(This), &s->iface1, flags);
   if (FAILED(hr))
     return hr;
   dev->vp7.dwX = dev->vp7.dwY = 0;
@@ -748,6 +792,16 @@ static HRESULT STDMETHODCALLTYPE dev7_GetLight(IDirect3DDevice7 FAR *This, DWORD
 static HRESULT STDMETHODCALLTYPE dev7_SetRenderState(IDirect3DDevice7 FAR *This,
                                                      D3DRENDERSTATETYPE t, DWORD v) {
   d3d_device *dev = DEV7(This);
+  if (t < 1 || t >= D3D_NUM_RS7)
+    return DDERR_INVALIDPARAMS;
+  if (dev->rec)
+    return d3d_device_set_rs_rec(dev, (DWORD)t, v);
+  return d3d_dev2_vtbl.SetRenderState(D2(This), t, v);
+}
+
+/* Changes the render state t of dev (any state of D3D_NUM_RS), or of
+ * the block that dev records. */
+HRESULT d3d_device_set_rs_rec(d3d_device *dev, DWORD t, DWORD v) {
   if (t < 1 || t >= D3D_NUM_RS)
     return DDERR_INVALIDPARAMS;
   if (dev->rec) {
@@ -755,7 +809,41 @@ static HRESULT STDMETHODCALLTYPE dev7_SetRenderState(IDirect3DDevice7 FAR *This,
     dev->rec->rs_on[t] = 1;
     return D3D_OK;
   }
-  return d3d_dev2_vtbl.SetRenderState(D2(This), t, v);
+  d3d_device_set_rs(dev, t, v);
+  return D3D_OK;
+}
+
+/* Changes the state t of the texture stage stage of dev (any state of
+ * D3D_NUM_TSS), or of the block that dev records. */
+HRESULT d3d_device_set_tss_rec(d3d_device *dev, DWORD stage, DWORD t, DWORD v) {
+  if (stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS)
+    return DDERR_INVALIDPARAMS;
+  if (dev->rec) {
+    dev->rec->tss[stage][t] = v;
+    dev->rec->tss_on[stage][t] = 1;
+    return D3D_OK;
+  }
+  return d3d_device_set_tss(dev, stage, t, v);
+}
+
+/* Sets the texture of Direct3D 8 or 9 t (NULL for none) of the stage
+ * stage of dev, or of the block that dev records. */
+HRESULT d3d_device_set_xtex(d3d_device *dev, DWORD stage, d3dc_res *t) {
+  d3dc_res **slot;
+  if (stage >= D3D_NUM_STAGES)
+    return DDERR_INVALIDPARAMS;
+  if (dev->rec) {
+    slot = &dev->rec->xtex[stage];
+    dev->rec->tex_on[stage] = 1;
+  } else {
+    slot = &dev->stage_x[stage];
+  }
+  if (*slot == t)
+    return D3D_OK;
+  d3dc_res_ref(t, 1);
+  d3dc_res_ref(*slot, 0);
+  *slot = t;
+  return D3D_OK;
 }
 
 /* Gives a render state. */
@@ -770,7 +858,7 @@ static HRESULT STDMETHODCALLTYPE dev7_BeginStateBlock(IDirect3DDevice7 FAR *This
   d3d_device *dev = DEV7(This);
   if (dev->rec)
     return D3DERR_INBEGINSTATEBLOCK;
-  dev->rec = (d3d_sblock *)calloc(1, sizeof(d3d_sblock));
+  dev->rec = sb_new(dev, 0);
   return dev->rec ? D3D_OK : DDERR_OUTOFMEMORY;
 }
 
@@ -964,14 +1052,9 @@ static HRESULT STDMETHODCALLTYPE dev7_GetTextureStageState(IDirect3DDevice7 FAR 
 static HRESULT STDMETHODCALLTYPE dev7_SetTextureStageState(IDirect3DDevice7 FAR *This, DWORD stage,
                                                            D3DTEXTURESTAGESTATETYPE t, DWORD v) {
   d3d_device *dev = DEV7(This);
-  if (stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS)
+  if (stage >= D3D_NUM_STAGES || t < 1 || t >= D3D_NUM_TSS7)
     return DDERR_INVALIDPARAMS;
-  if (dev->rec) {
-    dev->rec->tss[stage][t] = v;
-    dev->rec->tss_on[stage][t] = 1;
-    return D3D_OK;
-  }
-  return d3d_device_set_tss(dev, stage, (DWORD)t, v);
+  return d3d_device_set_tss_rec(dev, stage, (DWORD)t, v);
 }
 
 /* Tells if softgfx can draw with the texture stages in one pass. */
@@ -1032,7 +1115,7 @@ static HRESULT STDMETHODCALLTYPE dev7_CreateStateBlock(IDirect3DDevice7 FAR *Thi
     return DDERR_INVALIDPARAMS;
   if (dev->rec)
     return D3DERR_INBEGINSTATEBLOCK;
-  b = (d3d_sblock *)calloc(1, sizeof(*b));
+  b = sb_new(dev, (DWORD)t);
   if (!b)
     return DDERR_OUTOFMEMORY;
   sb_mark(dev, b, t);

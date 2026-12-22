@@ -354,8 +354,45 @@ static GLenum gl_blend(DWORD b) {
     return GL_ONE_MINUS_DST_COLOR;
   case D3DBLEND_SRCALPHASAT:
     return GL_SRC_ALPHA_SATURATE;
+  case SGFX_BLEND_BLENDFACTOR:
+    return GL_CONSTANT_COLOR;
+  case SGFX_BLEND_INVBLENDFACTOR:
+    return GL_ONE_MINUS_CONSTANT_COLOR;
   default:
     return GL_ONE;
+  }
+}
+
+/* Gives the GL source and destination factors of the D3DBLEND values s
+ * and d. D3DBLEND_BOTHSRCALPHA and D3DBLEND_BOTHINVSRCALPHA set the two
+ * factors. */
+static void blend_pair(DWORD s, DWORD d, GLenum *gs, GLenum *gd) {
+  if (s == D3DBLEND_BOTHSRCALPHA) {
+    *gs = GL_SRC_ALPHA;
+    *gd = GL_ONE_MINUS_SRC_ALPHA;
+  } else if (s == D3DBLEND_BOTHINVSRCALPHA) {
+    *gs = GL_ONE_MINUS_SRC_ALPHA;
+    *gd = GL_SRC_ALPHA;
+  } else {
+    *gs = gl_blend(s);
+    *gd = gl_blend(d);
+  }
+}
+
+/* Gives the GL blend equation of a D3DBLENDOP value (0 in DirectX 7 is
+ * add). */
+static GLenum gl_blendop(DWORD op) {
+  switch (op) {
+  case SGFX_BLENDOP_SUBTRACT:
+    return GL_FUNC_SUBTRACT;
+  case SGFX_BLENDOP_REVSUBTRACT:
+    return GL_FUNC_REVERSE_SUBTRACT;
+  case SGFX_BLENDOP_MIN:
+    return GL_MIN;
+  case SGFX_BLENDOP_MAX:
+    return GL_MAX;
+  default:
+    return GL_FUNC_ADD;
   }
 }
 
@@ -363,6 +400,7 @@ static GLenum gl_blend(DWORD b) {
 static GLenum gl_wrap(DWORD a) {
   switch (a) {
   case D3DTADDRESS_MIRROR:
+  case SGFX_TADDRESS_MIRRORONCE: /* softgl has no mirror once: mirror */
     return GL_MIRRORED_REPEAT;
   case D3DTADDRESS_CLAMP:
     return GL_CLAMP_TO_EDGE;
@@ -729,6 +767,8 @@ HRESULT d3d_vsrc_fvf(d3d_vsrc *src, DWORD fvf, const void *data, DWORD count) {
   src->specular = at(b, l.specular);
   src->pos_stride = src->normal_stride = src->diffuse_stride = src->specular_stride = l.size;
   src->nblend = l.nblend;
+  src->blend = l.nblend ? b + 12 : NULL;
+  src->blend_stride = l.size;
   for (i = 0; i < l.ntex; i++) {
     src->tex[i] = at(b, l.tex[i]);
     src->tex_stride[i] = l.size;
@@ -755,6 +795,8 @@ HRESULT d3d_vsrc_strided(d3d_vsrc *src, DWORD fvf, const D3DDRAWPRIMITIVESTRIDED
   src->pos = (const BYTE *)d->position.lpvData;
   src->pos_stride = d->position.dwStride;
   src->nblend = l.nblend;
+  src->blend = l.nblend ? src->pos + 12 : NULL;
+  src->blend_stride = src->pos_stride;
   if (fvf & D3DFVF_NORMAL) {
     src->normal = (const BYTE *)d->normal.lpvData;
     src->normal_stride = d->normal.dwStride;
@@ -792,6 +834,8 @@ typedef struct draw_ctx {
   int unit_set[D3D_GL_STAGES]; /* the texture coordinates of each unit */
   int unit_all[D3D_GL_STAGES]; /* send all the values of the coordinates (a
                                   texture transform uses them) */
+  int unit_dim[D3D_GL_STAGES]; /* the coordinates that the texture of the unit
+                                  uses: 2, or 3 for a cube or volume texture */
   int blend;        /* the number of blend weights that the draw uses */
   const D3DMATRIX *bm[4]; /* the matrices of vertex blending */
 } draw_ctx;
@@ -840,7 +884,7 @@ static GLenum stage_operand(DWORD arg, int alpha) {
 
 /* Sets the color or the alpha operation (alpha is 1) of the current
  * texture unit u from the operation op with the arguments a1 and a2. */
-static void stage_combine(int u, int alpha, DWORD op, DWORD a1, DWORD a2) {
+static void stage_combine(int u, int alpha, DWORD op, DWORD a0, DWORD a1, DWORD a2) {
   GLenum func, s2 = 0, scale_name = alpha ? GL_ALPHA_SCALE : GL_RGB_SCALE;
   GLenum comb = alpha ? GL_COMBINE_ALPHA : GL_COMBINE_RGB;
   GLenum src0 = alpha ? GL_SOURCE0_ALPHA : GL_SOURCE0_RGB;
@@ -850,6 +894,7 @@ static void stage_combine(int u, int alpha, DWORD op, DWORD a1, DWORD a2) {
   GLenum opd1 = alpha ? GL_OPERAND1_ALPHA : GL_OPERAND1_RGB;
   GLenum opd2 = alpha ? GL_OPERAND2_ALPHA : GL_OPERAND2_RGB;
   GLfloat scale = 1.0f;
+  GLenum o2 = GL_SRC_ALPHA;
   switch (op) {
   case D3DTOP_SELECTARG2:
   case D3DTOP_BUMPENVMAP:
@@ -904,6 +949,13 @@ static void stage_combine(int u, int alpha, DWORD op, DWORD a1, DWORD a2) {
   case D3DTOP_DOTPRODUCT3:
     func = alpha ? GL_MODULATE : GL_DOT3_RGBA;
     break;
+  case SGFX_TOP_LERP:
+    /* a0 * a1 + (1 - a0) * a2: GL interpolates source 0 and source 1
+     * with source 2. */
+    func = GL_INTERPOLATE;
+    s2 = stage_source(a0, u);
+    o2 = stage_operand(a0, alpha);
+    break;
   default: /* MODULATE, PREMODULATE and the other modulate operations */
     func = GL_MODULATE;
     break;
@@ -915,7 +967,7 @@ static void stage_combine(int u, int alpha, DWORD op, DWORD a1, DWORD a2) {
   glTexEnvi(GL_TEXTURE_ENV, opd1, (GLint)stage_operand(a2, alpha));
   if (s2) {
     glTexEnvi(GL_TEXTURE_ENV, src2, (GLint)s2);
-    glTexEnvi(GL_TEXTURE_ENV, opd2, GL_SRC_ALPHA);
+    glTexEnvi(GL_TEXTURE_ENV, opd2, (GLint)o2);
   }
   glTexEnvf(GL_TEXTURE_ENV, scale_name, scale);
 }
@@ -1014,6 +1066,53 @@ static int stage_count(const d3d_device *dev) {
   return n;
 }
 
+/* Turns on the texture target target (0 for none) of the current
+ * texture unit, and turns off the other targets. */
+static void enable_target(GLenum target) {
+  static const GLenum all[3] = {GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_3D};
+  int i;
+  for (i = 0; i < 3; i++) {
+    if (all[i] == target)
+      glEnable(all[i]);
+    else
+      glDisable(all[i]);
+  }
+}
+
+/* Gives the GL minification filter of the D3DTFN value min and the
+ * D3DTFP value mip, for a texture of levels mipmap levels. */
+static GLenum min_filter(DWORD min, DWORD mip, int levels) {
+  int lin = min != D3DTFN_POINT && min != 0;
+  if (levels <= 1 || mip == D3DTFP_NONE || mip == 0)
+    return lin ? GL_LINEAR : GL_NEAREST;
+  if (mip == D3DTFP_POINT)
+    return lin ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST;
+  return lin ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
+}
+
+/* Binds the texture of Direct3D 8 or 9 x in the current texture unit,
+ * with the states t of its stage. Gives the number of texture
+ * coordinates that the texture uses. */
+static int bind_xtex(d3dc_res *x, const DWORD *t) {
+  int levels;
+  GLenum target = d3dc_res_bind(x, &levels);
+  GLfloat border[4];
+  DWORD maxlevel = t[D3DTSS_MAXMIPLEVEL];
+  enable_target(target);
+  glTexParameteri(target, GL_TEXTURE_MAG_FILTER, (GLint)stage_filter(t[D3DTSS_MAGFILTER]));
+  glTexParameteri(target, GL_TEXTURE_MIN_FILTER,
+                  (GLint)min_filter(t[D3DTSS_MINFILTER], t[D3DTSS_MIPFILTER], levels));
+  glTexParameteri(target, GL_TEXTURE_WRAP_S, (GLint)gl_wrap(t[D3DTSS_ADDRESSU]));
+  glTexParameteri(target, GL_TEXTURE_WRAP_T, (GLint)gl_wrap(t[D3DTSS_ADDRESSV]));
+  glTexParameteri(target, GL_TEXTURE_WRAP_R, (GLint)gl_wrap(t[SGFX_TSS_ADDRESSW]));
+  glTexParameteri(target, GL_TEXTURE_BASE_LEVEL,
+                  (GLint)(maxlevel < (DWORD)levels ? maxlevel : (DWORD)levels - 1));
+  glTexParameterf(target, GL_TEXTURE_LOD_BIAS, dw_float(t[D3DTSS_MIPMAPLODBIAS]));
+  color_floats(border, t[D3DTSS_BORDERCOLOR]);
+  glTexParameterfv(target, GL_TEXTURE_BORDER_COLOR, border);
+  return target == GL_TEXTURE_2D ? 2 : 3;
+}
+
 /* Sets the softgl texture units from the texture stages. Gives 1 when
  * the color key of the texture of stage 0 is transparent. */
 static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
@@ -1026,12 +1125,15 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
     const DWORD *t = dev->tss[u];
     d3d_texture *tex = dev->stage_tex[u];
     glActiveTextureARB((GLenum)(GL_TEXTURE0_ARB + u));
+    dc->unit_dim[u] = 2;
     if (u >= n) {
-      glDisable(GL_TEXTURE_2D);
+      enable_target(0);
       continue;
     }
-    glEnable(GL_TEXTURE_2D);
-    if (tex) {
+    if (dev->stage_x[u]) {
+      dc->unit_dim[u] = bind_xtex(dev->stage_x[u], t);
+    } else if (tex) {
+      enable_target(GL_TEXTURE_2D);
       GLfloat border[4];
       int k = u == 0 && dev->rs[D3DRENDERSTATE_COLORKEYENABLE] &&
               (tex->surf->ck_flags & DDCKEY_SRCBLT);
@@ -1046,14 +1148,17 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
       color_floats(border, t[D3DTSS_BORDERCOLOR]);
       glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
     } else {
+      enable_target(GL_TEXTURE_2D);
       bind_white();
     }
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+    glTexEnvi(GL_POINT_SPRITE, GL_COORD_REPLACE, dev->rs[SGFX_RS_POINTSPRITEENABLE] ? GL_TRUE : GL_FALSE);
     glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, factor);
-    stage_combine(u, 0, t[D3DTSS_COLOROP], t[D3DTSS_COLORARG1], t[D3DTSS_COLORARG2]);
+    stage_combine(u, 0, t[D3DTSS_COLOROP], t[SGFX_TSS_COLORARG0], t[D3DTSS_COLORARG1],
+                  t[D3DTSS_COLORARG2]);
     stage_combine(u, 1,
                   t[D3DTSS_ALPHAOP] == D3DTOP_DISABLE ? D3DTOP_SELECTARG2 : t[D3DTSS_ALPHAOP],
-                  t[D3DTSS_ALPHAARG1], t[D3DTSS_ALPHAARG2]);
+                  t[SGFX_TSS_ALPHAARG0], t[D3DTSS_ALPHAARG1], t[D3DTSS_ALPHAARG2]);
     dc->unit_set[u] = (int)(t[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
     dc->unit_all[u] = setup_texcoords(dev, u, src, dc->unit_set[u]);
   }
@@ -1300,6 +1405,7 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   /* The textures. */
   dc->nunits = 1;
   dc->unit_set[0] = 0;
+  dc->unit_dim[0] = 2;
   reset_texcoords();
   if (dev->stage_mode) {
     keyed = setup_stages(dev, src, dc);
@@ -1359,16 +1465,51 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
 
   /* Blending. */
   if (rs[D3DRENDERSTATE_ALPHABLENDENABLE]) {
-    DWORD s = rs[D3DRENDERSTATE_SRCBLEND], d = rs[D3DRENDERSTATE_DESTBLEND];
+    GLenum s, d, sa, da, op = gl_blendop(rs[SGFX_RS_BLENDOP]), opa = op;
+    GLfloat bf[4];
+    blend_pair(rs[D3DRENDERSTATE_SRCBLEND], rs[D3DRENDERSTATE_DESTBLEND], &s, &d);
+    sa = s;
+    da = d;
+    if (rs[SGFX_RS_SEPARATEALPHABLENDENABLE]) {
+      blend_pair(rs[SGFX_RS_SRCBLENDALPHA], rs[SGFX_RS_DESTBLENDALPHA], &sa, &da);
+      opa = gl_blendop(rs[SGFX_RS_BLENDOPALPHA]);
+    }
     glEnable(GL_BLEND);
-    if (s == D3DBLEND_BOTHSRCALPHA)
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    else if (s == D3DBLEND_BOTHINVSRCALPHA)
-      glBlendFunc(GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA);
-    else
-      glBlendFunc(gl_blend(s), gl_blend(d));
+    glBlendFuncSeparate(s, d, sa, da);
+    glBlendEquationSeparate(op, opa);
+    color_floats(bf, rs[SGFX_RS_BLENDFACTOR]);
+    glBlendColor(bf[0], bf[1], bf[2], bf[3]);
   } else {
     glDisable(GL_BLEND);
+  }
+
+  /* The color write mask, the points and the depth bias. */
+  {
+    DWORD m = rs[SGFX_RS_COLORWRITEENABLE];
+    float ps = dw_float(rs[SGFX_RS_POINTSIZE]), pmin = dw_float(rs[SGFX_RS_POINTSIZE_MIN]),
+          pmax = dw_float(rs[SGFX_RS_POINTSIZE_MAX]);
+    glColorMask((m & 1) ? GL_TRUE : GL_FALSE, (m & 2) ? GL_TRUE : GL_FALSE,
+                (m & 4) ? GL_TRUE : GL_FALSE, (m & 8) ? GL_TRUE : GL_FALSE);
+    if (ps < pmin)
+      ps = pmin;
+    if (ps > pmax)
+      ps = pmax;
+    glPointSize(ps > 0.0f ? ps : 1.0f);
+    if (rs[SGFX_RS_POINTSPRITEENABLE])
+      glEnable(GL_POINT_SPRITE);
+    else
+      glDisable(GL_POINT_SPRITE);
+    if (rs[D3DRENDERSTATE_ZBIAS]) {
+      /* Z bias 0 to 16: a larger bias is nearer. */
+      glEnable(GL_POLYGON_OFFSET_FILL);
+      glEnable(GL_POLYGON_OFFSET_LINE);
+      glEnable(GL_POLYGON_OFFSET_POINT);
+      glPolygonOffset(0.0f, -(GLfloat)rs[D3DRENDERSTATE_ZBIAS]);
+    } else {
+      glDisable(GL_POLYGON_OFFSET_FILL);
+      glDisable(GL_POLYGON_OFFSET_LINE);
+      glDisable(GL_POLYGON_OFFSET_POINT);
+    }
   }
 
   /* Fog. DirectX 7 keeps the vertex fog in the render states, DirectX 5
@@ -1442,7 +1583,7 @@ static void blend_vertex(const draw_ctx *dc, DWORD i, float *p, float *n) {
   const d3d_vsrc *s = dc->src;
   float w[4], sum = 0.0f, op[3] = {0, 0, 0}, on[3] = {0, 0, 0}, t[3];
   int j, k;
-  memcpy(w, s->pos + (size_t)i * s->pos_stride + 12, (size_t)dc->blend * 4);
+  memcpy(w, s->blend + (size_t)i * s->blend_stride, (size_t)dc->blend * 4);
   for (j = 0; j < dc->blend; j++)
     sum += w[j];
   w[dc->blend] = 1.0f - sum; /* the weight of the last matrix */
@@ -1492,8 +1633,8 @@ static void emit(const draw_ctx *dc, DWORD i) {
     float t[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     if (set < s->ntex) {
       int dim = s->tex_dim[set];
-      if (!dc->unit_all[u] && dim > 2)
-        dim = 2;
+      if (!dc->unit_all[u] && dim > dc->unit_dim[u])
+        dim = dc->unit_dim[u];
       memcpy(t, s->tex[set] + (size_t)i * s->tex_stride[set], (size_t)dim * 4);
     }
     if (u == 0)
@@ -1509,13 +1650,25 @@ static void emit(const draw_ctx *dc, DWORD i) {
   }
 }
 
+/* Gives the index i of the indices idx of isize bytes (2 or 4). */
+static DWORD idx_at(const void *idx, int isize, DWORD i) {
+  return isize == 4 ? ((const uint32_t *)idx)[i] : (DWORD)((const WORD *)idx)[i];
+}
+
 /* Gives the vertex i of a draw. */
-#define VTX(i) (idx ? (DWORD)idx[i] : (DWORD)(i))
+#define VTX(i) (idx ? idx_at(idx, isize, i) : (DWORD)(i))
 
 /* Draws a primitive of the vertices src. idx is NULL for vertices that
  * are not indexed. */
 HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
                             const WORD *idx, DWORD nidx, DWORD flags) {
+  return d3d_device_draw_ix(dev, pt, src, idx, 2, nidx, flags);
+}
+
+/* Draws a primitive of the vertices src with indices of isize bytes (2
+ * or 4). idx is NULL for vertices that are not indexed. */
+HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc *src,
+                           const void *idx, int isize, DWORD nidx, DWORD flags) {
   DWORD n = idx ? nidx : src->count, i, prims = 0;
   draw_ctx dc;
   int flat;
@@ -1523,7 +1676,7 @@ HRESULT d3d_device_draw_src(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc
     return D3DERR_INVALIDPRIMITIVETYPE;
   if (idx) {
     for (i = 0; i < nidx; i++)
-      if (idx[i] >= src->count)
+      if (idx_at(idx, isize, i) >= src->count)
         return DDERR_INVALIDPARAMS;
   }
   if (!n)
@@ -1672,6 +1825,31 @@ static void default_states(d3d_device *dev) {
   rs[D3DRENDERSTATE_SPECULARMATERIALSOURCE] = D3DMCS_COLOR2;
   rs[D3DRENDERSTATE_AMBIENTMATERIALSOURCE] = D3DMCS_MATERIAL;
   rs[D3DRENDERSTATE_EMISSIVEMATERIALSOURCE] = D3DMCS_MATERIAL;
+  /* Direct3D 8 and 9. */
+  rs[SGFX_RS_POINTSIZE] = float_dw(1.0f);
+  rs[SGFX_RS_POINTSIZE_MIN] = float_dw(1.0f);
+  rs[SGFX_RS_POINTSCALE_A] = float_dw(1.0f);
+  rs[SGFX_RS_MULTISAMPLEANTIALIAS] = TRUE;
+  rs[SGFX_RS_MULTISAMPLEMASK] = 0xFFFFFFFFUL;
+  rs[SGFX_RS_PATCHSEGMENTS] = float_dw(1.0f);
+  rs[SGFX_RS_POINTSIZE_MAX] = float_dw(64.0f);
+  rs[SGFX_RS_COLORWRITEENABLE] = 0xF;
+  rs[SGFX_RS_BLENDOP] = SGFX_BLENDOP_ADD;
+  rs[SGFX_RS_POSITIONORDER] = 3; /* D3DORDER_CUBIC */
+  rs[SGFX_RS_NORMALORDER] = 1;   /* D3DORDER_LINEAR */
+  rs[SGFX_RS_MINTESSELLATIONLEVEL] = float_dw(1.0f);
+  rs[SGFX_RS_MAXTESSELLATIONLEVEL] = float_dw(1.0f);
+  rs[SGFX_RS_CCW_STENCILFAIL] = D3DSTENCILOP_KEEP;
+  rs[SGFX_RS_CCW_STENCILZFAIL] = D3DSTENCILOP_KEEP;
+  rs[SGFX_RS_CCW_STENCILPASS] = D3DSTENCILOP_KEEP;
+  rs[SGFX_RS_CCW_STENCILFUNC] = D3DCMP_ALWAYS;
+  rs[SGFX_RS_COLORWRITEENABLE1] = 0xF;
+  rs[SGFX_RS_COLORWRITEENABLE1 + 1] = 0xF;
+  rs[SGFX_RS_COLORWRITEENABLE1 + 2] = 0xF;
+  rs[SGFX_RS_BLENDFACTOR] = 0xFFFFFFFFUL;
+  rs[SGFX_RS_SRCBLENDALPHA] = D3DBLEND_ONE;
+  rs[SGFX_RS_DESTBLENDALPHA] = D3DBLEND_ZERO;
+  rs[SGFX_RS_BLENDOPALPHA] = SGFX_BLENDOP_ADD;
   for (i = 0; i < D3D_NUM_LS; i++)
     dev->ls[i] = 0;
   dev->ls[D3DLIGHTSTATE_COLORMODEL] = D3DCOLOR_RGB;
@@ -1728,8 +1906,11 @@ static ULONG STDMETHODCALLTYPE dev_Release(IDirect3DDevice2 FAR *This) {
   int i;
   if (r)
     return r;
-  for (i = 0; i < D3D_NUM_STAGES; i++)
+  for (i = 0; i < D3D_NUM_STAGES; i++) {
     d3d_device_set_texture(dev, (DWORD)i, NULL);
+    d3dc_res_ref(dev->stage_x[i], 0);
+    dev->stage_x[i] = NULL;
+  }
   while (dev->vps)
     d3d_viewport_detach(dev->vps);
   detach_rt(dev);
@@ -2100,7 +2281,7 @@ static HRESULT STDMETHODCALLTYPE dev_End(IDirect3DDevice2 FAR *This, DWORD flags
 static HRESULT STDMETHODCALLTYPE dev_GetRenderState(IDirect3DDevice2 FAR *This,
                                                     D3DRENDERSTATETYPE t, LPDWORD v) {
   d3d_device *dev = DEV(This);
-  if (!v || t < 1 || t >= D3D_NUM_RS)
+  if (!v || t < 1 || t >= D3D_NUM_RS7)
     return DDERR_INVALIDPARAMS;
   *v = dev->rs[t];
   return D3D_OK;
@@ -2109,7 +2290,7 @@ static HRESULT STDMETHODCALLTYPE dev_GetRenderState(IDirect3DDevice2 FAR *This,
 /* Changes a render state. TEXTUREADDRESS sets the U and V states. */
 static HRESULT STDMETHODCALLTYPE dev_SetRenderState(IDirect3DDevice2 FAR *This,
                                                     D3DRENDERSTATETYPE t, DWORD v) {
-  if (t < 1 || t >= D3D_NUM_RS)
+  if (t < 1 || t >= D3D_NUM_RS7)
     return DDERR_INVALIDPARAMS;
   d3d_device_set_rs(DEV(This), t, v);
   return D3D_OK;
@@ -2268,6 +2449,16 @@ static HRESULT check_arg(DWORD a, int alpha) {
   return D3D_OK;
 }
 
+/* Gives 1 when softgfx can do the texture operation op: the operations
+ * of DirectX 6 and LERP of Direct3D 8, but not the bump map operations
+ * and MULTIPLYADD. */
+static int op_ok(DWORD op) {
+  if (op == SGFX_TOP_LERP)
+    return 1;
+  return op >= D3DTOP_DISABLE && op <= D3DTOP_DOTPRODUCT3 && op != D3DTOP_BUMPENVMAP &&
+         op != D3DTOP_BUMPENVMAPLUMINANCE;
+}
+
 /* Gives D3D_OK when softgfx can draw with the texture stages of dev. */
 HRESULT d3d_device_validate(d3d_device *dev) {
   int n, u;
@@ -2279,12 +2470,16 @@ HRESULT d3d_device_validate(d3d_device *dev) {
   for (u = 0; u < n; u++) {
     const DWORD *t = dev->tss[u];
     HRESULT hr;
-    if (t[D3DTSS_COLOROP] < D3DTOP_DISABLE || t[D3DTSS_COLOROP] > D3DTOP_DOTPRODUCT3 ||
-        t[D3DTSS_COLOROP] == D3DTOP_BUMPENVMAP || t[D3DTSS_COLOROP] == D3DTOP_BUMPENVMAPLUMINANCE)
+    if (!op_ok(t[D3DTSS_COLOROP]))
       return D3DERR_UNSUPPORTEDCOLOROPERATION;
-    if (t[D3DTSS_ALPHAOP] < D3DTOP_DISABLE || t[D3DTSS_ALPHAOP] > D3DTOP_DOTPRODUCT3 ||
-        t[D3DTSS_ALPHAOP] == D3DTOP_BUMPENVMAP || t[D3DTSS_ALPHAOP] == D3DTOP_BUMPENVMAPLUMINANCE)
+    if (!op_ok(t[D3DTSS_ALPHAOP]))
       return D3DERR_UNSUPPORTEDALPHAOPERATION;
+    if (t[D3DTSS_COLOROP] == SGFX_TOP_LERP &&
+        (hr = check_arg(t[SGFX_TSS_COLORARG0], 0)) != D3D_OK)
+      return hr;
+    if (t[D3DTSS_ALPHAOP] == SGFX_TOP_LERP &&
+        (hr = check_arg(t[SGFX_TSS_ALPHAARG0], 1)) != D3D_OK)
+      return hr;
     if ((hr = check_arg(t[D3DTSS_COLORARG1], 0)) != D3D_OK ||
         (hr = check_arg(t[D3DTSS_COLORARG2], 0)) != D3D_OK ||
         (hr = check_arg(t[D3DTSS_ALPHAARG1], 1)) != D3D_OK ||

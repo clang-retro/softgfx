@@ -3,7 +3,8 @@
 [![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
 
 softgfx is a clean-room implementation of the graphics APIs of old PC
-games: WinG, DirectDraw, Direct3D (immediate and retained mode),
+games: WinG, DirectDraw, Direct3D (immediate mode up to Direct3D 8, and
+retained mode),
 DirectInput, DirectSound, DirectPlay, Glide 2.x, Direct2D,
 DirectWrite and WIC (BMP and PNG). It operates on Linux and other Unix systems, Mac OS X,
 Windows 3.x and 32-bit DOS. Each API is a separate static library, so a

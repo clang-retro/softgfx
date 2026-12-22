@@ -31,7 +31,8 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
 | Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (parts 1 and 2 done) |
-| Direct3D 8 and 9 (shaders) | - | - | Not in scope |
+| Direct3D 8 | `d3d8.h`, `d3d8types.h`, `d3d8caps.h` | `libsgfx-d3d8.a` | Milestone 8 (fixed function done) |
+| Direct3D 9 | - | - | Milestone 10 |
 
 ## Layers
 
@@ -201,6 +202,40 @@ Part 3: a WIC decoder for BMP and PNG files, for Windows XP before
 service pack 3 and for the other systems.
 
 Part 3 is done. Refer to [wic.md](wic.md).
+
+## Milestone 8
+
+Direct3D 8 with the fixed function pipeline. A core layer in
+`libsgfx-d3d.a` (`src/d3d/d3dcore.h`) keeps the parts that Direct3D 8
+and 9 share: the device, the swap chains, the resources, the formats,
+the states and the draws. It uses the device of Direct3D 7 to draw.
+`libsgfx-d3d8.a` gives the COM interfaces of Direct3D 8 on the core.
+
+The fixed function pipeline is done. Refer to
+[direct3d8.md](direct3d8.md).
+
+## Milestone 9
+
+The vertex shaders (`vs_1_1`) and the pixel shaders (`ps_1_1` to
+`ps_1_4`) of Direct3D 8, with the programs of softgl.
+
+## Milestone 10
+
+Direct3D 9 and Direct3D 9Ex (`d3d9.h`) on the core layer: vertex
+declarations, queries, `StretchRect`, `ColorFill`, the sampler states
+and shader model 2.
+
+## Milestone 11
+
+DirectInput 8 and DirectSound 8.
+
+## Milestone 12
+
+DirectPlay 8.
+
+## Milestone 13
+
+Shader model 3 of Direct3D 9 with the GLSL of softgl.
 
 ## Limits of milestone 1
 
