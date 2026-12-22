@@ -258,7 +258,8 @@ Part 2: `IDirectPlay8Peer`, `IDirectPlay8Client`, `IDirectPlay8Server`
 and `IDirectPlay8ThreadPool` on the DirectPlay 4 engine. Part 2 is done.
 Refer to [directplay8.md](directplay8.md).
 
-Part 3: the lobby of DirectPlay 8 (`dplobby8.h`).
+Part 3: the lobby of DirectPlay 8 (`dplobby8.h`), in one process.
+Part 3 is done.
 
 ## Milestone 13
 

@@ -52,6 +52,10 @@ typedef struct IDirectPlay8ThreadPool FAR *LPDIRECTPLAY8THREADPOOL;
 typedef struct IDirectPlay8ThreadPool FAR *PDIRECTPLAY8THREADPOOL;
 struct IDirectPlay8LobbiedApplication;
 
+/* The flags of RegisterLobby. */
+#define DPNLOBBY_REGISTER 0x0001
+#define DPNLOBBY_UNREGISTER 0x0002
+
 /* Win32 headers have PVOID. */
 #if !defined(_WIN32) && !defined(SGFX_PVOID_DEFINED)
 #define SGFX_PVOID_DEFINED
