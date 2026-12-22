@@ -16,7 +16,8 @@ the sound through the sound device of each back end.
 | `IDirectSoundCapture` | DirectX 5 | Declared only. `DirectSoundCaptureCreate` gives `DSERR_NODRIVER`. |
 | `IKsPropertySet` | DirectX 5 | Declared only. `QueryInterface` gives `E_NOINTERFACE`. |
 | `IDirectSound8` | DirectX 8 | `DirectSoundCreate8` gives it. `VerifyCertification` gives `DS_UNCERTIFIED`. |
-| `IDirectSoundBuffer8` | DirectX 8 | On a secondary buffer of an `IDirectSound8` object. No effects yet. |
+| `IDirectSoundBuffer8` | DirectX 8 | On a secondary buffer of an `IDirectSound8` object. |
+| `IDirectSoundFXGargle` to `IDirectSoundFXWavesReverb` | DirectX 8 | The nine standard effects, from `GetObjectInPath`. |
 
 All the interfaces of one buffer are one object in memory.
 `DSBUFFERDESC` can have the size of DirectX 3 (`DSBUFFERDESC1`) or of
@@ -58,12 +59,98 @@ The rules of DirectSound 8:
   `IDirectSound8`. The buffer has `DSBSIZE_FX_MIN` (150) milliseconds
   of sound or more, else `DSERR_BUFFERTOOSMALL`. A buffer with
   `DSBCAPS_CTRLFX` has no duplicates.
-- `SetFX` needs `DSBCAPS_CTRLFX` and a stopped buffer. softgfx has no
-  effects yet: each effect gives `DSFXR_UNKNOWN`, and `SetFX` gives
-  `DSERR_FXUNAVAILABLE`. `SetFX` with 0 effects gives `DS_OK`.
-- `AcquireResources` needs `DSBCAPS_LOCDEFER`. All the buffers are in
-  software.
-- `GetObjectInPath` gives `DSERR_OBJECTNOTFOUND`.
+- `SetFX` needs `DSBCAPS_CTRLFX` and a stopped buffer. Refer to
+  [Effects](#effects).
+- `AcquireResources` needs `DSBCAPS_LOCDEFER`. All the buffers and all
+  the effects are in software.
+
+## Effects
+
+`SetFX` sets the effects of a buffer, in order. Each call replaces all
+the effects. `SetFX` with 0 effects removes all of them.
+
+| Class | Interface | What it does |
+|---|---|---|
+| `GUID_DSFX_STANDARD_GARGLE` | `IDirectSoundFXGargle` | Multiplies the sound by a triangle or a square wave. |
+| `GUID_DSFX_STANDARD_CHORUS` | `IDirectSoundFXChorus` | Mixes the sound with a copy at a delay that changes. |
+| `GUID_DSFX_STANDARD_FLANGER` | `IDirectSoundFXFlanger` | The same as the chorus, with shorter delays. |
+| `GUID_DSFX_STANDARD_ECHO` | `IDirectSoundFXEcho` | Repeats the sound after a delay on each side. |
+| `GUID_DSFX_STANDARD_DISTORTION` | `IDirectSoundFXDistortion` | A low-pass filter, a soft clip curve and a band-pass filter. |
+| `GUID_DSFX_STANDARD_COMPRESSOR` | `IDirectSoundFXCompressor` | Lowers the gain of loud sound above a threshold. |
+| `GUID_DSFX_STANDARD_PARAMEQ` | `IDirectSoundFXParamEq` | A peak filter at a center frequency. |
+| `GUID_DSFX_STANDARD_I3DL2REVERB` | `IDirectSoundFXI3DL2Reverb` | A room reverb with the I3DL2 parameters and 30 environments. |
+| `GUID_DSFX_WAVES_REVERB` | `IDirectSoundFXWavesReverb` | A music reverb with four parameters. |
+
+The results of `SetFX`:
+
+- Each effect gives `DSFXR_LOCSOFTWARE`.
+- An unknown class gives `DSFXR_UNKNOWN`. `DSFX_LOCHARDWARE` gives
+  `DSFXR_FAILED`. Then `SetFX` gives `DSERR_FXUNAVAILABLE`, and the
+  buffer has no effects.
+- When there is no memory for an effect, `SetFX` gives
+  `DSERR_OUTOFMEMORY`, and the buffer has no effects.
+
+`GetObjectInPath(class, index, iid)` gives effect `index` of the
+class. With `GUID_All_Objects`, it counts all the effects. An effect
+gives `IUnknown` and its own interface. An effect that the program
+holds stays until its last `Release`, also after `SetFX` removes it.
+
+Each effect starts with its default parameters. `SetAllParameters`
+gives `E_INVALIDARG` when a value is out of its range. The ranges are
+the `DSFX*_MIN` and `DSFX*_MAX` values of `dsound.h`.
+`IDirectSoundFXI3DL2Reverb` also has `SetPreset` (the
+`DSFX_I3DL2_ENVIRONMENT_PRESET_` values) and `SetQuality` (0 to 3: 3
+to 6 comb filters for each side).
+
+### How the effects operate
+
+The mixer changes the rate of the buffer to the rate of the device.
+Then the effects process the sound in order. Then the mixer applies
+the volume, the pan and the 3D gains. Thus the effects operate at the
+rate of the device, and a change of the frequency of the buffer does
+not change the delays of the effects.
+
+The output of the effects is limited to 16-bit values. The effects use
+float values and do not use the math library.
+
+The two reverbs use the same reverb: early reflections from a delay
+line, 3 to 6 comb filters with a low-pass filter in each, and two
+all-pass filters, for each side. The decay time sets the feedback of
+each comb filter. The high frequency ratio sets its low-pass filter.
+The Waves reverb has no early reflections.
+
+The effects are written for softgfx from the published parameter
+descriptions. The sound is not the same as the sound of other
+implementations.
+
+A check against a vendor `dsound.h` found the same 18 effect GUIDs,
+115 range values, 38 preset values, preset orders and names. The check
+compared only SHA-256 hashes. It did not copy a value or a line from
+that header. softgfx also has the macros
+`IDirectSoundFXI3DL2Reverb_SetQuality` and
+`IDirectSoundFXI3DL2Reverb_GetQuality`, which that header does not
+have.
+
+### Cost
+
+One effect on one buffer at 44100 Hz stereo uses this part of one
+core of a current x86-64 processor (`gcc -O2`):
+
+| Effect | Part of one core |
+|---|---|
+| Gargle | 0.02% |
+| Echo | 0.04% |
+| Parametric equalizer | 0.05% |
+| Distortion | 0.06% |
+| Compressor | 0.11% |
+| Chorus | 0.20% |
+| Flanger | 0.22% |
+| Waves reverb | 0.23% |
+| I3DL2 reverb (quality 3) | 0.27% |
+
+The echo keeps 2 seconds of sound for each side (about 700 KiB at
+44100 Hz). On Win16 a block of memory is at most 64 KiB, thus the echo
+and the reverbs give `DSERR_OUTOFMEMORY` there.
 
 ## The mixer
 
@@ -197,7 +284,7 @@ end of the program, softgfx stops the card and removes the handler.
 ## Limits
 
 - No capture.
-- No effects (`SetFX`).
+- No effects in hardware.
 - No hardware buffers. `DSBCAPS_LOCHARDWARE` gives `DSERR_INVALIDCALL`.
 - The mixer always makes stereo. `SetSpeakerConfig` keeps the value
   only.

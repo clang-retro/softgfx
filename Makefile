@@ -84,7 +84,7 @@ CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c 
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/action.c src/dinput/formats.c src/dinput/guids.c
-DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
+DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/fxdsp.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c src/d3d/shader.c src/d3d/glsl.c
 D3D8_SRCS := src/d3d8/d3d8.c src/d3d8/device8.c src/d3d8/res8.c

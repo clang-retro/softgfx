@@ -26,8 +26,12 @@
 /* The sound in the queue of the device, in milliseconds. */
 #define DS_LATENCY_MS 100
 
+/* The most device frames that the mixer mixes at one time. */
+#define DS_CHUNK 256
+
 typedef struct ds_object ds_object;
 typedef struct ds_buffer ds_buffer;
+typedef struct ds_fx ds_fx;
 
 /* The bytes of a buffer. A duplicate buffer uses the same bytes. */
 typedef struct ds_data {
@@ -73,7 +77,8 @@ struct ds_buffer {
   /* The results of the 3D calculation. */
   float gain3d, pan3d, doppler;
 
-  DWORD nfx; /* the effects of SetFX */
+  ds_fx **fx; /* the effects of SetFX, in order */
+  DWORD nfx;
 };
 
 /* A DirectSound object. */
@@ -151,6 +156,9 @@ HRESULT ds_fx_set(ds_buffer *b, DWORD count, LPCDSEFFECTDESC desc, LPDWORD resul
 HRESULT ds_fx_object(ds_buffer *b, REFGUID cls, DWORD index, REFGUID iid, LPVOID FAR *out);
 /* Removes all the effects of b. */
 void ds_fx_free(ds_buffer *b);
+/* Processes n frames of b at acc (pairs of left and right values) with
+ * the effects of b. */
+void ds_fx_process(ds_buffer *b, long *acc, long n);
 
 /* Sets the default 3D values of a buffer and of the listener. */
 void ds3d_buffer_init(ds_buffer *b);

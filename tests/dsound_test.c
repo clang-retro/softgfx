@@ -513,6 +513,258 @@ static void test_ds8(void) {
 }
 
 /* Runs the tests. */
+/* Makes a DirectSound 8 buffer with DSBCAPS_CTRLFX: 16-bit mono at
+ * 22050 Hz, 0.5 seconds. Gives its IDirectSoundBuffer8. */
+static LPDIRECTSOUNDBUFFER8 make_fx_buffer(LPDIRECTSOUND8 ds8) {
+  LPDIRECTSOUNDBUFFER b;
+  LPDIRECTSOUNDBUFFER8 b8 = NULL;
+  DSBUFFERDESC d;
+  WAVEFORMATEX f;
+  set_format(&f, 22050, 16, 1);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DSBCAPS_CTRLFX | DSBCAPS_CTRLVOLUME;
+  d.dwBufferBytes = 22050;
+  d.lpwfxFormat = &f;
+  CHECK(IDirectSound8_CreateSoundBuffer(ds8, &d, &b, NULL) == DS_OK);
+  CHECK(IDirectSoundBuffer_QueryInterface(b, &IID_IDirectSoundBuffer8, (LPVOID *)&b8) == DS_OK);
+  IDirectSoundBuffer_Release(b);
+  return b8;
+}
+
+/* Sets one effect of the class cls on b and gives its interface iid. */
+static LPVOID set_one_fx(LPDIRECTSOUNDBUFFER8 b, REFGUID cls, REFGUID iid) {
+  DSEFFECTDESC e;
+  DWORD res = 99;
+  LPVOID obj = NULL;
+  memset(&e, 0, sizeof(e));
+  e.dwSize = sizeof(e);
+  e.guidDSFXClass = *cls;
+  CHECK(IDirectSoundBuffer8_SetFX(b, 1, &e, &res) == DS_OK);
+  CHECK(res == DSFXR_LOCSOFTWARE);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, cls, 0, iid, &obj) == DS_OK && obj != NULL);
+  return obj;
+}
+
+/* Plays b in a loop from the start, drops the first frames and mixes
+ * about 1000 new frames. */
+static void play_settled(LPDIRECTSOUNDBUFFER b) {
+  int k;
+  IDirectSoundBuffer_SetCurrentPosition(b, 0);
+  CHECK(IDirectSoundBuffer_Play(b, 0, 0, DSBPLAY_LOOPING) == DS_OK);
+  for (k = 0; k < 4; k++)
+    restart(b);
+}
+
+/* Tests the effects of DirectSound 8: SetFX, the effect interfaces
+ * and the sound of the effects. */
+static void test_fx(void) {
+  LPDIRECTSOUND8 ds8;
+  LPDIRECTSOUNDBUFFER8 b;
+  LPDIRECTSOUNDBUFFER b7;
+  LPDIRECTSOUNDFXGARGLE gargle;
+  LPDIRECTSOUNDFXCHORUS chorus;
+  LPDIRECTSOUNDFXECHO echo;
+  LPDIRECTSOUNDFXCOMPRESSOR comp;
+  LPDIRECTSOUNDFXPARAMEQ eq;
+  LPDIRECTSOUNDFXI3DL2REVERB rev;
+  LPDIRECTSOUNDFXWAVESREVERB waves;
+  LPDIRECTSOUNDFXDISTORTION dist;
+  LPDIRECTSOUNDFXFLANGER flanger;
+  DSEFFECTDESC e[3];
+  DSFXGargle gp;
+  DSFXEcho ep;
+  DSFXCompressor cp;
+  DSFXI3DL2Reverb rp;
+  DWORD res[3], preset, st;
+  LONG quality;
+  LPVOID obj, p1, p2;
+  DWORD n1, n2, i;
+  long l, r, n, zeros;
+  const short *s;
+
+  CHECK(DirectSoundCreate8(NULL, &ds8, NULL) == DS_OK);
+  CHECK(IDirectSound8_SetCooperativeLevel(ds8, NULL, DSSCL_PRIORITY) == DS_OK);
+  b = make_fx_buffer(ds8);
+  /* The IDirectSoundBuffer interface of b, for the helpers. */
+  CHECK(IDirectSoundBuffer8_QueryInterface(b, &IID_IDirectSoundBuffer, (LPVOID *)&b7) == DS_OK);
+  IDirectSoundBuffer_Release(b7);
+  fill16(b7, 8000);
+
+  /* Three effects in one call. A request for hardware fails them all. */
+  memset(e, 0, sizeof(e));
+  for (i = 0; i < 3; i++)
+    e[i].dwSize = sizeof(e[i]);
+  e[0].guidDSFXClass = GUID_DSFX_STANDARD_ECHO;
+  e[1].guidDSFXClass = GUID_DSFX_STANDARD_PARAMEQ;
+  e[2].guidDSFXClass = GUID_DSFX_STANDARD_ECHO;
+  e[1].dwFlags = DSFX_LOCHARDWARE;
+  CHECK(IDirectSoundBuffer8_SetFX(b, 3, e, res) == DSERR_FXUNAVAILABLE);
+  CHECK(res[0] == DSFXR_LOCSOFTWARE && res[1] == DSFXR_FAILED);
+  e[1].dwFlags = 0;
+  CHECK(IDirectSoundBuffer8_SetFX(b, 3, e, res) == DS_OK);
+  CHECK(res[0] == DSFXR_LOCSOFTWARE && res[1] == DSFXR_LOCSOFTWARE && res[2] == DSFXR_LOCSOFTWARE);
+  /* GetObjectInPath counts the effects of the class, or all. */
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 1,
+                                            &IID_IDirectSoundFXEcho, &obj) == DS_OK);
+  IDirectSoundFXEcho_Release((LPDIRECTSOUNDFXECHO)obj);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 2,
+                                            &IID_IDirectSoundFXEcho, &obj) == DSERR_OBJECTNOTFOUND);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_All_Objects, 1, &IID_IDirectSoundFXParamEq,
+                                            &obj) == DS_OK);
+  eq = (LPDIRECTSOUNDFXPARAMEQ)obj;
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_All_Objects, 1, &IID_IDirectSoundFXEcho,
+                                            &obj) == E_NOINTERFACE && obj == NULL);
+  /* The effect stays after SetFX removes it, until its last Release. */
+  CHECK(IDirectSoundBuffer8_SetFX(b, 0, NULL, NULL) == DS_OK);
+  CHECK(IDirectSoundFXParamEq_Release(eq) == 0);
+
+  /* SetFX needs a stopped buffer. */
+  CHECK(IDirectSoundBuffer8_Play(b, 0, 0, DSBPLAY_LOOPING) == DS_OK);
+  CHECK(IDirectSoundBuffer8_SetFX(b, 1, e, res) == DSERR_INVALIDCALL);
+  IDirectSoundBuffer8_Stop(b);
+
+  /* Gargle: a square wave stops the sound for half of each period. */
+  gargle = (LPDIRECTSOUNDFXGARGLE)set_one_fx(b, &GUID_DSFX_STANDARD_GARGLE,
+                                             &IID_IDirectSoundFXGargle);
+  CHECK(IDirectSoundFXGargle_GetAllParameters(gargle, &gp) == S_OK);
+  CHECK(gp.dwRateHz == 20 && gp.dwWaveShape == DSFXGARGLE_WAVE_TRIANGLE);
+  gp.dwRateHz = 0;
+  CHECK(IDirectSoundFXGargle_SetAllParameters(gargle, &gp) == E_INVALIDARG);
+  gp.dwRateHz = 100;
+  gp.dwWaveShape = DSFXGARGLE_WAVE_SQUARE;
+  CHECK(IDirectSoundFXGargle_SetAllParameters(gargle, &gp) == S_OK);
+  play_settled(b7);
+  s = (const short *)sgfx_mem_audio_data(&n);
+  CHECK(n >= 500);
+  for (i = 0, zeros = 0; i < (DWORD)n; i++)
+    zeros += s[2 * i] == 0;
+  CHECK(zeros > n / 3 && zeros < 2 * n / 3);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXGargle_Release(gargle);
+
+  /* Chorus: a constant value comes out as x (1 + wet fb / (1 - fb)):
+   * 8000 * (1 + 0.5 * 0.25 / 0.75) = 9333. */
+  chorus = (LPDIRECTSOUNDFXCHORUS)set_one_fx(b, &GUID_DSFX_STANDARD_CHORUS,
+                                             &IID_IDirectSoundFXChorus);
+  play_settled(b7);
+  frame_at(500, &l, &r);
+  CHECK(l > 9200 && l < 9450 && r > 9200 && r < 9450);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXChorus_Release(chorus);
+
+  /* Flanger: the default parameters give the same kind of value. */
+  flanger = (LPDIRECTSOUNDFXFLANGER)set_one_fx(b, &GUID_DSFX_STANDARD_FLANGER,
+                                               &IID_IDirectSoundFXFlanger);
+  play_settled(b7);
+  frame_at(500, &l, &r);
+  /* 8000 * (1 + 0.5 * -0.5 / 1.5) = 6667. */
+  CHECK(l > 6550 && l < 6800);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXFlanger_Release(flanger);
+
+  /* Parametric equalizer: no change at a gain of 0 dB. */
+  eq = (LPDIRECTSOUNDFXPARAMEQ)set_one_fx(b, &GUID_DSFX_STANDARD_PARAMEQ,
+                                          &IID_IDirectSoundFXParamEq);
+  play_settled(b7);
+  frame_at(500, &l, &r);
+  CHECK(l > 7990 && l < 8010);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXParamEq_Release(eq);
+
+  /* Compressor: 16000 (-6 dB) with a threshold of -20 dB and a ratio
+   * of 100 comes out near -20 dB (3277). */
+  fill16(b7, 16000);
+  comp = (LPDIRECTSOUNDFXCOMPRESSOR)set_one_fx(b, &GUID_DSFX_STANDARD_COMPRESSOR,
+                                               &IID_IDirectSoundFXCompressor);
+  CHECK(IDirectSoundFXCompressor_GetAllParameters(comp, &cp) == S_OK);
+  cp.fRatio = 100.0f;
+  cp.fAttack = 0.01f;
+  CHECK(IDirectSoundFXCompressor_SetAllParameters(comp, &cp) == S_OK);
+  play_settled(b7);
+  frame_at(500, &l, &r);
+  CHECK(l > 3000 && l < 3700);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXCompressor_Release(comp);
+
+  /* Distortion: the band-pass filter after the distortion removes a
+   * constant value. */
+  dist = (LPDIRECTSOUNDFXDISTORTION)set_one_fx(b, &GUID_DSFX_STANDARD_DISTORTION,
+                                               &IID_IDirectSoundFXDistortion);
+  play_settled(b7);
+  frame_at(500, &l, &r);
+  CHECK(l > -50 && l < 50);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXDistortion_Release(dist);
+
+  /* Echo: all wet, no feedback, 20 ms. A pulse of 200 frames at the
+   * start comes out 441 frames later. */
+  CHECK(IDirectSoundBuffer8_Lock(b, 0, 0, &p1, &n1, &p2, &n2, DSBLOCK_ENTIREBUFFER) == DS_OK);
+  memset(p1, 0, n1);
+  for (i = 0; i < 200; i++)
+    ((short *)p1)[i] = 8000;
+  IDirectSoundBuffer8_Unlock(b, p1, n1, p2, n2);
+  echo = (LPDIRECTSOUNDFXECHO)set_one_fx(b, &GUID_DSFX_STANDARD_ECHO, &IID_IDirectSoundFXEcho);
+  ep.fWetDryMix = 100.0f;
+  ep.fFeedback = 0.0f;
+  ep.fLeftDelay = ep.fRightDelay = 20.0f;
+  ep.lPanDelay = 0;
+  CHECK(IDirectSoundFXEcho_SetAllParameters(echo, &ep) == S_OK);
+  ep.fLeftDelay = 2001.0f;
+  CHECK(IDirectSoundFXEcho_SetAllParameters(echo, &ep) == E_INVALIDARG);
+  IDirectSoundBuffer8_SetCurrentPosition(b, 0);
+  sgfx_mem_audio_play(1L << 20);
+  sgfx_mem_audio_clear();
+  CHECK(IDirectSoundBuffer8_Play(b, 0, 0, 0) == DS_OK);
+  IDirectSoundBuffer8_GetStatus(b, &st);
+  frame_at(100, &l, &r);
+  CHECK(l == 0 && r == 0);
+  frame_at(441 + 100, &l, &r);
+  CHECK(l > 7900 && r > 7900);
+  frame_at(441 + 300, &l, &r);
+  CHECK(l == 0);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXEcho_Release(echo);
+
+  /* I3DL2 reverb: the presets, the quality and a tail after a pulse. */
+  rev = (LPDIRECTSOUNDFXI3DL2REVERB)set_one_fx(b, &GUID_DSFX_STANDARD_I3DL2REVERB,
+                                               &IID_IDirectSoundFXI3DL2Reverb);
+  CHECK(IDirectSoundFXI3DL2Reverb_GetAllParameters(rev, &rp) == S_OK);
+  CHECK(rp.lRoom == DSFX_I3DL2REVERB_ROOM_DEFAULT && rp.flDecayTime > 1.48f);
+  CHECK(IDirectSoundFXI3DL2Reverb_SetPreset(rev, DSFX_I3DL2_ENVIRONMENT_PRESET_PLATE + 1) ==
+        E_INVALIDARG);
+  CHECK(IDirectSoundFXI3DL2Reverb_SetPreset(rev, DSFX_I3DL2_ENVIRONMENT_PRESET_CAVE) == S_OK);
+  CHECK(IDirectSoundFXI3DL2Reverb_GetPreset(rev, &preset) == S_OK &&
+        preset == DSFX_I3DL2_ENVIRONMENT_PRESET_CAVE);
+  CHECK(IDirectSoundFXI3DL2Reverb_GetAllParameters(rev, &rp) == S_OK && rp.flDecayTime > 2.9f);
+  CHECK(IDirectSoundFXI3DL2Reverb_GetQuality(rev, &quality) == S_OK && quality == 2);
+  CHECK(IDirectSoundFXI3DL2Reverb_SetQuality(rev, 4) == E_INVALIDARG);
+  CHECK(IDirectSoundFXI3DL2Reverb_SetQuality(rev, 3) == S_OK);
+  IDirectSoundBuffer8_SetCurrentPosition(b, 0);
+  sgfx_mem_audio_play(1L << 20);
+  sgfx_mem_audio_clear();
+  CHECK(IDirectSoundBuffer8_Play(b, 0, 0, 0) == DS_OK);
+  IDirectSoundBuffer8_GetStatus(b, &st);
+  restart(b7);
+  /* After the pulse, the reverb is not silent. */
+  s = (const short *)sgfx_mem_audio_data(&n);
+  for (i = 0, zeros = 0; i < (DWORD)n; i++)
+    zeros += s[2 * i] == 0;
+  CHECK(n > 0 && zeros < n / 2);
+  IDirectSoundBuffer8_Stop(b);
+  IDirectSoundFXI3DL2Reverb_Release(rev);
+
+  /* Waves reverb: the default parameters and the ranges. */
+  waves = (LPDIRECTSOUNDFXWAVESREVERB)set_one_fx(b, &GUID_DSFX_WAVES_REVERB,
+                                                 &IID_IDirectSoundFXWavesReverb);
+  CHECK(IDirectSoundFXWavesReverb_QueryInterface(waves, &IID_IDirectSoundFXEcho, &obj) ==
+        E_NOINTERFACE);
+  IDirectSoundFXWavesReverb_Release(waves);
+
+  CHECK(IDirectSoundBuffer8_Release(b) == 0);
+  CHECK(IDirectSound8_Release(ds8) == 0);
+}
+
 int main(void) {
   LPDIRECTSOUND ds;
   sgfx_mem_audio_config(1024, 0);
@@ -527,5 +779,6 @@ int main(void) {
   CHECK(IDirectSound_Release(ds) == 0);
   test_null();
   test_ds8();
+  test_fx();
   return DONE("dsound");
 }

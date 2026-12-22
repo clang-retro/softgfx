@@ -4,8 +4,9 @@
  * has the types, the constants, the error codes and the interfaces
  * IDirectSound, IDirectSoundBuffer, IDirectSound3DListener,
  * IDirectSound3DBuffer, IDirectSoundNotify, IDirectSoundCapture,
- * IDirectSoundCaptureBuffer, IKsPropertySet, IDirectSound8 and
- * IDirectSoundBuffer8.
+ * IDirectSoundCaptureBuffer, IKsPropertySet, IDirectSound8,
+ * IDirectSoundBuffer8 and the interfaces of the nine standard effects
+ * (IDirectSoundFXGargle to IDirectSoundFXWavesReverb).
  *
  * In C, call a method through the table of the object:
  *   ds->lpVtbl->CreateSoundBuffer(ds, &desc, &buf, NULL);
@@ -108,6 +109,55 @@ DEFINE_GUID(DSDEVID_DefaultVoiceCapture, 0xDEF00003, 0x9C6D, 0x47ED, 0xAA, 0xF1,
 /* All the objects of a buffer, for GetObjectInPath. */
 DEFINE_GUID(GUID_All_Objects, 0xAA114DE5, 0xC262, 0x4169, 0xA1, 0xC8, 0x23, 0xD6, 0x98, 0xCC, 0x73,
             0xB5);
+
+/* The classes of the standard effects, for DSEFFECTDESC. */
+DEFINE_GUID(GUID_DSFX_STANDARD_GARGLE, 0xDAFD8210, 0x5711, 0x4B91, 0x9F, 0xE3, 0xF7, 0x5B, 0x7A,
+            0xE2, 0x79, 0xBF);
+DEFINE_GUID(GUID_DSFX_STANDARD_CHORUS, 0xEFE6629C, 0x81F7, 0x4281, 0xBD, 0x91, 0xC9, 0xD6, 0x04,
+            0xA9, 0x5A, 0xF6);
+DEFINE_GUID(GUID_DSFX_STANDARD_FLANGER, 0xEFCA3D92, 0xDFD8, 0x4672, 0xA6, 0x03, 0x74, 0x20, 0x89,
+            0x4B, 0xAD, 0x98);
+DEFINE_GUID(GUID_DSFX_STANDARD_ECHO, 0xEF3E932C, 0xD40B, 0x4F51, 0x8C, 0xCF, 0x3F, 0x98, 0xF1,
+            0xB2, 0x9D, 0x5D);
+DEFINE_GUID(GUID_DSFX_STANDARD_DISTORTION, 0xEF114C90, 0xCD1D, 0x484E, 0x96, 0xE5, 0x09, 0xCF,
+            0xAF, 0x91, 0x2A, 0x21);
+DEFINE_GUID(GUID_DSFX_STANDARD_COMPRESSOR, 0xEF011F79, 0x4000, 0x406D, 0x87, 0xAF, 0xBF, 0xFB,
+            0x3F, 0xC3, 0x9D, 0x57);
+DEFINE_GUID(GUID_DSFX_STANDARD_PARAMEQ, 0x120CED89, 0x3BF4, 0x4173, 0xA1, 0x32, 0x3C, 0xB4, 0x06,
+            0xCF, 0x32, 0x31);
+DEFINE_GUID(GUID_DSFX_STANDARD_I3DL2REVERB, 0xEF985E71, 0xD5C7, 0x42D4, 0xBA, 0x4D, 0x2D, 0x07,
+            0x3E, 0x2E, 0x96, 0xF4);
+DEFINE_GUID(GUID_DSFX_WAVES_REVERB, 0x87FC0268, 0x9A55, 0x4360, 0x95, 0xAA, 0x00, 0x4A, 0x1D, 0x9D,
+            0xE2, 0x6C);
+
+/* The interfaces of the standard effects, for GetObjectInPath. */
+DEFINE_GUID(IID_IDirectSoundFXGargle, 0xD616F352, 0xD622, 0x11CE, 0xAA, 0xC5, 0x00, 0x20, 0xAF,
+            0x0B, 0x99, 0xA3);
+DEFINE_GUID(IID_IDirectSoundFXChorus, 0x880842E3, 0x145F, 0x43E6, 0xA9, 0x34, 0xA7, 0x18, 0x06,
+            0xE5, 0x05, 0x47);
+DEFINE_GUID(IID_IDirectSoundFXFlanger, 0x903E9878, 0x2C92, 0x4072, 0x9B, 0x2C, 0xEA, 0x68, 0xF5,
+            0x39, 0x67, 0x83);
+DEFINE_GUID(IID_IDirectSoundFXEcho, 0x8BD28EDF, 0x50DB, 0x4E92, 0xA2, 0xBD, 0x44, 0x54, 0x88, 0xD1,
+            0xED, 0x42);
+DEFINE_GUID(IID_IDirectSoundFXDistortion, 0x8ECF4326, 0x455F, 0x4D8B, 0xBD, 0xA9, 0x8D, 0x5D, 0x3E,
+            0x9E, 0x3E, 0x0B);
+DEFINE_GUID(IID_IDirectSoundFXCompressor, 0x4BBD1154, 0x62F6, 0x4E2C, 0xA1, 0x5C, 0xD3, 0xB6,
+            0xC4, 0x17, 0xF7, 0xA0);
+DEFINE_GUID(IID_IDirectSoundFXParamEq, 0xC03CA9FE, 0xFE90, 0x4204, 0x80, 0x78, 0x82, 0x33, 0x4C,
+            0xD1, 0x77, 0xDA);
+DEFINE_GUID(IID_IDirectSoundFXI3DL2Reverb, 0x4B166A6A, 0x0D66, 0x43F3, 0x80, 0xE3, 0xEE, 0x62,
+            0x80, 0xDE, 0xE1, 0xA4);
+DEFINE_GUID(IID_IDirectSoundFXWavesReverb, 0x46858C3A, 0x0DC6, 0x45E3, 0xB7, 0x60, 0xD4, 0xEE,
+            0xF1, 0x6C, 0xB3, 0x25);
+#define IID_IDirectSoundFXGargle8 IID_IDirectSoundFXGargle
+#define IID_IDirectSoundFXChorus8 IID_IDirectSoundFXChorus
+#define IID_IDirectSoundFXFlanger8 IID_IDirectSoundFXFlanger
+#define IID_IDirectSoundFXEcho8 IID_IDirectSoundFXEcho
+#define IID_IDirectSoundFXDistortion8 IID_IDirectSoundFXDistortion
+#define IID_IDirectSoundFXCompressor8 IID_IDirectSoundFXCompressor
+#define IID_IDirectSoundFXParamEq8 IID_IDirectSoundFXParamEq
+#define IID_IDirectSoundFXI3DL2Reverb8 IID_IDirectSoundFXI3DL2Reverb
+#define IID_IDirectSoundFXWavesReverb8 IID_IDirectSoundFXWavesReverb
 DEFINE_GUID(IID_IKsPropertySet, 0x31EFAC30, 0x515C, 0x11D0, 0xA9, 0xAA, 0x00, 0xAA, 0x00, 0x61,
             0xBE, 0x93);
 
@@ -772,6 +822,490 @@ DECLARE_INTERFACE_(IDirectSoundBuffer8, IUnknown) {
 #define IDirectSoundBuffer8_AcquireResources(p, a, b, c) (p)->lpVtbl->AcquireResources(p, a, b, c)
 #define IDirectSoundBuffer8_GetObjectInPath(p, a, b, c, d) (p)->lpVtbl->GetObjectInPath(p, a, b, c, d)
 
+#endif
+
+/* The parameters of the standard effects (SetAllParameters and
+ * GetAllParameters) and their ranges. */
+typedef struct _DSFXGargle {
+  DWORD dwRateHz;    /* the rate of the modulation */
+  DWORD dwWaveShape; /* DSFXGARGLE_WAVE_ */
+} DSFXGargle, FAR *LPDSFXGargle;
+typedef const DSFXGargle FAR *LPCDSFXGargle;
+#define DSFXGARGLE_WAVE_TRIANGLE 0
+#define DSFXGARGLE_WAVE_SQUARE 1
+#define DSFXGARGLE_RATEHZ_MIN 1
+#define DSFXGARGLE_RATEHZ_MAX 1000
+
+typedef struct _DSFXChorus {
+  float fWetDryMix; /* percent of the processed sound */
+  float fDepth;     /* percent of the delay change */
+  float fFeedback;  /* percent */
+  float fFrequency; /* the rate of the modulation in Hz */
+  LONG lWaveform;   /* DSFXCHORUS_WAVE_ */
+  float fDelay;     /* milliseconds */
+  LONG lPhase;      /* DSFXCHORUS_PHASE_ */
+} DSFXChorus, FAR *LPDSFXChorus;
+typedef const DSFXChorus FAR *LPCDSFXChorus;
+#define DSFXCHORUS_WAVE_TRIANGLE 0
+#define DSFXCHORUS_WAVE_SIN 1
+#define DSFXCHORUS_WETDRYMIX_MIN 0.0f
+#define DSFXCHORUS_WETDRYMIX_MAX 100.0f
+#define DSFXCHORUS_DEPTH_MIN 0.0f
+#define DSFXCHORUS_DEPTH_MAX 100.0f
+#define DSFXCHORUS_FEEDBACK_MIN -99.0f
+#define DSFXCHORUS_FEEDBACK_MAX 99.0f
+#define DSFXCHORUS_FREQUENCY_MIN 0.0f
+#define DSFXCHORUS_FREQUENCY_MAX 10.0f
+#define DSFXCHORUS_DELAY_MIN 0.0f
+#define DSFXCHORUS_DELAY_MAX 20.0f
+#define DSFXCHORUS_PHASE_MIN 0
+#define DSFXCHORUS_PHASE_MAX 4
+#define DSFXCHORUS_PHASE_NEG_180 0
+#define DSFXCHORUS_PHASE_NEG_90 1
+#define DSFXCHORUS_PHASE_ZERO 2
+#define DSFXCHORUS_PHASE_90 3
+#define DSFXCHORUS_PHASE_180 4
+
+typedef struct _DSFXFlanger {
+  float fWetDryMix; /* percent of the processed sound */
+  float fDepth;     /* percent of the delay change */
+  float fFeedback;  /* percent */
+  float fFrequency; /* the rate of the modulation in Hz */
+  LONG lWaveform;   /* DSFXFLANGER_WAVE_ */
+  float fDelay;     /* milliseconds */
+  LONG lPhase;      /* DSFXFLANGER_PHASE_ */
+} DSFXFlanger, FAR *LPDSFXFlanger;
+typedef const DSFXFlanger FAR *LPCDSFXFlanger;
+#define DSFXFLANGER_WAVE_TRIANGLE 0
+#define DSFXFLANGER_WAVE_SIN 1
+#define DSFXFLANGER_WETDRYMIX_MIN 0.0f
+#define DSFXFLANGER_WETDRYMIX_MAX 100.0f
+#define DSFXFLANGER_DEPTH_MIN 0.0f
+#define DSFXFLANGER_DEPTH_MAX 100.0f
+#define DSFXFLANGER_FEEDBACK_MIN -99.0f
+#define DSFXFLANGER_FEEDBACK_MAX 99.0f
+#define DSFXFLANGER_FREQUENCY_MIN 0.0f
+#define DSFXFLANGER_FREQUENCY_MAX 10.0f
+#define DSFXFLANGER_DELAY_MIN 0.0f
+#define DSFXFLANGER_DELAY_MAX 4.0f
+#define DSFXFLANGER_PHASE_MIN 0
+#define DSFXFLANGER_PHASE_MAX 4
+#define DSFXFLANGER_PHASE_NEG_180 0
+#define DSFXFLANGER_PHASE_NEG_90 1
+#define DSFXFLANGER_PHASE_ZERO 2
+#define DSFXFLANGER_PHASE_90 3
+#define DSFXFLANGER_PHASE_180 4
+
+typedef struct _DSFXEcho {
+  float fWetDryMix;  /* percent of the processed sound */
+  float fFeedback;   /* percent */
+  float fLeftDelay;  /* milliseconds */
+  float fRightDelay; /* milliseconds */
+  LONG lPanDelay;    /* 1: the echoes change sides */
+} DSFXEcho, FAR *LPDSFXEcho;
+typedef const DSFXEcho FAR *LPCDSFXEcho;
+#define DSFXECHO_WETDRYMIX_MIN 0.0f
+#define DSFXECHO_WETDRYMIX_MAX 100.0f
+#define DSFXECHO_FEEDBACK_MIN 0.0f
+#define DSFXECHO_FEEDBACK_MAX 100.0f
+#define DSFXECHO_LEFTDELAY_MIN 1.0f
+#define DSFXECHO_LEFTDELAY_MAX 2000.0f
+#define DSFXECHO_RIGHTDELAY_MIN 1.0f
+#define DSFXECHO_RIGHTDELAY_MAX 2000.0f
+#define DSFXECHO_PANDELAY_MIN 0
+#define DSFXECHO_PANDELAY_MAX 1
+
+typedef struct _DSFXDistortion {
+  float fGain;                  /* dB after the distortion */
+  float fEdge;                  /* percent of the distortion */
+  float fPostEQCenterFrequency; /* Hz */
+  float fPostEQBandwidth;       /* Hz */
+  float fPreLowpassCutoff;      /* Hz */
+} DSFXDistortion, FAR *LPDSFXDistortion;
+typedef const DSFXDistortion FAR *LPCDSFXDistortion;
+#define DSFXDISTORTION_GAIN_MIN -60.0f
+#define DSFXDISTORTION_GAIN_MAX 0.0f
+#define DSFXDISTORTION_EDGE_MIN 0.0f
+#define DSFXDISTORTION_EDGE_MAX 100.0f
+#define DSFXDISTORTION_POSTEQCENTERFREQUENCY_MIN 100.0f
+#define DSFXDISTORTION_POSTEQCENTERFREQUENCY_MAX 8000.0f
+#define DSFXDISTORTION_POSTEQBANDWIDTH_MIN 100.0f
+#define DSFXDISTORTION_POSTEQBANDWIDTH_MAX 8000.0f
+#define DSFXDISTORTION_PRELOWPASSCUTOFF_MIN 100.0f
+#define DSFXDISTORTION_PRELOWPASSCUTOFF_MAX 8000.0f
+
+typedef struct _DSFXCompressor {
+  float fGain;      /* dB after the compression */
+  float fAttack;    /* milliseconds */
+  float fRelease;   /* milliseconds */
+  float fThreshold; /* dB */
+  float fRatio;     /* the ratio of the compression above the threshold */
+  float fPredelay;  /* milliseconds */
+} DSFXCompressor, FAR *LPDSFXCompressor;
+typedef const DSFXCompressor FAR *LPCDSFXCompressor;
+#define DSFXCOMPRESSOR_GAIN_MIN -60.0f
+#define DSFXCOMPRESSOR_GAIN_MAX 60.0f
+#define DSFXCOMPRESSOR_ATTACK_MIN 0.01f
+#define DSFXCOMPRESSOR_ATTACK_MAX 500.0f
+#define DSFXCOMPRESSOR_RELEASE_MIN 50.0f
+#define DSFXCOMPRESSOR_RELEASE_MAX 3000.0f
+#define DSFXCOMPRESSOR_THRESHOLD_MIN -60.0f
+#define DSFXCOMPRESSOR_THRESHOLD_MAX 0.0f
+#define DSFXCOMPRESSOR_RATIO_MIN 1.0f
+#define DSFXCOMPRESSOR_RATIO_MAX 100.0f
+#define DSFXCOMPRESSOR_PREDELAY_MIN 0.0f
+#define DSFXCOMPRESSOR_PREDELAY_MAX 4.0f
+
+typedef struct _DSFXParamEq {
+  float fCenter;    /* Hz */
+  float fBandwidth; /* semitones */
+  float fGain;      /* dB */
+} DSFXParamEq, FAR *LPDSFXParamEq;
+typedef const DSFXParamEq FAR *LPCDSFXParamEq;
+#define DSFXPARAMEQ_CENTER_MIN 80.0f
+#define DSFXPARAMEQ_CENTER_MAX 16000.0f
+#define DSFXPARAMEQ_BANDWIDTH_MIN 1.0f
+#define DSFXPARAMEQ_BANDWIDTH_MAX 36.0f
+#define DSFXPARAMEQ_GAIN_MIN -15.0f
+#define DSFXPARAMEQ_GAIN_MAX 15.0f
+
+typedef struct _DSFXI3DL2Reverb {
+  LONG lRoom;                /* mB */
+  LONG lRoomHF;              /* mB */
+  float flRoomRolloffFactor; /* not used: there is no distance */
+  float flDecayTime;         /* seconds */
+  float flDecayHFRatio;
+  LONG lReflections;        /* mB */
+  float flReflectionsDelay; /* seconds */
+  LONG lReverb;             /* mB */
+  float flReverbDelay;      /* seconds */
+  float flDiffusion;        /* percent */
+  float flDensity;          /* percent */
+  float flHFReference;      /* Hz */
+} DSFXI3DL2Reverb, FAR *LPDSFXI3DL2Reverb;
+typedef const DSFXI3DL2Reverb FAR *LPCDSFXI3DL2Reverb;
+#define DSFX_I3DL2REVERB_ROOM_MIN -10000
+#define DSFX_I3DL2REVERB_ROOM_MAX 0
+#define DSFX_I3DL2REVERB_ROOM_DEFAULT -1000
+#define DSFX_I3DL2REVERB_ROOMHF_MIN -10000
+#define DSFX_I3DL2REVERB_ROOMHF_MAX 0
+#define DSFX_I3DL2REVERB_ROOMHF_DEFAULT -100
+#define DSFX_I3DL2REVERB_ROOMROLLOFFFACTOR_MIN 0.0f
+#define DSFX_I3DL2REVERB_ROOMROLLOFFFACTOR_MAX 10.0f
+#define DSFX_I3DL2REVERB_ROOMROLLOFFFACTOR_DEFAULT 0.0f
+#define DSFX_I3DL2REVERB_DECAYTIME_MIN 0.1f
+#define DSFX_I3DL2REVERB_DECAYTIME_MAX 20.0f
+#define DSFX_I3DL2REVERB_DECAYTIME_DEFAULT 1.49f
+#define DSFX_I3DL2REVERB_DECAYHFRATIO_MIN 0.1f
+#define DSFX_I3DL2REVERB_DECAYHFRATIO_MAX 2.0f
+#define DSFX_I3DL2REVERB_DECAYHFRATIO_DEFAULT 0.83f
+#define DSFX_I3DL2REVERB_REFLECTIONS_MIN -10000
+#define DSFX_I3DL2REVERB_REFLECTIONS_MAX 1000
+#define DSFX_I3DL2REVERB_REFLECTIONS_DEFAULT -2602
+#define DSFX_I3DL2REVERB_REFLECTIONSDELAY_MIN 0.0f
+#define DSFX_I3DL2REVERB_REFLECTIONSDELAY_MAX 0.3f
+#define DSFX_I3DL2REVERB_REFLECTIONSDELAY_DEFAULT 0.007f
+#define DSFX_I3DL2REVERB_REVERB_MIN -10000
+#define DSFX_I3DL2REVERB_REVERB_MAX 2000
+#define DSFX_I3DL2REVERB_REVERB_DEFAULT 200
+#define DSFX_I3DL2REVERB_REVERBDELAY_MIN 0.0f
+#define DSFX_I3DL2REVERB_REVERBDELAY_MAX 0.1f
+#define DSFX_I3DL2REVERB_REVERBDELAY_DEFAULT 0.011f
+#define DSFX_I3DL2REVERB_DIFFUSION_MIN 0.0f
+#define DSFX_I3DL2REVERB_DIFFUSION_MAX 100.0f
+#define DSFX_I3DL2REVERB_DIFFUSION_DEFAULT 100.0f
+#define DSFX_I3DL2REVERB_DENSITY_MIN 0.0f
+#define DSFX_I3DL2REVERB_DENSITY_MAX 100.0f
+#define DSFX_I3DL2REVERB_DENSITY_DEFAULT 100.0f
+#define DSFX_I3DL2REVERB_HFREFERENCE_MIN 20.0f
+#define DSFX_I3DL2REVERB_HFREFERENCE_MAX 20000.0f
+#define DSFX_I3DL2REVERB_HFREFERENCE_DEFAULT 5000.0f
+#define DSFX_I3DL2REVERB_QUALITY_MIN 0
+#define DSFX_I3DL2REVERB_QUALITY_MAX 3
+#define DSFX_I3DL2REVERB_QUALITY_DEFAULT 2
+
+/* The environments of IDirectSoundFXI3DL2Reverb::SetPreset. */
+enum {
+  DSFX_I3DL2_ENVIRONMENT_PRESET_DEFAULT = 0,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_GENERIC,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_PADDEDCELL,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_ROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_BATHROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_LIVINGROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_STONEROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_AUDITORIUM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_CONCERTHALL,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_CAVE,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_ARENA,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_HANGAR,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_CARPETEDHALLWAY,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_HALLWAY,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_STONECORRIDOR,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_ALLEY,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_FOREST,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_CITY,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_MOUNTAINS,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_QUARRY,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_PLAIN,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_PARKINGLOT,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_SEWERPIPE,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_UNDERWATER,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_SMALLROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_MEDIUMROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_LARGEROOM,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_MEDIUMHALL,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_LARGEHALL,
+  DSFX_I3DL2_ENVIRONMENT_PRESET_PLATE,
+};
+
+/* The values of the environments, in the order of DSFXI3DL2Reverb
+ * (from the I3DL2 guidelines of the IASIG). */
+#define I3DL2_ENVIRONMENT_PRESET_DEFAULT -1000, -100, 0.0f, 1.49f, 0.83f, -2602, 0.007f, 200, 0.011f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_GENERIC -1000, -100, 0.0f, 1.49f, 0.83f, -2602, 0.007f, 200, 0.011f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_PADDEDCELL -1000, -6000, 0.0f, 0.17f, 0.10f, -1204, 0.001f, 207, 0.002f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_ROOM -1000, -454, 0.0f, 0.40f, 0.83f, -1646, 0.002f, 53, 0.003f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_BATHROOM -1000, -1200, 0.0f, 1.49f, 0.54f, -370, 0.007f, 1030, 0.011f, 100.0f, 60.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_LIVINGROOM -1000, -6000, 0.0f, 0.50f, 0.10f, -1376, 0.003f, -1104, 0.004f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_STONEROOM -1000, -300, 0.0f, 2.31f, 0.64f, -711, 0.012f, 83, 0.017f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_AUDITORIUM -1000, -476, 0.0f, 4.32f, 0.59f, -789, 0.020f, -289, 0.030f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_CONCERTHALL -1000, -500, 0.0f, 3.92f, 0.70f, -1230, 0.020f, -2, 0.029f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_CAVE -1000, 0, 0.0f, 2.91f, 1.30f, -602, 0.015f, -302, 0.022f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_ARENA -1000, -698, 0.0f, 7.24f, 0.33f, -1166, 0.020f, 16, 0.030f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_HANGAR -1000, -1000, 0.0f, 10.05f, 0.23f, -602, 0.020f, 198, 0.030f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_CARPETEDHALLWAY -1000, -4000, 0.0f, 0.30f, 0.10f, -1831, 0.002f, -1630, 0.030f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_HALLWAY -1000, -300, 0.0f, 1.49f, 0.59f, -1219, 0.007f, 441, 0.011f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_STONECORRIDOR -1000, -237, 0.0f, 2.70f, 0.79f, -1214, 0.013f, 395, 0.020f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_ALLEY -1000, -270, 0.0f, 1.49f, 0.86f, -1204, 0.007f, -4, 0.011f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_FOREST -1000, -3300, 0.0f, 1.49f, 0.54f, -2560, 0.162f, -613, 0.088f, 79.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_CITY -1000, -800, 0.0f, 1.49f, 0.67f, -2273, 0.007f, -2217, 0.011f, 50.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_MOUNTAINS -1000, -2500, 0.0f, 1.49f, 0.21f, -2780, 0.300f, -2014, 0.100f, 27.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_QUARRY -1000, -1000, 0.0f, 1.49f, 0.83f, -10000, 0.061f, 500, 0.025f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_PLAIN -1000, -2000, 0.0f, 1.49f, 0.50f, -2466, 0.179f, -2514, 0.100f, 21.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_PARKINGLOT -1000, 0, 0.0f, 1.65f, 1.50f, -1363, 0.008f, -1153, 0.012f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_SEWERPIPE -1000, -1000, 0.0f, 2.81f, 0.14f, 429, 0.014f, 648, 0.021f, 80.0f, 60.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_UNDERWATER -1000, -4000, 0.0f, 1.49f, 0.10f, -449, 0.007f, 1700, 0.011f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_SMALLROOM -1000, -600, 0.0f, 1.10f, 0.83f, -400, 0.005f, 500, 0.010f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_MEDIUMROOM -1000, -600, 0.0f, 1.30f, 0.83f, -1000, 0.010f, -200, 0.020f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_LARGEROOM -1000, -600, 0.0f, 1.50f, 0.83f, -1600, 0.020f, -1000, 0.040f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_MEDIUMHALL -1000, -600, 0.0f, 1.80f, 0.70f, -1300, 0.015f, -800, 0.030f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_LARGEHALL -1000, -600, 0.0f, 1.80f, 0.70f, -2000, 0.030f, -1400, 0.060f, 100.0f, 100.0f, 5000.0f
+#define I3DL2_ENVIRONMENT_PRESET_PLATE -1000, -200, 0.0f, 1.30f, 0.90f, 0, 0.002f, 0, 0.010f, 100.0f, 75.0f, 5000.0f
+
+/* The materials of the I3DL2 guidelines: the occlusion in mB and the
+ * low frequency ratio. DirectSound does not use them. */
+enum {
+  DSFX_I3DL2_MATERIAL_PRESET_SINGLEWINDOW = 0,
+  DSFX_I3DL2_MATERIAL_PRESET_DOUBLEWINDOW,
+  DSFX_I3DL2_MATERIAL_PRESET_THINDOOR,
+  DSFX_I3DL2_MATERIAL_PRESET_THICKDOOR,
+  DSFX_I3DL2_MATERIAL_PRESET_WOODWALL,
+  DSFX_I3DL2_MATERIAL_PRESET_BRICKWALL,
+  DSFX_I3DL2_MATERIAL_PRESET_STONEWALL,
+  DSFX_I3DL2_MATERIAL_PRESET_CURTAIN,
+};
+#define I3DL2_MATERIAL_PRESET_SINGLEWINDOW -2800, 0.71f
+#define I3DL2_MATERIAL_PRESET_DOUBLEWINDOW -5000, 0.40f
+#define I3DL2_MATERIAL_PRESET_THINDOOR -1800, 0.66f
+#define I3DL2_MATERIAL_PRESET_THICKDOOR -4400, 0.64f
+#define I3DL2_MATERIAL_PRESET_WOODWALL -4000, 0.50f
+#define I3DL2_MATERIAL_PRESET_BRICKWALL -5000, 0.60f
+#define I3DL2_MATERIAL_PRESET_STONEWALL -6000, 0.68f
+#define I3DL2_MATERIAL_PRESET_CURTAIN -1200, 0.15f
+
+typedef struct _DSFXWavesReverb {
+  float fInGain;          /* dB */
+  float fReverbMix;       /* dB */
+  float fReverbTime;      /* milliseconds */
+  float fHighFreqRTRatio; /* the high frequency part of the reverb time */
+} DSFXWavesReverb, FAR *LPDSFXWavesReverb;
+typedef const DSFXWavesReverb FAR *LPCDSFXWavesReverb;
+#define DSFX_WAVESREVERB_INGAIN_MIN -96.0f
+#define DSFX_WAVESREVERB_INGAIN_MAX 0.0f
+#define DSFX_WAVESREVERB_INGAIN_DEFAULT 0.0f
+#define DSFX_WAVESREVERB_REVERBMIX_MIN -96.0f
+#define DSFX_WAVESREVERB_REVERBMIX_MAX 0.0f
+#define DSFX_WAVESREVERB_REVERBMIX_DEFAULT 0.0f
+#define DSFX_WAVESREVERB_REVERBTIME_MIN 0.001f
+#define DSFX_WAVESREVERB_REVERBTIME_MAX 3000.0f
+#define DSFX_WAVESREVERB_REVERBTIME_DEFAULT 1000.0f
+#define DSFX_WAVESREVERB_HIGHFREQRTRATIO_MIN 0.001f
+#define DSFX_WAVESREVERB_HIGHFREQRTRATIO_MAX 0.999f
+#define DSFX_WAVESREVERB_HIGHFREQRTRATIO_DEFAULT 0.001f
+
+/* The interfaces of the standard effects. */
+typedef struct IDirectSoundFXGargle FAR *LPDIRECTSOUNDFXGARGLE;
+#define IDirectSoundFXGargle8 IDirectSoundFXGargle
+#define LPDIRECTSOUNDFXGARGLE8 LPDIRECTSOUNDFXGARGLE
+typedef struct IDirectSoundFXChorus FAR *LPDIRECTSOUNDFXCHORUS;
+#define IDirectSoundFXChorus8 IDirectSoundFXChorus
+#define LPDIRECTSOUNDFXCHORUS8 LPDIRECTSOUNDFXCHORUS
+typedef struct IDirectSoundFXFlanger FAR *LPDIRECTSOUNDFXFLANGER;
+#define IDirectSoundFXFlanger8 IDirectSoundFXFlanger
+#define LPDIRECTSOUNDFXFLANGER8 LPDIRECTSOUNDFXFLANGER
+typedef struct IDirectSoundFXEcho FAR *LPDIRECTSOUNDFXECHO;
+#define IDirectSoundFXEcho8 IDirectSoundFXEcho
+#define LPDIRECTSOUNDFXECHO8 LPDIRECTSOUNDFXECHO
+typedef struct IDirectSoundFXDistortion FAR *LPDIRECTSOUNDFXDISTORTION;
+#define IDirectSoundFXDistortion8 IDirectSoundFXDistortion
+#define LPDIRECTSOUNDFXDISTORTION8 LPDIRECTSOUNDFXDISTORTION
+typedef struct IDirectSoundFXCompressor FAR *LPDIRECTSOUNDFXCOMPRESSOR;
+#define IDirectSoundFXCompressor8 IDirectSoundFXCompressor
+#define LPDIRECTSOUNDFXCOMPRESSOR8 LPDIRECTSOUNDFXCOMPRESSOR
+typedef struct IDirectSoundFXParamEq FAR *LPDIRECTSOUNDFXPARAMEQ;
+#define IDirectSoundFXParamEq8 IDirectSoundFXParamEq
+#define LPDIRECTSOUNDFXPARAMEQ8 LPDIRECTSOUNDFXPARAMEQ
+typedef struct IDirectSoundFXI3DL2Reverb FAR *LPDIRECTSOUNDFXI3DL2REVERB;
+#define IDirectSoundFXI3DL2Reverb8 IDirectSoundFXI3DL2Reverb
+#define LPDIRECTSOUNDFXI3DL2REVERB8 LPDIRECTSOUNDFXI3DL2REVERB
+typedef struct IDirectSoundFXWavesReverb FAR *LPDIRECTSOUNDFXWAVESREVERB;
+#define IDirectSoundFXWavesReverb8 IDirectSoundFXWavesReverb
+#define LPDIRECTSOUNDFXWAVESREVERB8 LPDIRECTSOUNDFXWAVESREVERB
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXGargle
+DECLARE_INTERFACE_(IDirectSoundFXGargle, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXGargle) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXGargle) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXChorus
+DECLARE_INTERFACE_(IDirectSoundFXChorus, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXChorus) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXChorus) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXFlanger
+DECLARE_INTERFACE_(IDirectSoundFXFlanger, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXFlanger) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXFlanger) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXEcho
+DECLARE_INTERFACE_(IDirectSoundFXEcho, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXEcho) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXEcho) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXDistortion
+DECLARE_INTERFACE_(IDirectSoundFXDistortion, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXDistortion) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXDistortion) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXCompressor
+DECLARE_INTERFACE_(IDirectSoundFXCompressor, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXCompressor) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXCompressor) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXParamEq
+DECLARE_INTERFACE_(IDirectSoundFXParamEq, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXParamEq) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXParamEq) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXI3DL2Reverb
+DECLARE_INTERFACE_(IDirectSoundFXI3DL2Reverb, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXI3DL2Reverb) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXI3DL2Reverb) PURE;
+  STDMETHOD(SetPreset)(THIS_ DWORD) PURE;
+  STDMETHOD(GetPreset)(THIS_ LPDWORD) PURE;
+  STDMETHOD(SetQuality)(THIS_ LONG) PURE;
+  STDMETHOD(GetQuality)(THIS_ LONG FAR *) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFXWavesReverb
+DECLARE_INTERFACE_(IDirectSoundFXWavesReverb, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(SetAllParameters)(THIS_ LPCDSFXWavesReverb) PURE;
+  STDMETHOD(GetAllParameters)(THIS_ LPDSFXWavesReverb) PURE;
+};
+#undef INTERFACE
+
+#if !defined(__cplusplus) || defined(CINTERFACE)
+#define IDirectSoundFXGargle_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXGargle_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXGargle_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXGargle_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXGargle_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXChorus_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXChorus_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXChorus_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXChorus_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXChorus_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXFlanger_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXFlanger_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXFlanger_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXFlanger_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXFlanger_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXEcho_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXEcho_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXEcho_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXEcho_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXEcho_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXDistortion_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXDistortion_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXDistortion_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXDistortion_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXDistortion_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXCompressor_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXCompressor_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXCompressor_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXCompressor_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXCompressor_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXParamEq_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXParamEq_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXParamEq_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXParamEq_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXParamEq_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXI3DL2Reverb_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXI3DL2Reverb_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXI3DL2Reverb_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXI3DL2Reverb_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXI3DL2Reverb_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXWavesReverb_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFXWavesReverb_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFXWavesReverb_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFXWavesReverb_SetAllParameters(p, a) (p)->lpVtbl->SetAllParameters(p, a)
+#define IDirectSoundFXWavesReverb_GetAllParameters(p, a) (p)->lpVtbl->GetAllParameters(p, a)
+#define IDirectSoundFXI3DL2Reverb_SetPreset(p, a) (p)->lpVtbl->SetPreset(p, a)
+#define IDirectSoundFXI3DL2Reverb_GetPreset(p, a) (p)->lpVtbl->GetPreset(p, a)
+#define IDirectSoundFXI3DL2Reverb_SetQuality(p, a) (p)->lpVtbl->SetQuality(p, a)
+#define IDirectSoundFXI3DL2Reverb_GetQuality(p, a) (p)->lpVtbl->GetQuality(p, a)
 #endif
 
 /* Makes a DirectSound object for the device guid (NULL for the primary
