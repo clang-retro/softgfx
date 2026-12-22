@@ -509,18 +509,14 @@ static D3DRESOURCETYPE STDMETHODCALLTYPE surf9_GetType(IDirect3DSurface9 *This) 
   return D3DRTYPE_SURFACE;
 }
 
-/* softgfx has no GDI device contexts for its surfaces (as DirectDraw). */
+/* Gives a GDI DC on the surface (Win32 only). */
 static HRESULT STDMETHODCALLTYPE surf9_GetDC(IDirect3DSurface9 *This, HDC *hdc) {
-  (void)This;
-  if (hdc)
-    *hdc = NULL;
-  return D3DERR_INVALIDCALL;
+  return d3dc_surf_get_dc((d3dc_surf *)This, hdc);
 }
 
 static HRESULT STDMETHODCALLTYPE surf9_ReleaseDC(IDirect3DSurface9 *This, HDC hdc) {
-  (void)This;
   (void)hdc;
-  return D3DERR_INVALIDCALL;
+  return d3dc_surf_release_dc((d3dc_surf *)This);
 }
 
 /* Fills the description of a 2D surface. */

@@ -7,11 +7,11 @@
 | Interface | Status |
 | --- | --- |
 | `IDirectDraw`, `IDirectDraw2` | Implemented |
-| `IDirectDrawSurface`, 2 and 3 | Implemented, but overlays and `GetDC` |
+| `IDirectDrawSurface`, 2 and 3 | Implemented, but overlays. `GetDC` operates on Win32 only. |
 | `IDirectDrawPalette` | Implemented |
 | `IDirectDrawClipper` | Implemented. softgfx clips each blit to the surface. |
 | `IDirectDraw4`, `IDirectDraw7` | Implemented, but `GetSurfaceFromDC` |
-| `IDirectDrawSurface4` and 7 | Implemented, but overlays and `GetDC` |
+| `IDirectDrawSurface4` and 7 | Implemented, but overlays. `GetDC` operates on Win32 only. |
 
 ## Surfaces
 

@@ -261,6 +261,7 @@ static d3dc_surf *surf_new(d3dc_device *d, int kind, UINT w, UINT h, UINT depth,
 
 /* Frees a surface object and its memory or its DirectDraw surface. */
 static void surf_free(d3dc_surf *s) {
+  sgfx_bits_dc_close((sgfx_bits_dc *)s->dc, NULL);
   dd_surface *dds = CORE_DDS(s);
   d3dc_priv_free_all(&s->priv);
   if (dds)
@@ -468,6 +469,71 @@ HRESULT d3dc_surf_unlock(d3dc_surf *s) {
   if (!(s->lock_flags & D3DC_LOCK_READONLY))
     surf_changed(s);
   return D3D_OK;
+}
+
+/* Gives the format of the pixels of a surface of the Direct3D format
+ * format for a GDI DC, or 0 when GDI cannot show it. */
+static int dc_format(uint32_t format, sgfx_format *f) {
+  switch (format) {
+  case 20: /* D3DFMT_R8G8B8 */
+  case 22: /* D3DFMT_X8R8G8B8 */
+    f->bpp = format == 20 ? 24 : 32;
+    f->rmask = 0xFF0000;
+    f->gmask = 0xFF00;
+    f->bmask = 0xFF;
+    return 1;
+  case 23: /* D3DFMT_R5G6B5 */
+  case 24: /* D3DFMT_X1R5G5B5 */
+    f->bpp = 16;
+    f->rmask = format == 23 ? 0xF800 : 0x7C00;
+    f->gmask = format == 23 ? 0x7E0 : 0x3E0;
+    f->bmask = 0x1F;
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+/* Fills b with the pixels of the 2D surface s, in the format f. */
+static void dc_bits(d3dc_surf *s, const sgfx_format *f, sgfx_bits *b) {
+  memset(b, 0, sizeof(*b));
+  b->bits = surf_bits(s);
+  b->pitch = s->pitch;
+  b->width = (int)s->width;
+  b->height = (int)s->height;
+  b->fmt = *f;
+}
+
+HRESULT d3dc_surf_get_dc(d3dc_surf *s, HDC *hdc) {
+  sgfx_format f;
+  sgfx_bits b;
+  void *h = NULL;
+  if (!hdc)
+    return D3DC_INVALIDCALL;
+  *hdc = NULL;
+  if (s->kind != D3DC_SURFACE || s->locked || !dc_format(s->format, &f))
+    return D3DC_INVALIDCALL;
+  dc_bits(s, &f, &b);
+  if (!b.bits)
+    return D3DC_INVALIDCALL;
+  s->dc = sgfx_bits_dc_open(&b, &h);
+  if (!s->dc)
+    return D3DC_INVALIDCALL;
+  s->locked = 1;
+  s->lock_flags = 0;
+  *hdc = (HDC)h;
+  return D3D_OK;
+}
+
+HRESULT d3dc_surf_release_dc(d3dc_surf *s) {
+  sgfx_format f;
+  sgfx_bits b;
+  if (!s->dc || !dc_format(s->format, &f))
+    return D3DC_INVALIDCALL;
+  dc_bits(s, &f, &b);
+  sgfx_bits_dc_close((sgfx_bits_dc *)s->dc, &b);
+  s->dc = NULL;
+  return d3dc_surf_unlock(s);
 }
 
 /* Copies rectangles of src to dst. The formats must be the same. */

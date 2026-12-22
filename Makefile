@@ -80,7 +80,7 @@ GDI_SRC := src/wing/minigdi.c
 endif
 
 CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c src/core/input.c \
-  src/core/event.c src/platform/$(BACKEND).c src/platform/sound_$(BACKEND).c
+  src/core/event.c src/core/bitsdc.c src/platform/$(BACKEND).c src/platform/sound_$(BACKEND).c
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/formats.c src/dinput/guids.c

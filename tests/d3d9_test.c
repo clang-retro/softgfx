@@ -108,7 +108,7 @@ static void test_object(IDirect3D9 *d3d) {
   CHECK(caps.MaxVertexShaderConst == 256 && caps.PS20Caps.NumTemps == 32);
   CHECK(caps.RasterCaps & D3DPRASTERCAPS_SCISSORTEST);
   CHECK(caps.StencilCaps & D3DSTENCILCAPS_TWOSIDED);
-  CHECK(caps.NumSimultaneousRTs == 1);
+  CHECK(caps.NumSimultaneousRTs == 4);
   CHECK(IDirect3D9_CheckDeviceType(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DFMT_X8R8G8B8,
                                    TRUE) == D3D_OK);
   CHECK(IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 0, D3DRTYPE_TEXTURE,
@@ -656,6 +656,169 @@ static void test_srgb(IDirect3D9 *d3d, IDirect3DDevice9 *dev) {
   IDirect3DTexture9_Release(t);
 }
 
+/* Makes a 1 x 1 texture of the color c. */
+static IDirect3DTexture9 *color_texture(IDirect3DDevice9 *dev, DWORD c) {
+  IDirect3DTexture9 *t = NULL;
+  D3DLOCKED_RECT lr;
+  CHECK(IDirect3DDevice9_CreateTexture(dev, 1, 1, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &t,
+                                       NULL) == D3D_OK);
+  if (t && SUCCEEDED(IDirect3DTexture9_LockRect(t, 0, &lr, NULL, 0))) {
+    *(DWORD *)lr.pBits = c;
+    IDirect3DTexture9_UnlockRect(t, 0);
+  }
+  return t;
+}
+
+/* Tests a pixel shader that reads the samplers 2 and 9: they get the
+ * texture units 0 and 1. A shader that reads 9 samplers is refused. */
+static void test_sampler_units(IDirect3DDevice9 *dev) {
+  static const DWORD ps[] = {
+      D3DPS_VERSION(2, 0),
+      I2(D3DSIO_DCL, 2), 0x80000000UL, T_DST(D3DSPR_TEXTURE, 0, T_ALL),
+      I2(D3DSIO_DCL, 2), DCL2D, T_DST(D3DSPR_SAMPLER, 2, T_ALL),
+      I2(D3DSIO_DCL, 2), DCL2D, T_DST(D3DSPR_SAMPLER, 9, T_ALL),
+      I2(D3DSIO_TEX, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEXTURE, 0),
+      T_SRC(D3DSPR_SAMPLER, 2),
+      I2(D3DSIO_TEX, 3), T_DST(D3DSPR_TEMP, 1, T_ALL), T_SRC(D3DSPR_TEXTURE, 0),
+      T_SRC(D3DSPR_SAMPLER, 9),
+      I2(D3DSIO_ADD, 3), T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0), T_SRC(D3DSPR_TEMP, 1),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 0, T_ALL), T_SRC(D3DSPR_TEMP, 0),
+      D3DSIO_END};
+  DWORD many[48];
+  IDirect3DPixelShader9 *psh = NULL, *bad = NULL;
+  IDirect3DTexture9 *red = color_texture(dev, 0xFF0000), *blue = color_texture(dev, 0x0000FF);
+  IDirect3DTexture9 *green = color_texture(dev, 0x00FF00);
+  UINT n = 0, i;
+  CHECK(IDirect3DDevice9_CreatePixelShader(dev, ps, &psh) == D3D_OK);
+  if (psh && red && blue && green) {
+    CHECK(IDirect3DDevice9_SetTexture(dev, 2, (IDirect3DBaseTexture9 *)red) == D3D_OK);
+    CHECK(IDirect3DDevice9_SetTexture(dev, 9, (IDirect3DBaseTexture9 *)blue) == D3D_OK);
+    /* Unit 0 and unit 1 have other textures for the fixed function. */
+    CHECK(IDirect3DDevice9_SetTexture(dev, 0, (IDirect3DBaseTexture9 *)green) == D3D_OK);
+    CHECK(IDirect3DDevice9_SetTexture(dev, 1, (IDirect3DBaseTexture9 *)green) == D3D_OK);
+    CHECK(IDirect3DDevice9_SetPixelShader(dev, psh) == D3D_OK);
+    draw_tex_quad(dev);
+    CHECK(back_pixel(dev, 30, 30) == 0xFF00FF);
+    /* The fixed function pipeline reads stage 0 again. */
+    CHECK(IDirect3DDevice9_SetPixelShader(dev, NULL) == D3D_OK);
+    CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1) ==
+          D3D_OK);
+    draw_tex_quad(dev);
+    CHECK(back_pixel(dev, 30, 30) == 0x00FF00);
+    CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) ==
+          D3D_OK);
+  }
+  /* 9 samplers do not fit in the 8 units. */
+  many[n++] = D3DPS_VERSION(2, 0);
+  for (i = 0; i < 9; i++) {
+    many[n++] = I2(D3DSIO_DCL, 2);
+    many[n++] = DCL2D;
+    many[n++] = T_DST(D3DSPR_SAMPLER, i + 3, T_ALL);
+  }
+  many[n++] = I2(D3DSIO_DCL, 2);
+  many[n++] = 0x80000000UL;
+  many[n++] = T_DST(D3DSPR_TEXTURE, 0, T_ALL);
+  many[n++] = I2(D3DSIO_TEX, 3);
+  many[n++] = T_DST(D3DSPR_TEMP, 0, T_ALL);
+  many[n++] = T_SRC(D3DSPR_TEXTURE, 0);
+  many[n++] = T_SRC(D3DSPR_SAMPLER, 3);
+  many[n++] = I2(D3DSIO_MOV, 2);
+  many[n++] = T_DST(D3DSPR_COLOROUT, 0, T_ALL);
+  many[n++] = T_SRC(D3DSPR_TEMP, 0);
+  many[n++] = D3DSIO_END;
+  CHECK(n <= sizeof(many) / sizeof(many[0]));
+  CHECK(IDirect3DDevice9_CreatePixelShader(dev, many, &bad) == D3DERR_INVALIDCALL);
+  for (i = 0; i < 10; i++)
+    IDirect3DDevice9_SetTexture(dev, i, NULL);
+  if (psh)
+    IDirect3DPixelShader9_Release(psh);
+  if (red)
+    IDirect3DTexture9_Release(red);
+  if (blue)
+    IDirect3DTexture9_Release(blue);
+  if (green)
+    IDirect3DTexture9_Release(green);
+}
+
+/* Gives the pixel (x, y) of the render target s of 32 x 32 pixels,
+ * through a copy in system memory, as 0xRRGGBB. */
+static DWORD rt_pixel(IDirect3DDevice9 *dev, IDirect3DSurface9 *s, D3DFORMAT fmt, int x, int y) {
+  IDirect3DSurface9 *sys = NULL;
+  D3DLOCKED_RECT lr;
+  DWORD v = 0xDEADBEEF;
+  if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, 32, 32, fmt, D3DPOOL_SYSTEMMEM,
+                                                         &sys, NULL)))
+    return v;
+  if (SUCCEEDED(IDirect3DDevice9_GetRenderTargetData(dev, s, sys)) &&
+      SUCCEEDED(IDirect3DSurface9_LockRect(sys, &lr, NULL, D3DLOCK_READONLY))) {
+    const BYTE *row = (const BYTE *)lr.pBits + y * lr.Pitch;
+    if (fmt == D3DFMT_R5G6B5) {
+      WORD p = ((const WORD *)(const void *)row)[x];
+      v = ((DWORD)(p >> 11) << 19) | ((DWORD)((p >> 5) & 63) << 10) | ((DWORD)(p & 31) << 3);
+    } else {
+      v = ((const DWORD *)(const void *)row)[x] & 0xFFFFFF;
+    }
+    IDirect3DSurface9_UnlockRect(sys);
+  }
+  IDirect3DSurface9_Release(sys);
+  return v;
+}
+
+/* Tests multiple render targets: a ps_3_0 shader writes oC0 to a 32-bit
+ * target and oC1 to a 16-bit target. Clear clears both. */
+static void test_mrt(IDirect3DDevice9 *dev) {
+  static const DWORD ps[] = {
+      D3DPS_VERSION(3, 0),
+      I2(D3DSIO_DEF, 5), T_DST(D3DSPR_CONST, 0, T_ALL), ONE, 0, 0, ONE,
+      I2(D3DSIO_DEF, 5), T_DST(D3DSPR_CONST, 1, T_ALL), 0, ONE, 0, ONE,
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 0, T_ALL), T_SRC(D3DSPR_CONST, 0),
+      I2(D3DSIO_MOV, 2), T_DST(D3DSPR_COLOROUT, 1, T_ALL), T_SRC(D3DSPR_CONST, 1),
+      D3DSIO_END};
+  IDirect3DSurface9 *a = NULL, *b = NULL, *old = NULL, *got = NULL;
+  IDirect3DPixelShader9 *psh = NULL;
+  tl_vertex v[4];
+  CHECK(IDirect3DDevice9_CreateRenderTarget(dev, 32, 32, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0,
+                                            FALSE, &a, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice9_CreateRenderTarget(dev, 32, 32, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, 0,
+                                            FALSE, &b, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice9_CreatePixelShader(dev, ps, &psh) == D3D_OK);
+  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 0, &old) == D3D_OK);
+  if (!a || !b || !psh || !old)
+    goto out;
+  CHECK(IDirect3DDevice9_SetRenderTarget(dev, 0, a) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetRenderTarget(dev, 1, b) == D3D_OK);
+  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 1, &got) == D3D_OK && got == b);
+  if (got)
+    IDirect3DSurface9_Release(got);
+  CHECK(IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0x0000FF, 1.0f, 0) == D3D_OK);
+  CHECK(rt_pixel(dev, b, D3DFMT_R5G6B5, 30, 30) == 0x0000F8);
+  quad(v, 0, 0, 16, 16, 0xFFFFFF);
+  CHECK(IDirect3DDevice9_SetPixelShader(dev, psh) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetFVF(dev, TL_FVF) == D3D_OK);
+  CHECK(IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) == D3D_OK);
+  CHECK(rt_pixel(dev, a, D3DFMT_X8R8G8B8, 4, 4) == 0xFF0000);
+  CHECK(rt_pixel(dev, b, D3DFMT_R5G6B5, 4, 4) == 0x00FC00);
+  CHECK(rt_pixel(dev, a, D3DFMT_X8R8G8B8, 30, 30) == 0x0000FF);
+  /* Without render target 1, b keeps its pixels. */
+  CHECK(IDirect3DDevice9_SetRenderTarget(dev, 1, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0) == D3D_OK);
+  CHECK(rt_pixel(dev, b, D3DFMT_R5G6B5, 4, 4) == 0x00FC00);
+  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 1, &got) == D3DERR_NOTFOUND);
+out:
+  IDirect3DDevice9_SetPixelShader(dev, NULL);
+  IDirect3DDevice9_SetRenderTarget(dev, 1, NULL);
+  if (old) {
+    IDirect3DDevice9_SetRenderTarget(dev, 0, old);
+    IDirect3DSurface9_Release(old);
+  }
+  if (psh)
+    IDirect3DPixelShader9_Release(psh);
+  if (a)
+    IDirect3DSurface9_Release(a);
+  if (b)
+    IDirect3DSurface9_Release(b);
+}
+
 /* Tests the shaders of shader model 2 and 3. */
 static void test_shader_models(IDirect3DDevice9 *dev) {
   static const D3DVERTEXELEMENT9 elems[] = {
@@ -668,6 +831,8 @@ static void test_shader_models(IDirect3DDevice9 *dev) {
     return;
   test_sm2(dev, decl);
   test_sm3(dev, decl);
+  test_sampler_units(dev);
+  test_mrt(dev);
   CHECK(IDirect3DDevice9_SetFVF(dev, TL_FVF) == D3D_OK);
   IDirect3DVertexDeclaration9_Release(decl);
 }
@@ -884,7 +1049,8 @@ static void test_surfaces(IDirect3DDevice9 *dev) {
     goto out;
   IDirect3DTexture9_GetSurfaceLevel(t, 0, &lvl);
   CHECK(IDirect3DDevice9_GetRenderTarget(dev, 0, &old) == D3D_OK);
-  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 1, &rt1) == D3DERR_INVALIDCALL && !rt1);
+  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 1, &rt1) == D3DERR_NOTFOUND && !rt1);
+  CHECK(IDirect3DDevice9_GetRenderTarget(dev, 4, &rt1) == D3DERR_INVALIDCALL && !rt1);
   CHECK(IDirect3DDevice9_SetRenderTarget(dev, 0, lvl) == D3D_OK);
   quad(v, 0, 0, 16, 16, 0xFF00FF);
   CHECK(IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0x404040, 1.0f, 0) == D3D_OK);
@@ -1082,7 +1248,22 @@ static void test_misc(IDirect3DDevice9 *dev) {
     CHECK(IDirect3DSurface9_FreePrivateData(s, &tag) == D3D_OK);
     CHECK(IDirect3DSurface9_GetPrivateData(s, &tag, &got, &size) == D3DERR_NOTFOUND);
     CHECK(IDirect3DSurface9_GetType(s) == D3DRTYPE_SURFACE);
-    CHECK(IDirect3DSurface9_GetDC(s, &dc) == D3DERR_INVALIDCALL);
+#ifdef _WIN32
+    /* GDI draws black on the surface. */
+    {
+      D3DLOCKED_RECT lr;
+      CHECK(IDirect3DSurface9_GetDC(s, &dc) == D3D_OK && dc != NULL);
+      CHECK(IDirect3DSurface9_LockRect(s, &lr, NULL, 0) == D3DERR_INVALIDCALL);
+      CHECK(PatBlt(dc, 0, 0, 4, 4, BLACKNESS));
+      CHECK(IDirect3DSurface9_ReleaseDC(s, dc) == D3D_OK);
+      CHECK(IDirect3DSurface9_LockRect(s, &lr, NULL, 0) == D3D_OK);
+      CHECK(*(WORD *)lr.pBits == 0);
+      IDirect3DSurface9_UnlockRect(s);
+    }
+#else
+    CHECK(IDirect3DSurface9_GetDC(s, &dc) == D3DERR_INVALIDCALL && dc == NULL);
+#endif
+    CHECK(IDirect3DSurface9_ReleaseDC(s, dc) == D3DERR_INVALIDCALL);
     IDirect3DSurface9_Release(s);
   }
 }

@@ -150,6 +150,20 @@ typedef struct d3d_lightinfo {
   float range, falloff, att[3], theta, phi;
 } d3d_lightinfo;
 
+/* The render targets 1 to 3 of Direct3D 9 (D3D_EXTRA_RTS). */
+#define D3D_EXTRA_RTS 3
+
+/* An extra render target of a device and its 32-bit shadow buffer,
+ * which has the size of the shadow buffer of the device. */
+typedef struct d3d_extra_rt {
+  dd_surface *s;         /* the surface (one reference), or NULL */
+  uint32_t *shadow;      /* the pixels that softgl draws: 0xAARRGGBB */
+  size_t size;           /* the pixels of shadow */
+  unsigned long serial;  /* the serial of s when the shadow agreed */
+  int loaded;            /* the shadow has the pixels of s */
+  int in_gl;             /* softgl draws into the shadow */
+} d3d_extra_rt;
+
 /* A device: IDirect3DDevice2. */
 struct d3d_device {
   IDirect3DDevice2 iface;
@@ -166,6 +180,7 @@ struct d3d_device {
   unsigned long rt_serial; /* the serial of rt when the shadow agreed */
   int loaded;        /* the shadow has the pixels of rt */
   int dirty;         /* the shadow has pixels that rt does not have */
+  d3d_extra_rt mrt[D3D_EXTRA_RTS]; /* Direct3D 9: render targets 1 to 3 */
   int in_scene;
   d3d_viewport *vps; /* the viewports of the device */
   d3d_viewport *cur; /* the current viewport, or NULL */
@@ -230,6 +245,11 @@ struct d3d_device {
   UINT nvsc, npsc;
   const int *vsi, *vsb, *psi, *psb; /* the integer and boolean constants, or NULL */
   int glsl_on;                      /* 1 while a GLSL program draws */
+  /* d3dc_set_unit_texture: the units (bit u) that read unit_x[u] with
+   * the states unit_tss[u] in the next draw. */
+  unsigned unit_over;
+  d3dc_res *unit_x[D3D_GL_STAGES];
+  DWORD unit_tss[D3D_GL_STAGES][D3D_NUM_TSS];
 };
 
 /* The state of a newer interface in a state block (d3dcore.h). */
@@ -463,6 +483,10 @@ int d3d_device_viewport(const d3d_device *dev, D3DVIEWPORT2 *vp);
 HRESULT d3d_device_set_rs_rec(d3d_device *dev, DWORD t, DWORD v);
 HRESULT d3d_device_set_tss_rec(d3d_device *dev, DWORD stage, DWORD t, DWORD v);
 HRESULT d3d_device_set_xtex(d3d_device *dev, DWORD stage, d3dc_res *t);
+
+/* Sets the extra render target i (0 to D3D_EXTRA_RTS - 1) of dev to the
+ * surface s, or removes it (NULL). */
+void d3d_device_set_extra_rt(d3d_device *dev, int i, dd_surface *s);
 
 /* Frees the state blocks of dev. */
 void d3d_sblock_free_all(d3d_device *dev);
