@@ -202,7 +202,53 @@ static int size_shadow(d3d_device *dev) {
   dev->sh = h;
   dev->loaded = 0;
   dev->dirty = 0;
+  dev->gl_depth = NULL; /* a new size gives the depth buffer back to softgl */
   return sgl_set_buffer(dev->gl, w, h, p, w);
+}
+
+/* Gives the depth and stencil memory of the Z-buffer z for a render
+ * target of w x h pixels: the depth values (sgl_depth_bits bits each),
+ * then one stencil byte for each pixel. Makes it, with the far depth and
+ * stencil 0, when z has none of that size. Gives NULL on failure. */
+static void *z_memory(dd_surface *z, int w, int h) {
+  size_t n = (size_t)w * (size_t)h, i;
+  int bits = sgl_depth_bits();
+  uint8_t *m;
+  if (z->depth_mem && z->depth_w == w && z->depth_h == h)
+    return z->depth_mem;
+  m = (uint8_t *)sgfx_big_alloc(n * (size_t)(bits / 8 + 1));
+  if (!m)
+    return NULL;
+  if (bits == 16) {
+    for (i = 0; i < n; i++)
+      ((uint16_t *)(void *)m)[i] = 0xFFFF;
+  } else {
+    for (i = 0; i < n; i++)
+      ((uint32_t *)(void *)m)[i] = 0x7FFFFFFF;
+  }
+  memset(m + n * (size_t)(bits / 8), 0, n);
+  sgfx_big_free(z->depth_mem);
+  z->depth_mem = m;
+  z->depth_w = w;
+  z->depth_h = h;
+  return m;
+}
+
+/* Points the depth and stencil buffers of softgl at the memory of the
+ * Z-buffer of the render target, so that each Z-buffer keeps its values
+ * after a change of the render target. Without a Z-buffer, softgl uses
+ * its own buffers. */
+static void bind_depth(d3d_device *dev) {
+  dd_surface *z = dev->rt->zbuffer;
+  uint8_t *m = z ? (uint8_t *)z_memory(z, dev->sw, dev->sh) : NULL;
+  if (m == dev->gl_depth)
+    return;
+  if (m)
+    sgl_set_depth_buffer(dev->gl, m,
+                         m + (size_t)dev->sw * (size_t)dev->sh * (size_t)(sgl_depth_bits() / 8));
+  else
+    sgl_set_depth_buffer(dev->gl, NULL, NULL);
+  dev->gl_depth = m;
 }
 
 /* Makes the context of dev current and makes its shadow buffer agree
@@ -211,6 +257,7 @@ int d3d_device_prepare(d3d_device *dev) {
   if (!dev->rt || !size_shadow(dev))
     return 0;
   sgl_make_current(dev->gl);
+  bind_depth(dev);
   if (!dev->loaded || dev->rt_serial != dev->rt->serial) {
     DD_SYNC(dev->rt);
     if (dev->rt->sync_user == dev && dev->rt->bits.bits)
@@ -400,8 +447,9 @@ static GLenum gl_blendop(DWORD op) {
 static GLenum gl_wrap(DWORD a) {
   switch (a) {
   case D3DTADDRESS_MIRROR:
-  case SGFX_TADDRESS_MIRRORONCE: /* softgl has no mirror once: mirror */
     return GL_MIRRORED_REPEAT;
+  case SGFX_TADDRESS_MIRRORONCE:
+    return GL_MIRROR_CLAMP_TO_EDGE_EXT;
   case D3DTADDRESS_CLAMP:
     return GL_CLAMP_TO_EDGE;
   case D3DTADDRESS_BORDER:
@@ -956,6 +1004,17 @@ static void stage_combine(int u, int alpha, DWORD op, DWORD a0, DWORD a1, DWORD 
     s2 = stage_source(a0, u);
     o2 = stage_operand(a0, alpha);
     break;
+  case SGFX_TOP_MULTIPLYADD: {
+    /* a1 + a2 * a0. GL_MODULATE_ADD_ATI gives source 0 * source 2 +
+     * source 1: source 0 is a2, source 1 is a1 and source 2 is a0. */
+    DWORD t = a1;
+    a1 = a2;
+    a2 = t;
+    func = GL_MODULATE_ADD_ATI;
+    s2 = stage_source(a0, u);
+    o2 = stage_operand(a0, alpha);
+    break;
+  }
   default: /* MODULATE, PREMODULATE and the other modulate operations */
     func = GL_MODULATE;
     break;
@@ -2449,11 +2508,16 @@ static HRESULT check_arg(DWORD a, int alpha) {
   return D3D_OK;
 }
 
+/* Gives 1 when the texture operation op uses the argument 0. */
+static int uses_arg0(DWORD op) {
+  return op == SGFX_TOP_LERP || op == SGFX_TOP_MULTIPLYADD;
+}
+
 /* Gives 1 when softgfx can do the texture operation op: the operations
- * of DirectX 6 and LERP of Direct3D 8, but not the bump map operations
- * and MULTIPLYADD. */
+ * of DirectX 6, and MULTIPLYADD and LERP of Direct3D 8, but not the bump
+ * map operations. */
 static int op_ok(DWORD op) {
-  if (op == SGFX_TOP_LERP)
+  if (uses_arg0(op))
     return 1;
   return op >= D3DTOP_DISABLE && op <= D3DTOP_DOTPRODUCT3 && op != D3DTOP_BUMPENVMAP &&
          op != D3DTOP_BUMPENVMAPLUMINANCE;
@@ -2474,10 +2538,10 @@ HRESULT d3d_device_validate(d3d_device *dev) {
       return D3DERR_UNSUPPORTEDCOLOROPERATION;
     if (!op_ok(t[D3DTSS_ALPHAOP]))
       return D3DERR_UNSUPPORTEDALPHAOPERATION;
-    if (t[D3DTSS_COLOROP] == SGFX_TOP_LERP &&
+    if (uses_arg0(t[D3DTSS_COLOROP]) &&
         (hr = check_arg(t[SGFX_TSS_COLORARG0], 0)) != D3D_OK)
       return hr;
-    if (t[D3DTSS_ALPHAOP] == SGFX_TOP_LERP &&
+    if (uses_arg0(t[D3DTSS_ALPHAOP]) &&
         (hr = check_arg(t[SGFX_TSS_ALPHAARG0], 1)) != D3D_OK)
       return hr;
     if ((hr = check_arg(t[D3DTSS_COLORARG1], 0)) != D3D_OK ||

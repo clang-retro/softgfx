@@ -155,6 +155,7 @@ struct d3d_device {
   sgl_context *gl;   /* the softgl context */
   uint32_t *shadow;  /* the pixels that softgl draws: 0xAARRGGBB */
   int sw, sh;        /* the size of the shadow buffer */
+  void *gl_depth;    /* the depth_mem of the Z-buffer that softgl uses, or NULL */
   unsigned long rt_serial; /* the serial of rt when the shadow agreed */
   int loaded;        /* the shadow has the pixels of rt */
   int dirty;         /* the shadow has pixels that rt does not have */

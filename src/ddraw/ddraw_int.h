@@ -65,6 +65,10 @@ struct dd_surface {
   DWORD amask;           /* the alpha bits of the pixel format, or 0 */
   unsigned long serial;  /* changes after each change of the pixels */
   dd_surface *zbuffer;   /* the attached Z-buffer, or NULL */
+  /* The depth and stencil values of softgl for a Z-buffer (Direct3D
+   * makes them), and their size. The surface frees them. */
+  void *depth_mem;
+  int depth_w, depth_h;
   /* Called before the CPU or a blit reads or writes the pixels. Direct3D
    * uses it to write the pixels that it drew. */
   void (*sync)(dd_surface *s);

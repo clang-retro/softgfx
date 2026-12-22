@@ -71,8 +71,8 @@ typedef struct d3dc_priv d3dc_priv;
 
 /* The largest sizes of the textures of softgl. */
 #define D3DC_MAX_TEXTURE 1024
-#define D3DC_MAX_CUBE 256
-#define D3DC_MAX_VOLUME 64
+#define D3DC_MAX_CUBE 1024
+#define D3DC_MAX_VOLUME 256
 /* The number of texture stages that the program can set, and the number
  * that softgl can use in one pass. */
 #define D3DC_STAGES 8

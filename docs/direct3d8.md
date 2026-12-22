@@ -43,7 +43,7 @@ Direct3D 7 in `libsgfx-d3d.a` to draw, and the device draws with
 | Indices | `INDEX16`, `INDEX32` |
 
 The largest 2D texture is 1024 x 1024. The largest cube texture is
-256 x 256. The largest volume texture is 64 x 64 x 64.
+1024 x 1024. The largest volume texture is 256 x 256 x 256.
 
 ## Vertex shaders
 
@@ -101,10 +101,8 @@ depth stencil surface gives its references to the device.
 - The world matrices 1 to 3 are used for vertex blending. The world
   matrices above 3 are ignored.
 - The point scale states and the point size of each vertex are ignored.
-- `D3DTOP_MULTIPLYADD` is not supported. `D3DTADDRESS_MIRRORONCE` is
-  the same as `D3DTADDRESS_MIRROR`.
-- The depth and stencil values are in the softgl context. A depth
-  stencil surface tells the device to test the depth, but it does not
-  keep the values after a change of the render target.
+- Each depth stencil surface keeps its depth and stencil values, also
+  after a change of the render target. `LockRect` of a
+  `D3DFMT_D16_LOCKABLE` surface does not give these values.
 - A change of the texels loads all the levels of the texture into softgl
   again before the next draw.
