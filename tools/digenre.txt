@@ -57,6 +57,9 @@ genre DIVIRTUAL_FIGHTING_FPS contains controls for a first-person fighting game 
 2 DIBUTTON_FPS_PAUSE
 2 DIBUTTON_FPS_ROTATE_LEFT_LINK
 2 DIBUTTON_FPS_ROTATE_RIGHT_LINK
+# The reference page does not list the two links of DIAXIS_FPS_SIDESTEP.
+2 DIBUTTON_FPS_STEP_LEFT_LINK
+2 DIBUTTON_FPS_STEP_RIGHT_LINK
 2 DIHATSWITCH_FPS_GLANCE
 
 genre DIVIRTUAL_FIGHTING_THIRDPERSON contains controls for a third-person action game.

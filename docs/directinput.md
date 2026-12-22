@@ -174,7 +174,14 @@ use the macros.
 
 The reference writes three actions of the hockey defense genre with
 the prefix of the hockey offense genre (`HOCKEYO_`). In softgfx they
-have the prefix `HOCKEYD_`.
+have the prefix `HOCKEYD_`. The reference also does not list
+`DIBUTTON_FPS_STEP_LEFT_LINK` and `DIBUTTON_FPS_STEP_RIGHT_LINK`, the
+links of `DIAXIS_FPS_SIDESTEP`. softgfx adds them.
+
+A check against the names in a vendor header found the same 1217
+names (actions, genres, `DIK_`, `DIKEYBOARD_`, `DIMOUSE_` and
+`*_ANY`). The check compared only SHA-256 hashes of the names. It did
+not copy a value or a line from that header.
 
 To change the data, edit `tools/digenre.txt` and run
 `python3 tools/gen-digenre.py`.
