@@ -286,7 +286,8 @@ Part 2: the DLS collections (`IDirectMusicCollection`) and
 `DownloadInstrument`. Part 2 is done.
 
 Part 3: the performance layer (`dmusici.h`): the loader, the
-performance, MIDI segments and the tracks.
+performance and MIDI segments. Part 3 is done. The tracks, styles,
+bands and DirectMusic Producer files are not in milestone 14.
 
 ## Limits of milestone 1
 

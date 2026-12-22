@@ -23,6 +23,12 @@ DWORD dm_rd32(const BYTE *p) {
   return (DWORD)p[0] | ((DWORD)p[1] << 8) | ((DWORD)p[2] << 16) | ((DWORD)p[3] << 24);
 }
 
+WORD dm_rd16be(const BYTE *p) { return (WORD)((p[0] << 8) | p[1]); }
+
+DWORD dm_rd32be(const BYTE *p) {
+  return ((DWORD)p[0] << 24) | ((DWORD)p[1] << 16) | ((DWORD)p[2] << 8) | (DWORD)p[3];
+}
+
 void dm_riff_open(dm_riff *r, const BYTE *data, DWORD size) {
   r->p = data;
   r->left = size;

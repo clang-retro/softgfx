@@ -1,8 +1,10 @@
 # DirectMusic
 
-`libsgfx-dmusic.a` implements the core layer of DirectMusic of DirectX 6,
-7 and 8: the ports, the buffers, the clocks, the DLS collections and the
-downloads of DLS instruments. The headers are `include/dmusicc.h`, `include/dmusbuff.h`,
+`libsgfx-dmusic.a` implements DirectMusic of DirectX 6, 7 and 8. The
+core layer has the ports, the buffers, the clocks, the DLS collections
+and the downloads of DLS instruments. The performance layer has the
+loader, the performance and the MIDI segments. The headers are
+`include/dmusici.h`, `include/dmusicc.h`, `include/dmusbuff.h`,
 `include/dmdls.h`, `include/dls1.h`, `include/dls2.h` and
 `include/dmerror.h`. The library has a software synthesizer. It plays
 the music through DirectSound, so a program also links
@@ -22,6 +24,11 @@ the music through DirectSound, so a program also links
 | `IDirectMusicDownloadedInstrument` | DirectX 6 | From `DownloadInstrument`. |
 | `IDirectMusicBuffer` | DirectX 6 | From `CreateMusicBuffer`. |
 | `IReferenceClock` | DirectX 6 | The master clock and the latency clock. |
+| `IDirectMusicLoader`, `IDirectMusicLoader8` | DirectX 6, 8 | Two tables of methods on the same object. |
+| `IDirectMusicPerformance`, `IDirectMusicPerformance8` | DirectX 6, 8 | Two tables of methods on the same object. |
+| `IDirectMusicSegment`, `IDirectMusicSegment8` | DirectX 6, 8 | A Standard MIDI File. Also `IDirectMusicObject` and `IPersistStream`. |
+| `IDirectMusicSegmentState`, `IDirectMusicSegmentState8` | DirectX 6, 8 | From `PlaySegment` and `PlaySegmentEx`. |
+| `IDirectMusicAudioPath` | DirectX 8 | A standard audio path. |
 
 ## How to create the object
 
@@ -32,8 +39,10 @@ softgfx has no COM registry and no `CoCreateInstance`. Use
     SgfxDirectMusicCreate(&CLSID_DirectMusic, &IID_IDirectMusic8,
                           (void **)&dm);
 
-`CLSID_DirectMusicCollection` gives an empty collection. The function
-gives `CLASS_E_CLASSNOTAVAILABLE` for other classes.
+`CLSID_DirectMusicCollection` gives an empty collection.
+`CLSID_DirectMusicLoader`, `CLSID_DirectMusicPerformance` and
+`CLSID_DirectMusicSegment` give the objects of the performance layer.
+The function gives `CLASS_E_CLASSNOTAVAILABLE` for other classes.
 
 ## How to play notes
 
@@ -118,6 +127,85 @@ starts:
 A downloaded instrument with the same bank and program replaces the
 built-in instrument.
 
+## The performance layer
+
+To play a MIDI file:
+
+1. Make a loader and a performance with `SgfxDirectMusicCreate`.
+2. Call `InitAudio` with `DMUS_APATH_SHARED_STEREOPLUSREVERB` (or `Init`
+   and then `AddPort(NULL)`). The performance makes the software
+   synthesizer port and gives it the PChannels.
+3. Get the segment with `IDirectMusicLoader8::LoadObjectFromFile` or
+   `GetObject` and `CLSID_DirectMusicSegment`.
+4. Call `Download` on the segment, then `PlaySegmentEx`.
+
+### The loader
+
+The loader reads a file, a memory block (`DMUS_OBJ_MEMORY`) or a stream
+(`DMUS_OBJ_STREAM`). It makes segments from Standard MIDI Files and
+collections from DLS files. A file name without a directory is in the
+search directory of `SetSearchDirectory`.
+
+The loader keeps each object in a cache. A second `GetObject` with the
+same object GUID, file name or name gives the same object.
+`ReleaseObject`, `ReleaseObjectByUnknown`, `ClearCache` and
+`EnableCache` remove objects from the cache. `SetObject` gives the file
+of a GUID or a name.
+
+`GUID_DefaultGMCollection` gives an empty collection. softgfx does not
+use `gm.dls`. A segment that downloads from this collection downloads
+nothing, and the built-in instruments of the synthesizer play the
+General MIDI programs.
+
+### The segments
+
+A segment holds the events of a Standard MIDI File (format 0 or 1, and
+SMPTE time). The tracks of a format 1 file are mixed in time order.
+Channel *n* of the file is PChannel *n*. The segment keeps the tempo
+changes and the time signatures. `GetParam` gives them with
+`GUID_TempoParam` and `GUID_TimeSignature`.
+
+The segment has the repeats, the loop points, the start point, the
+length and the default resolution of the API. `SetParam` accepts
+`GUID_StandardMIDIFile`, `GUID_Download`, `GUID_DownloadToAudioPath`,
+`GUID_Unload` and `GUID_ConnectToDLSCollection`. `Download` downloads
+the instruments of the connected collection that the segment uses.
+
+### The performance
+
+The performance sends the events of each segment state to the ports at
+the reference time of their music time. The tempo changes of the
+primary segment set the relation of music time and reference time.
+
+Before each mix of DirectSound, the performance sends the events of the
+next 200 ms. The queue time is at least 200 ms after the master clock.
+A segment starts at the queue time or later, with the resolution of its
+flags (grid, beat or measure). `DMUS_SEGF_QUEUE` starts a primary
+segment after the primary segments that play.
+
+A new primary segment stops the primary segment that plays. A secondary
+segment (`DMUS_SEGF_SECONDARY`) plays with it. A stop sends "all notes
+off" and "sustain off" on the PChannels of the segment.
+
+The performance also has:
+
+- `SendPMsg` with MIDI, note, patch, system exclusive and tempo
+  messages, and `AllocPMsg`, `FreePMsg` and `ClonePMsg`.
+- The notifications of the segments (start, end, loop and abort) and of
+  the performance (music started and music stopped).
+  `GetNotificationPMsg` gives them at their time. On Win32,
+  `SetNotificationHandle` sets an event.
+- `GUID_PerfMasterVolume`, `GUID_PerfMasterTempo`,
+  `GUID_PerfAutoDownload` and `GUID_PerfMasterGrooveLevel`.
+- `AssignPChannel`, `AssignPChannelBlock`, `PChannelInfo` and
+  `DownloadInstrument`.
+- `MusicToReferenceTime`, `ReferenceToMusicTime`, `GetResolvedTime`,
+  `TimeToRhythm` and `RhythmToTime`.
+
+`CreateStandardAudioPath` gives an audio path on the port of the
+performance. The audio path has `SetVolume` and `GetObjectInPath` for
+the performance and the port.
+
 ## Cost
 
 The synthesizer mixes a voice for each sample. Measured on one x86-64
@@ -132,12 +220,26 @@ core with gcc -O2 and a sustained note on each voice:
 
 The time increases linearly with the rate and the number of voices.
 
+The MIDI file reader reads an event in 68 ns (gcc -O2, a file of 200000
+events). The performance does the work of an event when it sends the
+event to the port. The work is small compared to the synthesizer.
+
 ## Limits
 
 - No reverb, no chorus and no DLS level 2 filter.
-- No `IDirectMusicPort8`, no waves on the port and no audio paths.
-- The loader and the performance layer (`dmusici.h`) are part 2 of
-  milestone 14. Until then, load a collection through `IPersistStream`.
+- No `IDirectMusicPort8` and no waves on the port.
+- The segments have no track objects: `GetTrack` gives
+  `DMUS_E_NOT_FOUND`, and `InsertTrack` gives `E_NOTIMPL`. The loader
+  reads no DirectMusic Producer files (`.sgt`, `.sty`, `.bnd`, `.cdm`).
+- No tools and no graphs (`IDirectMusicTool`, `IDirectMusicGraph`), no
+  styles, no chord maps, no bands, no scripts and no transitions.
+  `MIDIToMusic` and `MusicToMIDI` give `E_NOTIMPL`.
+- `CreateAudioPath` (with an audio path configuration) gives
+  `E_NOTIMPL`. Each audio path uses the PChannels of the performance
+  with no change. The volume of the default audio path changes all
+  the music.
+- `ScanDirectory` finds no files.
+- No measure and beat notifications.
 - The clocks have no `AdvisePeriodic` or `AdviseTime`.
 - No `IKsControl` and no GS sysex messages for the drum parts.
 - There is one port: the software synthesizer. There are no MIDI input

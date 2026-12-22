@@ -560,6 +560,14 @@ static const IPersistStreamVtbl ps_vtbl = {
     ps_IsDirty,        ps_Load,   ps_Save,    ps_GetSizeMax,
 };
 
+dm_collection *dm_collection_of(IUnknown FAR *u) {
+  if (u && (const void *)u->lpVtbl == (const void *)&coll_vtbl)
+    return DM_CONTAINER((IDirectMusicCollection FAR *)(void *)u, dm_collection, iface);
+  if (u && (const void *)u->lpVtbl == (const void *)&ps_vtbl)
+    return DM_CONTAINER((IPersistStream FAR *)(void *)u, dm_collection, ipersist);
+  return NULL;
+}
+
 HRESULT dm_collection_create(dm_collection **out) {
   dm_collection *c = (dm_collection *)calloc(1, sizeof(*c));
   if (!c)
