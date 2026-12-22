@@ -32,7 +32,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
 | Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (parts 1 and 2 done) |
 | Direct3D 8 | `d3d8.h`, `d3d8types.h`, `d3d8caps.h` | `libsgfx-d3d8.a` | Milestone 8 (fixed function done) |
-| Direct3D 9 | `d3d9.h`, `d3d9types.h`, `d3d9caps.h` | `libsgfx-d3d9.a` | Milestone 10 (part 1 done) |
+| Direct3D 9 | `d3d9.h`, `d3d9types.h`, `d3d9caps.h` | `libsgfx-d3d9.a` | Milestones 10 and 13 (done) |
 
 ## Layers
 
@@ -231,8 +231,11 @@ two-sided stencil, the depth bias, automatic mipmaps and shader model 1.
 
 Part 1 is done. Refer to [direct3d9.md](direct3d9.md).
 
-Part 2: shader model 2 (`vs_2_0` and `ps_2_0`) with the ARB programs of
-softgl.
+Part 2: shader model 2 (`vs_2_0` and `ps_2_0`). The ARB programs of
+softgl have no flow control, so shader model 2 uses the GLSL of
+milestone 13.
+
+Part 2 is done. Refer to [shaders.md](shaders.md).
 
 ## Milestone 11
 
@@ -244,7 +247,12 @@ DirectPlay 8.
 
 ## Milestone 13
 
-Shader model 3 of Direct3D 9 with the GLSL of softgl.
+Shader models 2 and 3 of Direct3D 9 with the GLSL of softgl.
+
+Milestone 13 is done. Refer to [shaders.md](shaders.md). These items
+stay open: vertex texture fetch, the samplers 8 to 15, the gradients
+of `texldd`, multiple render targets, `GetDC` and
+`ComposeRects`.
 
 ## Limits of milestone 1
 

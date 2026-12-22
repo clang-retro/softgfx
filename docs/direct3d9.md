@@ -2,8 +2,8 @@
 
 `libsgfx-d3d9.a` implements Direct3D 9 and Direct3D 9Ex (`d3d9.h`,
 `d3d9types.h` and `d3d9caps.h`). It has the fixed function pipeline,
-the vertex declarations, the vertex shaders (`vs_1_1`) and the pixel
-shaders (`ps_1_1` to `ps_1_4`). It uses the core of Direct3D 8 and 9 in
+the vertex declarations, the vertex shaders (`vs_1_1` to `vs_3_0`) and
+the pixel shaders (`ps_1_1` to `ps_3_0`). It uses the core of Direct3D 8 and 9 in
 `libsgfx-d3d.a` to draw, and the core draws with
 [softgl](https://github.com/clang-retro/softgl).
 
@@ -18,7 +18,7 @@ shaders (`ps_1_1` to `ps_1_4`). It uses the core of Direct3D 8 and 9 in
 | `IDirect3DVertexBuffer9`, `IDirect3DIndexBuffer9` | Implemented. The data is in system memory. |
 | `IDirect3DSurface9`, `IDirect3DVolume9` | Implemented. `GetDC` gives `D3DERR_INVALIDCALL`. |
 | `IDirect3DVertexDeclaration9` | Implemented |
-| `IDirect3DVertexShader9`, `IDirect3DPixelShader9` | Implemented for shader model 1 |
+| `IDirect3DVertexShader9`, `IDirect3DPixelShader9` | Implemented (shader models 1 to 3) |
 | `IDirect3DStateBlock9` | Implemented |
 | `IDirect3DQuery9` | Implemented. Refer to "Queries". |
 
@@ -42,9 +42,23 @@ shaders (`ps_1_1` to `ps_1_4`). It uses the core of Direct3D 8 and 9 in
 ## Formats
 
 The formats are the formats of Direct3D 8. Refer to
-[direct3d8.md](direct3d8.md). The sRGB formats, the floating point
-formats and the vertex textures are not available:
-`CheckDeviceFormat` gives `D3DERR_NOTAVAILABLE` for them.
+[direct3d8.md](direct3d8.md). The floating point formats and the
+vertex textures are not available: `CheckDeviceFormat` gives
+`D3DERR_NOTAVAILABLE` for them.
+
+## sRGB
+
+- `D3DSAMP_SRGBTEXTURE` changes the texels of the texture from sRGB to
+  linear values before the filter. `D3DUSAGE_QUERY_SRGBREAD` is
+  available for `D3DFMT_A8R8G8B8`, `D3DFMT_X8R8G8B8` and the DXT
+  formats.
+- `D3DRS_SRGBWRITEENABLE` changes the colors of a draw from linear to
+  sRGB values before the blend writes them. `D3DUSAGE_QUERY_SRGBWRITE`
+  is available for `D3DFMT_A8R8G8B8` and `D3DFMT_X8R8G8B8`. Clears do
+  not change their color.
+- softgl does the two changes (`GL_EXT_texture_sRGB` and
+  `GL_EXT_framebuffer_sRGB`). A texture that changes between linear
+  and sRGB reads is sent to softgl again.
 
 ## Vertex declarations
 
@@ -75,19 +89,22 @@ The fixed function pipeline reads the usages `POSITION`, `POSITIONT`,
 ## Shaders
 
 `CreateVertexShader` and `CreatePixelShader` accept the shaders of
-shader model 1 (`vs_1_1`, `ps_1_1` to `ps_1_4`). The `dcl` instructions
-of a vertex shader connect the usages of the declaration to the input
-registers. Refer to [shaders.md](shaders.md) for the translation and
-the limits.
+shader models 1, 2 and 3: `vs_1_1`, `vs_2_0`, `vs_2_x`, `vs_3_0`,
+`ps_1_1` to `ps_1_4`, `ps_2_0`, `ps_2_x` and `ps_3_0`. The `dcl`
+instructions of a vertex shader connect the usages of the declaration
+to the input registers. Refer to [shaders.md](shaders.md) for the
+translation and the limits.
 
 The device keeps 256 float, 16 integer and 16 boolean vertex shader
 constants, and 224 float, 16 integer and 16 boolean pixel shader
 constants. The shaders of shader model 1 use the first 96 vertex
-shader constants and the first 8 pixel shader constants.
+shader constants and the first 8 pixel shader constants. The shaders
+of shader models 2 and 3 use all of them.
 
-The capabilities give `VertexShaderVersion` 1.1 and
-`PixelShaderVersion` 1.4. A shader of shader model 2 or 3 gives
-`D3DERR_INVALIDCALL`.
+The capabilities give `VertexShaderVersion` 3.0 and
+`PixelShaderVersion` 3.0, with predication, 32 temporary registers,
+the gradient instructions and a flow control depth of 24. Vertex
+texture fetch is not available (`VertexTextureFilterCaps` is 0).
 
 ## States
 
@@ -168,9 +185,11 @@ screen device and no display mode for a window. Shared resources
 
 ## Limits
 
-- Shader model 2 and 3 are not available yet.
+- A shader can use the samplers 0 to 7 only.
+- `texldd` does not use its gradients. It reads the texture like
+  `texld`.
 - There is one render target (`NumSimultaneousRTs` is 1).
-- There is no multisampling and there are no sRGB reads or writes.
+- There is no multisampling.
 - `DrawRectPatch`, `DrawTriPatch` and `DeletePatch` give
   `D3DERR_INVALIDCALL`. `ComposeRects` gives `D3DERR_NOTAVAILABLE`.
 - `IDirect3DSurface9::GetDC` gives `D3DERR_INVALIDCALL`.

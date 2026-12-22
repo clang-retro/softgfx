@@ -810,8 +810,10 @@ static unsigned long tex_serial(d3dc_res *t) {
   return s;
 }
 
-/* Sends the texels of all the levels of t to the bound texture. */
-static void upload(d3dc_res *t) {
+/* Sends the texels of all the levels of t to the bound texture. With
+ * srgb, the texture has the sRGB formats: softgl changes the texels to
+ * linear values before it filters them. */
+static void upload(d3dc_res *t, int srgb) {
   const core_fmt *f = find_fmt(t->format);
   core_chans c;
   const core_pal *pal = NULL;
@@ -820,6 +822,7 @@ static void upload(d3dc_res *t) {
   chans_of(&c, f);
   if (f->kind == K_PAL && t->dev->cur_pal < t->dev->npals)
     pal = &t->dev->pals[t->dev->cur_pal];
+  GLint ifmt = srgb ? GL_SRGB8_ALPHA8_EXT : GL_RGBA;
   if (f->kind != K_DXT) {
     buf = (uint32_t *)malloc((size_t)t->width * t->height * t->depth * 4);
     if (!buf)
@@ -831,10 +834,16 @@ static void upload(d3dc_res *t) {
       const uint8_t *b = surf_bits(s);
       GLenum target = face_target(t, fc);
       if (f->kind == K_DXT) {
-        GLenum gf = f->bits == 4 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
-                    : (t->format == 0x32545844UL || t->format == 0x33545844UL)
-                        ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT
-                        : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+        int dxt = f->bits == 4 ? 0
+                  : (t->format == 0x32545844UL || t->format == 0x33545844UL) ? 1
+                                                                               : 2;
+        static const GLenum lin[3] = {GL_COMPRESSED_RGBA_S3TC_DXT1_EXT,
+                                      GL_COMPRESSED_RGBA_S3TC_DXT3_EXT,
+                                      GL_COMPRESSED_RGBA_S3TC_DXT5_EXT};
+        static const GLenum srgbf[3] = {GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT,
+                                        GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT,
+                                        GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT};
+        GLenum gf = srgb ? srgbf[dxt] : lin[dxt];
         glCompressedTexImage2D(target, (GLint)i, gf, (GLsizei)s->width, (GLsizei)s->height, 0,
                                (GLsizei)s->slice, b);
       } else {
@@ -844,10 +853,10 @@ static void upload(d3dc_res *t) {
             decode_row(&c, b + z * s->slice + (long)y * s->pitch,
                        buf + ((size_t)z * s->height + y) * s->width, (int)s->width, pal);
         if (t->kind == D3DC_VOLUMETEXTURE)
-          glTexImage3D(GL_TEXTURE_3D, (GLint)i, GL_RGBA, (GLsizei)s->width, (GLsizei)s->height,
+          glTexImage3D(GL_TEXTURE_3D, (GLint)i, ifmt, (GLsizei)s->width, (GLsizei)s->height,
                        (GLsizei)s->depth, 0, GL_BGRA, d3d_gl_argb_type(), buf);
         else
-          glTexImage2D(target, (GLint)i, GL_RGBA, (GLsizei)s->width, (GLsizei)s->height, 0,
+          glTexImage2D(target, (GLint)i, ifmt, (GLsizei)s->width, (GLsizei)s->height, 0,
                        GL_BGRA, d3d_gl_argb_type(), buf);
       }
     }
@@ -855,8 +864,9 @@ static void upload(d3dc_res *t) {
   free(buf);
 }
 
-/* Binds the texture t in the current texture unit. */
-GLenum d3dc_res_bind(d3dc_res *t, int *levels) {
+/* Binds the texture t in the current texture unit, with the sRGB
+ * formats when srgb is 1. */
+GLenum d3dc_res_bind(d3dc_res *t, int srgb, int *levels) {
   GLenum target = t->kind == D3DC_CUBETEXTURE
                       ? GL_TEXTURE_CUBE_MAP
                       : (t->kind == D3DC_VOLUMETEXTURE ? GL_TEXTURE_3D : GL_TEXTURE_2D);
@@ -864,8 +874,10 @@ GLenum d3dc_res_bind(d3dc_res *t, int *levels) {
   if (!t->gl)
     glGenTextures(1, &t->gl);
   glBindTexture(target, t->gl);
-  if (!t->gl_valid || t->gl_serial != s) {
-    upload(t);
+  srgb = srgb ? 1 : 0;
+  if (!t->gl_valid || t->gl_serial != s || t->gl_srgb != srgb) {
+    upload(t, srgb);
+    t->gl_srgb = srgb;
     glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, (GLint)t->levels - 1);
     t->gl_valid = 1;
     t->gl_serial = s;

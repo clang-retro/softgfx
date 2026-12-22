@@ -1187,7 +1187,7 @@ static GLenum min_filter(DWORD min, DWORD mip, int levels) {
  * coordinates that the texture uses. */
 static int bind_xtex(d3dc_res *x, const DWORD *t) {
   int levels;
-  GLenum target = d3dc_res_bind(x, &levels);
+  GLenum target = d3dc_res_bind(x, (int)t[SGFX_TSS_SRGB], &levels);
   GLfloat border[4];
   DWORD maxlevel = t[D3DTSS_MAXMIPLEVEL];
   enable_target(target);
@@ -1621,6 +1621,11 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
           pmax = dw_float(rs[SGFX_RS_POINTSIZE_MAX]);
     glColorMask((m & 1) ? GL_TRUE : GL_FALSE, (m & 2) ? GL_TRUE : GL_FALSE,
                 (m & 4) ? GL_TRUE : GL_FALSE, (m & 8) ? GL_TRUE : GL_FALSE);
+    /* Direct3D 9: the draw writes sRGB values. */
+    if (rs[SGFX_RS_SRGBWRITEENABLE])
+      glEnable(GL_FRAMEBUFFER_SRGB_EXT);
+    else
+      glDisable(GL_FRAMEBUFFER_SRGB_EXT);
     if (ps < pmin)
       ps = pmin;
     if (ps > pmax)
@@ -1883,41 +1888,90 @@ static void emit(const draw_ctx *dc, DWORD i) {
   }
 }
 
-/* Turns on the programs of the shaders of Direct3D 8 and 9 for a draw
- * (after setup). Gives 0 when softgl does not accept a program. */
-static int setup_progs(d3d_device *dev, const draw_ctx *dc) {
-  GLuint prog;
-  UINT i;
+/* Gives the key of the program of the vertex shader of a draw. */
+static uint32_t vs_key(const d3d_device *dev) {
+  if (glIsEnabled(GL_FOG) && dev->rs[D3DRENDERSTATE_FOGTABLEMODE] != D3DFOG_NONE)
+    return D3DC_SH_FOGW;
+  return 0;
+}
+
+/* Gives the key of the program of the pixel shader of a draw: the
+ * texture targets (shader model 1) and the fog. */
+static uint32_t ps_key(const d3d_device *dev, const draw_ctx *dc) {
+  uint32_t key = 0;
   int u;
-  if (dev->vs) {
-    uint32_t key = 0;
-    if (glIsEnabled(GL_FOG) && dev->rs[D3DRENDERSTATE_FOGTABLEMODE] != D3DFOG_NONE)
-      key |= D3DC_SH_FOGW;
-    prog = d3dc_shader_program(dev->vs, key);
-    if (!prog)
-      return 0;
-    glBindProgramARB(GL_VERTEX_PROGRAM_ARB, prog);
-    for (i = 0; i < dev->nvsc; i++)
-      glProgramEnvParameter4fvARB(GL_VERTEX_PROGRAM_ARB, i, dev->vsc + 4 * i);
-    glEnable(GL_VERTEX_PROGRAM_ARB);
-    if (d3dc_shader_flags(dev->vs) & D3DC_SH_PSIZE)
-      glEnable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
-    else
-      glDisable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
-  }
-  if (dev->ps) {
-    uint32_t key = 0;
+  if (!d3dc_shader_glsl(dev->ps))
     for (u = 0; u < D3D_GL_STAGES; u++) {
       key |= (uint32_t)dc->unit_kind[u] << (3 * u);
       if (dev->tss[u][D3DTSS_TEXTURETRANSFORMFLAGS] & D3DTTFF_PROJECTED)
         key |= (uint32_t)D3DC_SH_PROJ << (3 * u);
     }
-    if (glIsEnabled(GL_FOG)) {
-      GLint mode = GL_LINEAR;
-      glGetIntegerv(GL_FOG_MODE, &mode);
-      key |= (uint32_t)(mode == GL_LINEAR ? 1 : mode == GL_EXP ? 2 : 3) << D3DC_SH_FOG_SHIFT;
+  if (glIsEnabled(GL_FOG)) {
+    GLint mode = GL_LINEAR;
+    glGetIntegerv(GL_FOG_MODE, &mode);
+    key |= (uint32_t)(mode == GL_LINEAR ? 1 : mode == GL_EXP ? 2 : 3) << D3DC_SH_FOG_SHIFT;
+  }
+  return key;
+}
+
+/* Sends the constants of a stage to the uniforms of a GLSL program:
+ * n float constants c, the integer constants i and the boolean
+ * constants b (NULL gives zeros). */
+static void glsl_consts(int lc, int li, int lb, int n, const float *c, UINT nc, const int *i,
+                        const int *b) {
+  static const GLint zero[64];
+  if (lc >= 0 && n > 0) {
+    if (c && nc)
+      glUniform4fv(lc, (GLsizei)(n < (int)nc ? n : (int)nc), c);
+  }
+  if (li >= 0)
+    glUniform4iv(li, 16, i ? (const GLint *)i : zero);
+  if (lb >= 0)
+    glUniform1iv(lb, 16, b ? (const GLint *)b : zero);
+}
+
+/* Turns on the GLSL program of the shaders of shader model 2 and 3 of
+ * a draw, with its uniforms. Gives 0 when softgl does not accept it. */
+static int setup_glsl(d3d_device *dev, uint32_t vkey, uint32_t pkey) {
+  const d3dc_glsl_link *l = d3dc_glsl_program(dev->vs, vkey, dev->ps, pkey);
+  if (!l)
+    return 0;
+  glUseProgram(l->prog);
+  dev->glsl_on = 1;
+  glsl_consts(l->vc, l->vi, l->vb, l->nvc, dev->vsc, dev->nvsc, dev->vsi, dev->vsb);
+  glsl_consts(l->pc, l->pi, l->pb, l->npc, dev->psc, dev->npsc, dev->psi, dev->psb);
+  if (l->rth >= 0)
+    glUniform1f(l->rth, (GLfloat)dev->sh);
+  return 1;
+}
+
+/* Turns on the programs of the shaders of Direct3D 8 and 9 for a draw
+ * (after setup): ARB programs for shader model 1, a GLSL program for
+ * shader model 2 and 3. Gives 0 when softgl does not accept a
+ * program. */
+static int setup_progs(d3d_device *dev, const draw_ctx *dc) {
+  int gv = d3dc_shader_glsl(dev->vs), gp = d3dc_shader_glsl(dev->ps);
+  uint32_t vkey = vs_key(dev), pkey = dev->ps ? ps_key(dev, dc) : 0;
+  GLuint prog;
+  UINT i;
+  int u;
+  if (dev->vs) {
+    if (!gv) {
+      prog = d3dc_shader_program(dev->vs, vkey);
+      if (!prog)
+        return 0;
+      glBindProgramARB(GL_VERTEX_PROGRAM_ARB, prog);
+      for (i = 0; i < dev->nvsc; i++)
+        glProgramEnvParameter4fvARB(GL_VERTEX_PROGRAM_ARB, i, dev->vsc + 4 * i);
+      glEnable(GL_VERTEX_PROGRAM_ARB);
     }
-    prog = d3dc_shader_program(dev->ps, key);
+    if (d3dc_shader_flags(dev->vs) & D3DC_SH_PSIZE)
+      glEnable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
+    else
+      glDisable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
+  }
+  if (dev->ps && !gp) {
+    prog = d3dc_shader_program(dev->ps, pkey);
     if (!prog) {
       glDisable(GL_VERTEX_PROGRAM_ARB);
       return 0;
@@ -1937,6 +1991,11 @@ static int setup_progs(d3d_device *dev, const draw_ctx *dc) {
       glProgramEnvParameter4fvARB(GL_FRAGMENT_PROGRAM_ARB, 16 + (GLuint)u, l);
     }
     glEnable(GL_FRAGMENT_PROGRAM_ARB);
+  }
+  if ((gv || gp) && !setup_glsl(dev, vkey, pkey)) {
+    glDisable(GL_VERTEX_PROGRAM_ARB);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    return 0;
   }
   return 1;
 }
@@ -2053,7 +2112,12 @@ HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc 
   if (dev->vs || dev->ps) {
     glDisable(GL_VERTEX_PROGRAM_ARB);
     glDisable(GL_FRAGMENT_PROGRAM_ARB);
+    if (dev->glsl_on) {
+      glUseProgram(0);
+      dev->glsl_on = 0;
+    }
   }
+  glDisable(GL_FRAMEBUFFER_SRGB_EXT);
   glDisable(GL_SCISSOR_TEST);
   dev->stats.dwVerticesProcessed += n;
   dev->dirty = 1;

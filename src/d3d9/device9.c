@@ -704,8 +704,13 @@ static HRESULT draw(d3d9_device *d, D3DPRIMITIVETYPE pt, UINT first, UINT count,
     return D3DERR_INVALIDCALL;
   if (idx && !up && (st->streams[0].freq & D3DSTREAMSOURCE_INDEXEDDATA))
     ninst = st->streams[0].freq & 0x3FFFFFFF;
-  d3dc_set_shaders(d->core, st->vs ? st->vs->sh : NULL, st->vsc[0], D3DC_VS_CONSTS,
-                   st->ps ? st->ps->sh : NULL, st->psc[0], D3DC_PS_CONSTS);
+  {
+    /* Shader model 2 and 3 read all the constants. */
+    d3dc_shader *vs = st->vs ? st->vs->sh : NULL, *ps = st->ps ? st->ps->sh : NULL;
+    d3dc_set_shaders(d->core, vs, st->vsc[0], d3dc_shader_glsl(vs) ? D3D9_VS_CONSTS : D3DC_VS_CONSTS,
+                     ps, st->psc[0], d3dc_shader_glsl(ps) ? D3D9_PS_CONSTS : D3DC_PS_CONSTS);
+    d3dc_set_shader_ib(d->core, st->vsi[0], (const int *)st->vsb, st->psi[0], (const int *)st->psb);
+  }
   for (inst = 0; inst < ninst && SUCCEEDED(hr); inst++) {
     int ne = make_elems(d, first, count, up, up_stride, inst, 1, e);
     if (ne < 0)
@@ -1399,7 +1404,7 @@ static HRESULT STDMETHODCALLTYPE dev9_SetTextureStageState(IDEV *This, DWORD sta
 
 /* The texture stage state of Direct3D 8 of each sampler state, or 0
  * for a state that the core does not have. */
-static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 0, 0, 0};
+static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 33, 0, 0};
 
 static HRESULT STDMETHODCALLTYPE dev9_GetSamplerState(IDEV *This, DWORD sampler,
                                                      D3DSAMPLERSTATETYPE t, DWORD *v) {

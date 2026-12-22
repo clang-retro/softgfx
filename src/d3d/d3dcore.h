@@ -150,6 +150,7 @@ struct d3dc_res {
   unsigned gl;         /* the softgl texture, or 0 */
   unsigned long gl_serial; /* the serial of the texels of gl */
   int gl_valid;
+  int gl_srgb;         /* 1 when gl has the sRGB formats (D3DSAMP_SRGBTEXTURE) */
   DWORD lod, priority;
   /* Direct3D 9: the texture makes its levels from level 0
    * (D3DUSAGE_AUTOGENMIPMAP), with the filter autogen_filter. */
@@ -348,8 +349,9 @@ UINT d3dc_fvf_size(DWORD fvf);
 
 /* ---- Shaders (shader.c) ---- */
 
-/* A vertex shader (vs_1_0, vs_1_1) or a pixel shader (ps_1_0 to ps_1_4).
- * softgfx changes it into an ARB program of softgl. */
+/* A vertex shader or a pixel shader. softgfx changes a shader of shader
+ * model 1 (vs_1_1, ps_1_1 to ps_1_4) into an ARB program of softgl, and
+ * a shader of shader model 2 or 3 into a GLSL shader. */
 typedef struct d3dc_shader d3dc_shader;
 
 /* The key of a program of a shader. The 3 bits of the stage n (bits 3n
@@ -397,6 +399,24 @@ int d3dc_shader_dcl(const d3dc_shader *s, int usage, int index);
 /* Writes the ARB program of a shader for a key to a new text that the
  * caller frees. Gives NULL when there is no memory. */
 char *d3dc_shader_text(const d3dc_shader *s, uint32_t key);
+/* A linked GLSL program of shaders of shader model 2 and 3, with the
+ * locations of its uniforms (-1 for none): the float, integer and
+ * boolean constants of the vertex shader (vc, vi, vb) and of the pixel
+ * shader (pc, pi, pb), and the height of the render target (rth, for
+ * vPos). nvc and npc give the number of float constants. */
+typedef struct d3dc_glsl_link {
+  unsigned prog;
+  int vc, vi, vb, pc, pi, pb, rth;
+  int nvc, npc;
+} d3dc_glsl_link;
+/* Gives 1 for a shader of shader model 2 or 3. softgfx changes it into
+ * a GLSL shader. */
+int d3dc_shader_glsl(const d3dc_shader *s);
+/* Gives the linked GLSL program of a vertex shader and a pixel shader
+ * (either can be NULL or of shader model 1: then that stage has no GLSL
+ * shader) with their keys, or NULL. */
+const d3dc_glsl_link *d3dc_glsl_program(d3dc_shader *vs, uint32_t vkey, d3dc_shader *ps,
+                                        uint32_t pkey);
 /* Sets the shaders of the next draws and their constants (4 floats
  * each). NULL is the fixed function. The device does not keep a
  * reference: the caller sets the shaders again before each draw. With
@@ -404,6 +424,12 @@ char *d3dc_shader_text(const d3dc_shader *s, uint32_t key);
  * D3DC_USAGE_REGISTER. */
 void d3dc_set_shaders(d3dc_device *d, d3dc_shader *vs, const float *vsc, UINT nvsc,
                       d3dc_shader *ps, const float *psc, UINT npsc);
+/* Sets the integer constants (4 for each register) and the boolean
+ * constants (16 registers each) of the shaders of the next draws, after
+ * d3dc_set_shaders. NULL gives zeros. The shaders of shader model 2 and
+ * 3 read them. */
+void d3dc_set_shader_ib(d3dc_device *d, const int *vsi, const int *vsb, const int *psi,
+                        const int *psb);
 
 /* ---- Resources (coreres.c) ---- */
 

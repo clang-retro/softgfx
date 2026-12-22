@@ -168,6 +168,16 @@ static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceType(IDirect3D9Ex *This, UINT a
 }
 
 /* Tells if a device can use a format for a resource type and usage. */
+/* Gives 1 when the format fmt accepts the sRGB queries of usage. A
+ * texture reads sRGB with 8 bits for each channel or with DXT; a render
+ * target writes sRGB with 8 bits for each channel. */
+static int srgb_ok(D3DFORMAT fmt, DWORD usage) {
+  int rgb8 = fmt == D3DFMT_A8R8G8B8 || fmt == D3DFMT_X8R8G8B8;
+  if ((usage & D3DUSAGE_QUERY_SRGBWRITE) && !rgb8)
+    return 0;
+  return rgb8 || d3dc_format_dxt(fmt);
+}
+
 static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceFormat(IDirect3D9Ex *This, UINT adapter,
                                                        D3DDEVTYPE type, D3DFORMAT adapter_fmt,
                                                        DWORD usage, D3DRESOURCETYPE rtype,
@@ -196,10 +206,11 @@ static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceFormat(IDirect3D9Ex *This, UINT
   default:
     return D3DERR_INVALIDCALL;
   }
-  /* softgfx has no sRGB conversion, no vertex textures and no
-   * displacement maps. */
-  if (usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE | D3DUSAGE_QUERY_VERTEXTEXTURE |
-               D3DUSAGE_DMAP))
+  /* The sRGB reads and writes need 8 bits for each channel. softgfx
+   * has no vertex textures and no displacement maps. */
+  if ((usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) && !srgb_ok(fmt, usage))
+    return D3DERR_NOTAVAILABLE;
+  if (usage & (D3DUSAGE_QUERY_VERTEXTEXTURE | D3DUSAGE_DMAP))
     return D3DERR_NOTAVAILABLE;
   if (usage & D3DUSAGE_DEPTHSTENCIL)
     use = D3DC_USE_DEPTH;
@@ -512,9 +523,9 @@ void d3d9_caps(D3DCAPS9 *c, D3DDEVTYPE type) {
   c->MaxVertexIndex = 0xFFFFFF;
   c->MaxStreams = D3DC_STREAMS;
   c->MaxStreamStride = 508;
-  c->VertexShaderVersion = D3DVS_VERSION(1, 1);
-  c->MaxVertexShaderConst = D3DC_VS_CONSTS;
-  c->PixelShaderVersion = D3DPS_VERSION(1, 4);
+  c->VertexShaderVersion = D3DVS_VERSION(3, 0);
+  c->MaxVertexShaderConst = D3D9_VS_CONSTS;
+  c->PixelShaderVersion = D3DPS_VERSION(3, 0);
   c->PixelShader1xMaxValue = 8.0f;
   c->DevCaps2 = D3DDEVCAPS2_STREAMOFFSET | D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES |
                 D3DDEVCAPS2_VERTEXELEMENTSCANSHARESTREAMOFFSET;
@@ -527,8 +538,22 @@ void d3d9_caps(D3DCAPS9 *c, D3DDEVTYPE type) {
   c->NumSimultaneousRTs = 1;
   c->StretchRectFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
                              D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR;
-  c->VS20Caps.NumTemps = 0;
-  c->PS20Caps.NumTemps = 0;
+  /* Shader model 3: the GLSL compiler of softgl has no fixed limits. */
+  c->VS20Caps.Caps = D3DVS20CAPS_PREDICATION;
+  c->VS20Caps.DynamicFlowControlDepth = D3DVS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+  c->VS20Caps.NumTemps = D3DVS20_MAX_NUMTEMPS;
+  c->VS20Caps.StaticFlowControlDepth = D3DVS20_MAX_STATICFLOWCONTROLDEPTH;
+  c->PS20Caps.Caps = D3DPS20CAPS_ARBITRARYSWIZZLE | D3DPS20CAPS_GRADIENTINSTRUCTIONS |
+                     D3DPS20CAPS_PREDICATION | D3DPS20CAPS_NODEPENDENTREADLIMIT |
+                     D3DPS20CAPS_NOTEXINSTRUCTIONLIMIT;
+  c->PS20Caps.DynamicFlowControlDepth = D3DPS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+  c->PS20Caps.NumTemps = D3DPS20_MAX_NUMTEMPS;
+  c->PS20Caps.StaticFlowControlDepth = D3DPS20_MAX_STATICFLOWCONTROLDEPTH;
+  c->PS20Caps.NumInstructionSlots = D3DPS20_MAX_NUMINSTRUCTIONSLOTS;
+  c->MaxVShaderInstructionsExecuted = 0xFFFF;
+  c->MaxPShaderInstructionsExecuted = 0xFFFF;
+  c->MaxVertexShader30InstructionSlots = D3DMIN30SHADERINSTRUCTIONS;
+  c->MaxPixelShader30InstructionSlots = D3DMIN30SHADERINSTRUCTIONS;
 }
 
 /* Fills the presentation parameters of the core. */
