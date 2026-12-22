@@ -261,8 +261,13 @@ Refer to [directplay8.md](directplay8.md).
 Part 3: the lobby of DirectPlay 8 (`dplobby8.h`), in one process.
 Part 3 is done.
 
-These items stay open: host migration, the IPX, modem and serial
-providers, and DirectPlay Voice (`dvoice.h`).
+Part 4: DirectPlay Voice (`dvoice.h`). Its first step is done:
+DirectSoundCapture, which records the voice. Refer to
+[directsound.md](directsound.md#capture). The next step is the voice
+client, the voice server and the codecs.
+
+These items stay open: host migration and the IPX, modem and serial
+providers.
 
 ## Milestone 13
 

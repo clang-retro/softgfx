@@ -64,6 +64,7 @@ void ds_enter(void) {
   EnterCriticalSection(&ds_lock);
 #endif
   ds_update();
+  ds_capture_poll();
 }
 
 /* Unlocks the state and gives hr. */
@@ -582,11 +583,13 @@ HRESULT WINAPI DirectSoundCreate8(LPCGUID guid, LPDIRECTSOUND8 FAR *out, LPUNKNO
   return ds_leave(hr);
 }
 
-/* Gives the device GUID of src. The playback GUIDs give the softgfx
- * device; softgfx has no capture device. */
+/* Gives the device GUID of src: the playback GUIDs give the softgfx
+ * device, and the capture GUIDs its capture device. */
 HRESULT WINAPI GetDeviceID(LPCGUID src, LPGUID dst) {
   if (!src || !dst)
     return DSERR_INVALIDPARAM;
+  if (ds_capture_device_id(src, dst))
+    return sgfx_plat_capture_name() ? DS_OK : DSERR_NODRIVER;
   if (!playback_guid(src) || ds_guid_equal(src, &ds_guid_null))
     return DSERR_NODRIVER;
   *dst = ds_device_guid;
@@ -608,24 +611,3 @@ HRESULT WINAPI DirectSoundEnumerateA(LPDSENUMCALLBACKA cb, LPVOID ctx) {
   return DS_OK;
 }
 
-/* softgfx has no capture devices. */
-HRESULT WINAPI DirectSoundCaptureCreate(LPCGUID guid, LPDIRECTSOUNDCAPTURE FAR *out,
-                                        LPUNKNOWN outer) {
-  (void)guid;
-  (void)outer;
-  if (out)
-    *out = NULL;
-  return DSERR_NODRIVER;
-}
-
-/* softgfx has no capture devices. */
-HRESULT WINAPI DirectSoundCaptureCreate8(LPCGUID guid, LPDIRECTSOUNDCAPTURE8 FAR *out,
-                                         LPUNKNOWN outer) {
-  return DirectSoundCaptureCreate(guid, out, outer);
-}
-
-/* softgfx has no capture devices: cb is not called. */
-HRESULT WINAPI DirectSoundCaptureEnumerateA(LPDSENUMCALLBACKA cb, LPVOID ctx) {
-  (void)ctx;
-  return cb ? DS_OK : DSERR_INVALIDPARAM;
-}

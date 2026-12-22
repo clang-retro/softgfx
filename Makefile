@@ -87,7 +87,7 @@ CORE_SRCS := src/core/blit.c src/core/palette.c src/core/app.c src/core/alloc.c 
 WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/action.c src/dinput/formats.c src/dinput/guids.c
-DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/fxdsp.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
+DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/fxdsp.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/capture.c src/dsound/guids.c
 DMUSIC_SRCS := src/dmusic/dmusic.c src/dmusic/port.c src/dmusic/buffer.c src/dmusic/clock.c \
   src/dmusic/synth.c src/dmusic/dls.c src/dmusic/gmset.c src/dmusic/tables.c src/dmusic/guids.c \
   src/dmusic/riff.c src/dmusic/collection.c src/dmusic/instdl.c src/dmusic/smf.c \

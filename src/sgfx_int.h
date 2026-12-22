@@ -336,6 +336,29 @@ void sgfx_plat_audio_write(const void *data, long frames);
 /* Gives the name of the sound device. */
 const char *sgfx_plat_audio_name(void);
 
+/* Sound input (src/platform/sound_*.c), for DirectSoundCapture. The
+ * device records interleaved PCM frames in the same formats as the
+ * output. */
+/* Opens the input device with the format fmt. The back end can change
+ * fmt to the nearest format that the device supports. Gives 1 on
+ * success, 0 when there is no input device. */
+int sgfx_plat_capture_open(sgfx_audio_fmt *fmt);
+/* Stops and closes the input device. */
+void sgfx_plat_capture_close(void);
+/* Copies to data at most max frames that the device recorded and did
+ * not give before. Gives the number of frames. */
+long sgfx_plat_capture_read(void *data, long max);
+/* Gives the name of the input device, or NULL when the back end has no
+ * input device. */
+const char *sgfx_plat_capture_name(void);
+
+/* The test input device of the memory back end: with fail set, the
+ * device does not open. */
+void sgfx_mem_capture_config(int fail);
+/* Gives frames to the test input device (in the format that it opened
+ * with). The device keeps them until DirectSound reads them. */
+void sgfx_mem_capture_feed(const void *data, long frames);
+
 /* The test device of the memory back end. capacity is the number of
  * frames that the device holds; with fail set, the device does not
  * open. */
