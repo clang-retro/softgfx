@@ -870,12 +870,48 @@ static HRESULT build_src(const d3dc_elem *e, int ne, UINT n, d3d_vsrc *src) {
 HRESULT d3dc_draw(d3dc_device *d, int pt, const d3dc_elem *e, int ne, UINT nverts,
                   const void *idx, int isize, UINT nidx) {
   d3d_vsrc src;
-  HRESULT hr = build_src(e, ne, nverts, &src);
+  d3dc_elem in[D3DC_MAX_ELEMS];
+  HRESULT hr;
+  if (d->dev->vs) {
+    /* The vertex shader reads the values of its input registers in
+     * softgl attributes. */
+    int i, n = 0;
+    if (ne > D3DC_MAX_ELEMS)
+      return D3DC_INVALIDCALL;
+    for (i = 0; i < ne; i++) {
+      int a = d3dc_shader_input(d->dev->vs, e[i].index);
+      if (e[i].usage != D3DC_USAGE_REGISTER || e[i].type < 0 || e[i].type > 12)
+        return D3DC_INVALIDCALL;
+      if (a < 0)
+        continue;
+      in[n] = e[i];
+      in[n++].index = a;
+    }
+    memset(&src, 0, sizeof(src));
+    src.count = nverts;
+    src.in = in;
+    src.nin = n;
+    hr = D3D_OK;
+  } else {
+    hr = build_src(e, ne, nverts, &src);
+  }
   if (FAILED(hr))
     return hr;
   if (pt < D3DPT_POINTLIST || pt > D3DPT_TRIANGLEFAN)
     return D3DC_INVALIDCALL;
   return xerr(d3d_device_draw_ix(d->dev, (D3DPRIMITIVETYPE)pt, &src, idx, isize, nidx, 0));
+}
+
+/* Sets the shaders of the next draws and their constants. */
+void d3dc_set_shaders(d3dc_device *d, d3dc_shader *vs, const float *vsc, UINT nvsc,
+                      d3dc_shader *ps, const float *psc, UINT npsc) {
+  d3d_device *dev = d->dev;
+  dev->vs = vs;
+  dev->ps = ps;
+  dev->vsc = vsc;
+  dev->nvsc = vsc ? nvsc : 0;
+  dev->psc = psc;
+  dev->npsc = psc ? npsc : 0;
 }
 
 /* Transforms and lights vertices to a vertex buffer. */

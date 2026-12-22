@@ -16,6 +16,7 @@ implementations. All headers and all code are new.
 | [directdraw.md](directdraw.md) | The DirectDraw library: what it does and its limits |
 | [direct3d.md](direct3d.md) | The Direct3D library: what it does and its limits |
 | [direct3d8.md](direct3d8.md) | The Direct3D 8 library: what it does and its limits |
+| [shaders.md](shaders.md) | The vertex and pixel shaders of Direct3D 8 and 9: how they become programs of softgl |
 | [direct3drm.md](direct3drm.md) | The Direct3D retained mode library: what it does and its limits |
 | [directinput.md](directinput.md) | The DirectInput library: what it does and its limits |
 | [directsound.md](directsound.md) | The DirectSound library: what it does and its limits |

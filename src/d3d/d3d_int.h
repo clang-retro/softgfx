@@ -214,6 +214,11 @@ struct d3d_device {
    * (d3dcore.h), or NULL. */
   const d3dc_sb_ext *sb_ext;
   void *sb_user;
+  /* The shaders of Direct3D 8 and 9 (d3dcore.h) of the next draws, or
+   * NULL for the fixed function, and their constants (4 floats each). */
+  d3dc_shader *vs, *ps;
+  const float *vsc, *psc;
+  UINT nvsc, npsc;
 };
 
 /* The state of a newer interface in a state block (d3dcore.h). */
@@ -304,6 +309,9 @@ struct d3d_vsrc {
   const BYTE *tex[D3DDP_MAXTEXCOORD];
   DWORD tex_stride[D3DDP_MAXTEXCOORD];
   int tex_dim[D3DDP_MAXTEXCOORD]; /* the number of values of each set */
+  /* With a vertex shader: the values of the input registers. */
+  const d3dc_elem *in;
+  int nin;
 };
 
 /* The vtables of DirectX 5. The thunks of the newer interfaces call

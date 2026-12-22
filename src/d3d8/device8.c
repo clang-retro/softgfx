@@ -6,9 +6,9 @@
  * the core. A draw makes the vertex values (d3dc_elem) from the streams
  * and the vertex shader.
  *
- * The programmable vertex and pixel shaders come in a later version:
- * CreateVertexShader with a function and CreatePixelShader give
- * D3DERR_INVALIDCALL, and the capabilities give version 0.
+ * The programmable shaders (vs_1_1, ps_1_1 to ps_1_4) are shaders of
+ * the core (shader.c), which changes them into ARB programs of softgl.
+ * A draw gives the shaders and the constants to the core.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -257,6 +257,19 @@ static d3d8_vshader *vshader(d3d8_device *d, DWORD h) {
   return d->vshaders[i - 1];
 }
 
+/* Gives the pixel shader of a handle, or NULL. */
+static d3d8_pshader *pshader(d3d8_device *d, DWORD h) {
+  return h && h <= d->npshaders ? d->pshaders[h - 1] : NULL;
+}
+
+/* Frees a vertex shader. */
+static void free_vshader(d3d8_vshader *vs) {
+  d3dc_shader_free(vs->sh);
+  free(vs->decl);
+  free(vs->elems);
+  free(vs);
+}
+
 /* ---- Draws ---- */
 
 /* Gives the address of vertex first of a stream, and checks that the
@@ -293,12 +306,13 @@ static int make_elems(d3d8_device *d, UINT first, UINT count, const void *up, UI
     return d3dc_fvf_elems(d->st.vs, p, stride, e);
   }
   vs = vshader(d, d->st.vs);
-  if (!vs || vs->func)
-    return -1; /* the programmable shaders come in a later version */
+  if (!vs)
+    return -1;
   for (i = 0; i < vs->nelems; i++) {
     const d3d8_decl_elem *v = &vs->elems[i];
-    int usage, index;
-    if (!reg_usage(v->reg, &usage, &index))
+    int usage = D3DC_USAGE_REGISTER, index = v->reg;
+    /* A programmable shader reads the input registers. */
+    if (!vs->sh && !reg_usage(v->reg, &usage, &index))
       continue;
     p = stream_at(d, v->stream, first, count, up, up_stride, &stride);
     if (!p)
@@ -321,9 +335,13 @@ static HRESULT draw(d3d8_device *d, D3DPRIMITIVETYPE pt, UINT first, UINT count,
   int ne;
   if (!count)
     return D3DERR_INVALIDCALL;
+  d3d8_vshader *vs = vshader(d, d->st.vs);
+  d3d8_pshader *ps = pshader(d, d->st.ps);
   ne = make_elems(d, first, count, up, up_stride, e);
   if (ne < 0)
     return D3DERR_INVALIDCALL;
+  d3dc_set_shaders(d->core, vs ? vs->sh : NULL, d->st.vsc[0], D3D8_VS_CONSTS,
+                   ps ? ps->sh : NULL, d->st.psc[0], D3D8_PS_CONSTS);
   return d3dc_draw(d->core, (int)pt, e, ne, count, idx, isize, nidx);
 }
 
@@ -365,16 +383,12 @@ static void dev8_free(void *iface) {
   UINT i;
   free_state(&d->st);
   for (i = 0; i < d->nvshaders; i++)
-    if (d->vshaders[i]) {
-      free(d->vshaders[i]->decl);
-      free(d->vshaders[i]->func);
-      free(d->vshaders[i]->elems);
-      free(d->vshaders[i]);
-    }
+    if (d->vshaders[i])
+      free_vshader(d->vshaders[i]);
   free(d->vshaders);
   for (i = 0; i < d->npshaders; i++)
     if (d->pshaders[i]) {
-      free(d->pshaders[i]->func);
+      d3dc_shader_free(d->pshaders[i]->sh);
       free(d->pshaders[i]);
     }
   free(d->pshaders);
@@ -1019,25 +1033,29 @@ static HRESULT STDMETHODCALLTYPE dev8_CreateVertexShader(IDirect3DDevice8 *This,
   d3d8_device *d = DEV(This);
   d3d8_vshader *vs;
   UINT ntok, ne, i;
+  HRESULT hr;
   (void)usage;
   if (!decl || !handle)
     return D3DERR_INVALIDCALL;
-  if (func)
-    return D3DERR_INVALIDCALL; /* the programmable shaders come in a later version */
   ntok = parse_decl(decl, NULL, &ne);
   if (!ntok)
     return D3DERR_INVALIDCALL;
   vs = (d3d8_vshader *)calloc(1, sizeof(*vs));
   if (!vs)
     return E_OUTOFMEMORY;
+  if (func) {
+    hr = d3dc_shader_create(d->core, func, 0, &vs->sh);
+    if (FAILED(hr)) {
+      free(vs);
+      return hr;
+    }
+  }
   vs->decl = copy_tokens(decl, ntok);
   vs->decl_size = ntok * sizeof(DWORD);
   vs->elems = (d3d8_decl_elem *)calloc(ne ? ne : 1, sizeof(*vs->elems));
   i = vs->decl && vs->elems ? add_entry((void ***)&d->vshaders, &d->nvshaders, vs) : 0;
   if (!i) {
-    free(vs->decl);
-    free(vs->elems);
-    free(vs);
+    free_vshader(vs);
     return E_OUTOFMEMORY;
   }
   parse_decl(decl, vs->elems, &vs->nelems);
@@ -1080,10 +1098,7 @@ static HRESULT STDMETHODCALLTYPE dev8_DeleteVertexShader(IDirect3DDevice8 *This,
   d->vshaders[(h >> 1) - 1] = NULL;
   if (d->st.vs == h)
     d->st.vs = 0;
-  free(vs->decl);
-  free(vs->func);
-  free(vs->elems);
-  free(vs);
+  free_vshader(vs);
   return D3D_OK;
 }
 
@@ -1147,7 +1162,12 @@ static HRESULT STDMETHODCALLTYPE dev8_GetVertexShaderDeclaration(IDirect3DDevice
 static HRESULT STDMETHODCALLTYPE dev8_GetVertexShaderFunction(IDirect3DDevice8 *This, DWORD h,
                                                              void *data, DWORD *size) {
   d3d8_vshader *vs = vshader(DEV(This), h);
-  return vs ? give_tokens(vs->func, vs->func_size, data, size) : D3DERR_INVALIDCALL;
+  UINT bytes = 0;
+  const DWORD *f;
+  if (!vs)
+    return D3DERR_INVALIDCALL;
+  f = vs->sh ? d3dc_shader_func(vs->sh, &bytes) : NULL;
+  return give_tokens(f, bytes, data, size);
 }
 
 /* ---- Streams and indices ---- */
@@ -1213,16 +1233,28 @@ static HRESULT STDMETHODCALLTYPE dev8_GetIndices(IDirect3DDevice8 *This,
 
 static HRESULT STDMETHODCALLTYPE dev8_CreatePixelShader(IDirect3DDevice8 *This,
                                                        CONST DWORD *func, DWORD *handle) {
-  (void)This;
-  (void)func;
-  if (handle)
-    *handle = 0;
-  return D3DERR_INVALIDCALL; /* the pixel shaders come in a later version */
-}
-
-/* Gives the pixel shader of a handle, or NULL. */
-static d3d8_pshader *pshader(d3d8_device *d, DWORD h) {
-  return h && h <= d->npshaders ? d->pshaders[h - 1] : NULL;
+  d3d8_device *d = DEV(This);
+  d3d8_pshader *ps;
+  HRESULT hr;
+  UINT i;
+  if (!func || !handle)
+    return D3DERR_INVALIDCALL;
+  ps = (d3d8_pshader *)calloc(1, sizeof(*ps));
+  if (!ps)
+    return E_OUTOFMEMORY;
+  hr = d3dc_shader_create(d->core, func, 1, &ps->sh);
+  if (FAILED(hr)) {
+    free(ps);
+    return hr;
+  }
+  i = add_entry((void ***)&d->pshaders, &d->npshaders, ps);
+  if (!i) {
+    d3dc_shader_free(ps->sh);
+    free(ps);
+    return E_OUTOFMEMORY;
+  }
+  *handle = i;
+  return D3D_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE dev8_SetPixelShader(IDirect3DDevice8 *This, DWORD h) {
@@ -1253,7 +1285,7 @@ static HRESULT STDMETHODCALLTYPE dev8_DeletePixelShader(IDirect3DDevice8 *This, 
   d->pshaders[h - 1] = NULL;
   if (d->st.ps == h)
     d->st.ps = 0;
-  free(ps->func);
+  d3dc_shader_free(ps->sh);
   free(ps);
   return D3D_OK;
 }
@@ -1271,7 +1303,12 @@ static HRESULT STDMETHODCALLTYPE dev8_GetPixelShaderConstant(IDirect3DDevice8 *T
 static HRESULT STDMETHODCALLTYPE dev8_GetPixelShaderFunction(IDirect3DDevice8 *This, DWORD h,
                                                             void *data, DWORD *size) {
   d3d8_pshader *ps = pshader(DEV(This), h);
-  return ps ? give_tokens(ps->func, ps->func_size, data, size) : D3DERR_INVALIDCALL;
+  UINT bytes = 0;
+  const DWORD *f;
+  if (!ps)
+    return D3DERR_INVALIDCALL;
+  f = d3dc_shader_func(ps->sh, &bytes);
+  return give_tokens(f, bytes, data, size);
 }
 
 /* ---- Patches: softgfx has no tessellator (the capabilities give no

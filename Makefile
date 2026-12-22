@@ -86,7 +86,7 @@ DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddra
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/formats.c src/dinput/guids.c
 DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
-  src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c
+  src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c src/d3d/shader.c
 D3D8_SRCS := src/d3d8/d3d8.c src/d3d8/device8.c src/d3d8/res8.c
 D3DRM_SRCS := src/d3drm/d3drm.c src/d3drm/object.c src/d3drm/math.c src/d3drm/frame.c \
   src/d3drm/face.c src/d3drm/mb.c src/d3drm/mesh.c src/d3drm/light.c src/d3drm/texture.c \

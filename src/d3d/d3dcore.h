@@ -330,6 +330,61 @@ int d3dc_fvf_elems(DWORD fvf, const void *data, UINT stride, d3dc_elem *e);
 /* Gives the size of a vertex of the format fvf, or 0. */
 UINT d3dc_fvf_size(DWORD fvf);
 
+/* ---- Shaders (shader.c) ---- */
+
+/* A vertex shader (vs_1_0, vs_1_1) or a pixel shader (ps_1_0 to ps_1_4).
+ * softgfx changes it into an ARB program of softgl. */
+typedef struct d3dc_shader d3dc_shader;
+
+/* The key of a program of a shader. The 3 bits of the stage n (bits 3n
+ * to 3n + 2) give its texture target and D3DC_SH_PROJ for a stage that
+ * divides its texture coordinates by the last one (ps_1_1 to ps_1_3).
+ * Bits 24 and 25 give the fog of a fragment program (0 none, 1 linear,
+ * 2 exp, 3 exp2). D3DC_SH_FOGW makes the vertex program give w as the
+ * fog distance (table fog). */
+#define D3DC_SH_2D 0
+#define D3DC_SH_CUBE 1
+#define D3DC_SH_3D 2
+#define D3DC_SH_PROJ 4
+#define D3DC_SH_FOG_SHIFT 24
+#define D3DC_SH_FOGW 0x04000000UL
+/* The flags of a shader: it writes the point size (oPts), it writes
+ * the depth (texm3x2depth, texdepth). */
+#define D3DC_SH_PSIZE 0x1
+#define D3DC_SH_DEPTH 0x2
+/* The usage of a value of the vertices (d3dc_elem) that goes to the
+ * input register index of the vertex shader. */
+#define D3DC_USAGE_REGISTER 100
+/* The number of constants of a vertex shader and of a pixel shader. */
+#define D3DC_VS_CONSTS 96
+#define D3DC_PS_CONSTS 8
+
+/* Makes a shader of the function func: a vertex shader (pixel 0) or a
+ * pixel shader (pixel 1). Gives D3DC_INVALIDCALL when the function is
+ * not correct or softgfx does not have one of its instructions. */
+HRESULT d3dc_shader_create(d3dc_device *d, const DWORD *func, int pixel, d3dc_shader **out);
+/* Frees a shader. */
+void d3dc_shader_free(d3dc_shader *s);
+/* Gives the tokens of a shader and their size in bytes. */
+const DWORD *d3dc_shader_func(const d3dc_shader *s, UINT *bytes);
+/* Gives the D3DC_SH_ flags of a shader. */
+DWORD d3dc_shader_flags(const d3dc_shader *s);
+/* Gives the softgl program of a shader for a key, or 0. */
+unsigned d3dc_shader_program(d3dc_shader *s, uint32_t key);
+/* Gives the softgl attribute of the input register reg of a vertex
+ * shader, or -1 when the shader does not read it. */
+int d3dc_shader_input(const d3dc_shader *s, int reg);
+/* Writes the ARB program of a shader for a key to a new text that the
+ * caller frees. Gives NULL when there is no memory. */
+char *d3dc_shader_text(const d3dc_shader *s, uint32_t key);
+/* Sets the shaders of the next draws and their constants (4 floats
+ * each). NULL is the fixed function. The device does not keep a
+ * reference: the caller sets the shaders again before each draw. With
+ * a vertex shader, the values of the draws have the usage
+ * D3DC_USAGE_REGISTER. */
+void d3dc_set_shaders(d3dc_device *d, d3dc_shader *vs, const float *vsc, UINT nvsc,
+                      d3dc_shader *ps, const float *psc, UINT npsc);
+
 /* ---- Resources (coreres.c) ---- */
 
 /* Makes a standalone surface: a render target (usage

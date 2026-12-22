@@ -73,7 +73,7 @@ static void test_object(IDirect3D8 *d3d) {
   CHECK(IDirect3D8_GetDeviceCaps(d3d, 0, D3DDEVTYPE_HAL, &caps) == D3D_OK);
   CHECK(caps.MaxTextureWidth == 1024);
   CHECK(caps.MaxStreams == 16);
-  CHECK(caps.VertexShaderVersion == 0);
+  CHECK(caps.VertexShaderVersion == D3DVS_VERSION(1, 1));
   CHECK(IDirect3D8_CheckDeviceType(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DFMT_X8R8G8B8,
                                    TRUE) == D3D_OK);
   CHECK(IDirect3D8_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, 0,
@@ -345,6 +345,312 @@ static void test_multiply_add(IDirect3DDevice8 *dev) {
   CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG0, D3DTA_CURRENT) == D3D_OK);
 }
 
+/* The tokens of the shaders. */
+#define T_DST(type, n, mask) (0x80000000UL | ((DWORD)(type) << 28) | ((DWORD)(mask) << 16) | (n))
+#define T_SRC(type, n) (0x80000000UL | ((DWORD)(type) << 28) | D3DSP_NOSWIZZLE | (n))
+#define T_ALL 15
+
+/* Draws the quad v (4 vertices of stride bytes) as a strip after a
+ * clear to black. */
+static void draw_quad(IDirect3DDevice8 *dev, const void *v, UINT stride) {
+  CHECK(IDirect3DDevice8_Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0, 1.0f, 0) ==
+        D3D_OK);
+  CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, stride) == D3D_OK);
+}
+
+/* Tests the vertex shaders: a matrix, the colors and a relative
+ * address. */
+static void test_vertex_shaders(IDirect3DDevice8 *dev) {
+  static const DWORD decl[] = {D3DVSD_STREAM(0), D3DVSD_REG(0, D3DVSDT_FLOAT3),
+                               D3DVSD_REG(5, D3DVSDT_D3DCOLOR), D3DVSD_END()};
+  /* m4x4 oPos, v0, c0; mov oD0, v5 */
+  static const DWORD vs1[] = {D3DVS_VERSION(1, 1),
+                              D3DSIO_M4x4, T_DST(D3DSPR_RASTOUT, 0, T_ALL),
+                              T_SRC(D3DSPR_INPUT, 0), T_SRC(D3DSPR_CONST, 0),
+                              D3DSIO_MOV, T_DST(D3DSPR_ATTROUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 5),
+                              D3DSIO_END};
+  /* mov oPos, v0; mov a0.x, c4.x; mov oD0, c[a0.x + 5] */
+  static const DWORD vs2[] = {D3DVS_VERSION(1, 1),
+                              D3DSIO_MOV, T_DST(D3DSPR_RASTOUT, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+                              D3DSIO_MOV, T_DST(D3DSPR_ADDR, 0, 1),
+                              (T_SRC(D3DSPR_CONST, 4) & ~D3DSP_SWIZZLE_MASK) | D3DVS_X_X |
+                                  D3DVS_Y_X | D3DVS_Z_X | D3DVS_W_X,
+                              D3DSIO_MOV, T_DST(D3DSPR_ATTROUT, 0, T_ALL),
+                              T_SRC(D3DSPR_CONST, 5) | D3DVS_ADDRMODE_RELATIVE,
+                              D3DSIO_END};
+  static const float mat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  static const float c4[12] = {1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1}; /* c4, c5, c6 */
+  struct {
+    float x, y, z;
+    DWORD c;
+  } v[4];
+  DWORD h1 = 0, h2 = 0, size = 0;
+  D3DCAPS8 caps;
+  int i;
+  CHECK(IDirect3DDevice8_GetDeviceCaps(dev, &caps) == D3D_OK);
+  CHECK(caps.VertexShaderVersion == D3DVS_VERSION(1, 1));
+  CHECK(caps.PixelShaderVersion == D3DPS_VERSION(1, 4));
+  /* The left half of the clip space. */
+  for (i = 0; i < 4; i++) {
+    v[i].x = i & 1 ? 0.0f : -1.0f;
+    v[i].y = i & 2 ? -1.0f : 1.0f;
+    v[i].z = 0.5f;
+    v[i].c = 0xFF00FF00;
+  }
+  CHECK(IDirect3DDevice8_CreateVertexShader(dev, decl, vs1, &h1, 0) == D3D_OK);
+  CHECK(IDirect3DDevice8_CreateVertexShader(dev, decl, vs2, &h2, 0) == D3D_OK);
+  CHECK(IDirect3DDevice8_GetVertexShaderFunction(dev, h1, NULL, &size) == D3D_OK);
+  CHECK(size == sizeof(vs1));
+  CHECK(IDirect3DDevice8_SetVertexShaderConstant(dev, 0, mat, 4) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetVertexShaderConstant(dev, 4, c4, 3) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, h1) == D3D_OK);
+  draw_quad(dev, v, sizeof(v[0]));
+  CHECK(back_pixel(dev, 10, 30) == 0x00FF00);
+  CHECK(back_pixel(dev, 50, 30) == 0x000000);
+  /* c[a0.x + 5] with a0.x = 1 is c6: blue. */
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, h2) == D3D_OK);
+  draw_quad(dev, v, sizeof(v[0]));
+  CHECK(back_pixel(dev, 10, 30) == 0x0000FF);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
+  CHECK(IDirect3DDevice8_DeleteVertexShader(dev, h1) == D3D_OK);
+  CHECK(IDirect3DDevice8_DeleteVertexShader(dev, h2) == D3D_OK);
+}
+
+/* Tests the pixel shaders: ps_1_1 (texture, modifiers) and ps_1_4
+ * (texcrd, def, cnd). */
+static void test_pixel_shaders(IDirect3DDevice8 *dev) {
+  /* tex t0; mul r0, t0, v0 */
+  static const DWORD ps1[] = {D3DPS_VERSION(1, 1),
+                              D3DSIO_TEX, T_DST(D3DSPR_TEXTURE, 0, T_ALL),
+                              D3DSIO_MUL, T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_TEXTURE, 0),
+                              T_SRC(D3DSPR_INPUT, 0),
+                              D3DSIO_END};
+  /* mov r0, 1 - v0 */
+  static const DWORD ps2[] = {D3DPS_VERSION(1, 1),
+                              D3DSIO_MOV, T_DST(D3DSPR_TEMP, 0, T_ALL),
+                              T_SRC(D3DSPR_INPUT, 0) | D3DSPSM_COMP,
+                              D3DSIO_END};
+  /* def c0, 1, 0, 0, 1; def c1, 0, 0, 1, 1; texcrd r0.rgb, t0;
+   * cnd r0, r0.r, c0, c1 */
+  static const DWORD ps3[] = {D3DPS_VERSION(1, 4),
+                              D3DSIO_DEF, T_DST(D3DSPR_CONST, 0, T_ALL), 0x3F800000, 0, 0,
+                              0x3F800000,
+                              D3DSIO_DEF, T_DST(D3DSPR_CONST, 1, T_ALL), 0, 0, 0x3F800000,
+                              0x3F800000,
+                              D3DSIO_TEXCOORD, T_DST(D3DSPR_TEMP, 0, 7), T_SRC(D3DSPR_TEXTURE, 0),
+                              D3DSIO_CND, T_DST(D3DSPR_TEMP, 0, T_ALL),
+                              (T_SRC(D3DSPR_TEMP, 0) & ~D3DSP_SWIZZLE_MASK) | D3DSP_REPLICATERED,
+                              T_SRC(D3DSPR_CONST, 0), T_SRC(D3DSPR_CONST, 1),
+                              D3DSIO_END};
+  /* An opcode of the vertex shaders. */
+  static const DWORD bad[] = {D3DPS_VERSION(1, 1),
+                              D3DSIO_RCP, T_DST(D3DSPR_TEMP, 0, T_ALL), T_SRC(D3DSPR_INPUT, 0),
+                              D3DSIO_END};
+  struct {
+    float x, y, z, rhw;
+    DWORD c;
+    float u, v;
+  } v[4];
+  IDirect3DTexture8 *t = NULL;
+  D3DLOCKED_RECT lr;
+  DWORD h1 = 0, h2 = 0, h3 = 0, h = 0, size = 0;
+  int i, x, y;
+  for (i = 0; i < 4; i++) {
+    v[i].x = i & 1 ? (float)RT : 0.0f;
+    v[i].y = i & 2 ? (float)RT : 0.0f;
+    v[i].z = 0.5f;
+    v[i].rhw = 1.0f;
+    v[i].c = 0xFF808080;
+    v[i].u = i & 1 ? 1.0f : 0.0f;
+    v[i].v = i & 2 ? 1.0f : 0.0f;
+  }
+  CHECK(IDirect3DDevice8_CreatePixelShader(dev, bad, &h) == D3DERR_INVALIDCALL);
+  CHECK(IDirect3DDevice8_CreatePixelShader(dev, ps1, &h1) == D3D_OK);
+  CHECK(IDirect3DDevice8_CreatePixelShader(dev, ps2, &h2) == D3D_OK);
+  CHECK(IDirect3DDevice8_CreatePixelShader(dev, ps3, &h3) == D3D_OK);
+  CHECK(IDirect3DDevice8_GetPixelShaderFunction(dev, h3, NULL, &size) == D3D_OK);
+  CHECK(size == sizeof(ps3));
+  CHECK(IDirect3DDevice8_CreateTexture(dev, 4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t) ==
+        D3D_OK);
+  if (!t)
+    return;
+  CHECK(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0) == D3D_OK);
+  for (y = 0; y < 4; y++)
+    for (x = 0; x < 4; x++)
+      ((DWORD *)(void *)((BYTE *)lr.pBits + y * lr.Pitch))[x] = 0xFF0080FF;
+  CHECK(IDirect3DTexture8_UnlockRect(t, 0) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetTexture(dev, 0, (IDirect3DBaseTexture8 *)t) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF | D3DFVF_TEX1) == D3D_OK);
+  /* The texture times the diffuse color. */
+  CHECK(IDirect3DDevice8_SetPixelShader(dev, h1) == D3D_OK);
+  draw_quad(dev, v, sizeof(v[0]));
+  CHECK(near_color(back_pixel(dev, 30, 30), 0x004080));
+  /* 1 - 0x80 = 0x7F. */
+  CHECK(IDirect3DDevice8_SetPixelShader(dev, h2) == D3D_OK);
+  draw_quad(dev, v, sizeof(v[0]));
+  CHECK(near_color(back_pixel(dev, 30, 30), 0x7F7F7F));
+  /* Red where u > 0.5, else blue. */
+  CHECK(IDirect3DDevice8_SetPixelShader(dev, h3) == D3D_OK);
+  draw_quad(dev, v, sizeof(v[0]));
+  CHECK(back_pixel(dev, 10, 30) == 0x0000FF);
+  CHECK(back_pixel(dev, 54, 30) == 0xFF0000);
+  CHECK(IDirect3DDevice8_SetPixelShader(dev, 0) == D3D_OK);
+  CHECK(IDirect3DDevice8_DeletePixelShader(dev, h2) == D3D_OK);
+  CHECK(IDirect3DDevice8_DeletePixelShader(dev, h2) == D3DERR_INVALIDCALL);
+  CHECK(IDirect3DDevice8_SetTexture(dev, 0, NULL) == D3D_OK);
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
+  IDirect3DTexture8_Release(t);
+  /* The device frees h1 and h3. */
+}
+
+/* Short names of the shader tokens for the coverage tests. */
+#define S_R(n) T_SRC(D3DSPR_TEMP, n)
+#define S_V(n) T_SRC(D3DSPR_INPUT, n)
+#define S_C(n) T_SRC(D3DSPR_CONST, n)
+#define S_T(n) T_SRC(D3DSPR_TEXTURE, n)
+#define D_R(n) T_DST(D3DSPR_TEMP, n, T_ALL)
+#define D_T(n) T_DST(D3DSPR_TEXTURE, n, T_ALL)
+#define S_X(s) (((s) & ~D3DSP_SWIZZLE_MASK) | D3DSP_REPLICATERED) /* .x */
+#define S_W(s) (((s) & ~D3DSP_SWIZZLE_MASK) | D3DSP_REPLICATEALPHA) /* .w */
+
+/* Tests that softgl accepts the programs of all the instructions: each
+ * shader must draw. */
+static void test_shader_coverage(IDirect3DDevice8 *dev) {
+  static const DWORD ps11a[] = {
+      D3DPS_VERSION(1, 1), D3DSIO_TEX, D_T(0), D3DSIO_TEXBEM, D_T(1), S_T(0),
+      D3DSIO_TEXBEML, D_T(2), S_T(0), D3DSIO_TEXREG2AR, D_T(3), S_T(0),
+      D3DSIO_ADD, D_R(0), S_T(1), S_T(2), D3DSIO_ADD, D_R(0), S_R(0), S_T(3), D3DSIO_END};
+  static const DWORD ps11b[] = {
+      D3DPS_VERSION(1, 1), D3DSIO_TEXCOORD, D_T(0), D3DSIO_TEXM3x2PAD, D_T(1), S_T(0),
+      D3DSIO_TEXM3x2TEX, D_T(2), S_T(0), D3DSIO_TEXREG2GB, D_T(3), S_T(2),
+      D3DSIO_MOV, D_R(0), S_T(3), D3DSIO_END};
+  static const DWORD ps11c[] = {
+      D3DPS_VERSION(1, 1), D3DSIO_TEX, D_T(0), D3DSIO_TEXM3x3PAD, D_T(1), S_T(0),
+      D3DSIO_TEXM3x3PAD, D_T(2), S_T(0), D3DSIO_TEXM3x3SPEC, D_T(3), S_T(0), S_C(0),
+      D3DSIO_MOV, D_R(0), S_T(3), D3DSIO_END};
+  static const DWORD ps11d[] = {
+      D3DPS_VERSION(1, 1), D3DSIO_TEX, D_T(0), D3DSIO_TEXM3x3PAD, D_T(1), S_T(0),
+      D3DSIO_TEXM3x3PAD, D_T(2), S_T(0), D3DSIO_TEXM3x3VSPEC, D_T(3), S_T(0),
+      D3DSIO_MOV, D_R(0), S_T(3), D3DSIO_END};
+  /* The modifiers, a co-issued pair, cnd, lrp and dp3. */
+  static const DWORD ps11e[] = {
+      D3DPS_VERSION(1, 1), D3DSIO_TEXKILL, D_T(0),
+      D3DSIO_MUL, D_R(0) | D3DSPDM_SATURATE | (2u << D3DSP_DSTSHIFT_SHIFT),
+      S_V(0) | D3DSPSM_SIGN, S_C(0) | D3DSPSM_BIAS,
+      D3DSIO_MOV | D3DSI_COISSUE, T_DST(D3DSPR_TEMP, 0, 8), S_C(1) | D3DSPSM_COMP,
+      D3DSIO_CND, D_R(1), S_W(S_R(0)), S_V(0) | D3DSPSM_NEG, S_V(1) | D3DSPSM_BIASNEG,
+      D3DSIO_LRP, D_R(0) | (15u << D3DSP_DSTSHIFT_SHIFT), S_R(1), S_V(0) | D3DSPSM_SIGNNEG, S_V(1),
+      D3DSIO_DP3, D_R(1), S_R(0), S_C(2), D3DSIO_MAD, D_R(0), S_R(0), S_R(1), S_C(3),
+      D3DSIO_END};
+  static const DWORD ps12[] = {
+      D3DPS_VERSION(1, 2), D3DSIO_TEX, D_T(0), D3DSIO_TEXDP3TEX, D_T(1), S_T(0),
+      D3DSIO_TEXREG2RGB, D_T(2), S_T(0), D3DSIO_TEXDP3, D_T(3), S_T(0),
+      D3DSIO_DP4, D_R(1), S_T(1), S_T(2), D3DSIO_MAD, D_R(0), S_T(1), S_T(2), S_T(3),
+      D3DSIO_END};
+  static const DWORD ps13[] = {
+      D3DPS_VERSION(1, 3), D3DSIO_TEXCOORD, D_T(0), D3DSIO_TEXM3x3PAD, D_T(1), S_T(0),
+      D3DSIO_TEXM3x3PAD, D_T(2), S_T(0), D3DSIO_TEXM3x3, D_T(3), S_T(0),
+      D3DSIO_CMP, D_R(0), S_T(3), S_V(0), S_V(1), D3DSIO_END};
+  static const DWORD ps13d[] = {
+      D3DPS_VERSION(1, 3), D3DSIO_TEXCOORD, D_T(0), D3DSIO_TEXM3x2PAD, D_T(1), S_T(0),
+      D3DSIO_TEXM3x2DEPTH, D_T(2), S_T(0), D3DSIO_MOV, D_R(0), S_V(0), D3DSIO_END};
+  /* texld, texcrd with _dw, bem, phase, texld of a register, cmp,
+   * texkill and texdepth. */
+  static const DWORD ps14[] = {
+      D3DPS_VERSION(1, 4), D3DSIO_TEX, D_R(0), S_T(0),
+      D3DSIO_TEXCOORD, T_DST(D3DSPR_TEMP, 1, 7), S_T(1) | D3DSPSM_DW,
+      D3DSIO_BEM, T_DST(D3DSPR_TEMP, 2, 3), S_R(1), S_R(0),
+      D3DSIO_PHASE, D3DSIO_TEX, D_R(3), S_R(2), D3DSIO_TEX, D_R(4), S_T(2) | D3DSPSM_DZ,
+      D3DSIO_TEXKILL, S_R(1),
+      D3DSIO_MOV, D_R(5), S_R(4) | D3DSPSM_X2,
+      D3DSIO_TEXDEPTH, D_R(5),
+      D3DSIO_CMP, D_R(0), S_R(3) | D3DSPSM_X2NEG, S_R(4), S_V(0), D3DSIO_END};
+  /* All the arithmetic of vs_1_1 and all the outputs. */
+  static const DWORD vs11[] = {
+      D3DVS_VERSION(1, 1),
+      D3DSIO_MOV, T_DST(D3DSPR_RASTOUT, 0, T_ALL), S_V(0),
+      D3DSIO_ADD, D_R(0), S_V(0), S_C(4) | D3DSPSM_NEG,
+      D3DSIO_SUB, D_R(1), S_R(0), S_C(5),
+      D3DSIO_MAD, D_R(2), S_R(0), S_R(1), S_V(3),
+      D3DSIO_MUL, D_R(3), S_R(2), S_C(6),
+      D3DSIO_DP3, D_R(4), S_R(3), S_V(3), D3DSIO_DP4, D_R(5), S_R(3), S_C(7),
+      D3DSIO_RCP, T_DST(D3DSPR_TEMP, 6, 1), S_W(S_R(5)),
+      D3DSIO_RSQ, T_DST(D3DSPR_TEMP, 6, 2), S_X(S_R(4)),
+      D3DSIO_MIN, D_R(7), S_R(6), S_C(8), D3DSIO_MAX, D_R(8), S_R(7), S_C(9),
+      D3DSIO_SLT, D_R(9), S_R(8), S_C(10), D3DSIO_SGE, D_R(10), S_R(8), S_C(10),
+      D3DSIO_EXP, T_DST(D3DSPR_TEMP, 11, 1), S_X(S_R(9)),
+      D3DSIO_LOG, T_DST(D3DSPR_TEMP, 11, 2), S_X(S_R(10)),
+      D3DSIO_EXPP, D_R(0), S_X(S_R(11)), D3DSIO_LOGP, D_R(1), S_X(S_R(11)),
+      D3DSIO_LIT, D_R(2), S_R(0), D3DSIO_DST, D_R(3), S_R(1), S_R(2),
+      D3DSIO_FRC, D_R(4), S_R(3),
+      D3DSIO_M4x3, T_DST(D3DSPR_TEMP, 5, 7), S_R(4), S_C(12),
+      D3DSIO_M3x4, D_R(6), S_R(5), S_C(16), D3DSIO_M3x3, T_DST(D3DSPR_TEMP, 7, 7), S_R(6),
+      S_C(20), D3DSIO_M3x2, T_DST(D3DSPR_TEMP, 8, 3), S_R(7), S_C(24),
+      D3DSIO_MOV, T_DST(D3DSPR_ADDR, 0, 1), S_X(S_R(8)),
+      D3DSIO_MOV, T_DST(D3DSPR_ATTROUT, 1, T_ALL), S_C(70) | D3DVS_ADDRMODE_RELATIVE,
+      D3DSIO_MOV, T_DST(D3DSPR_ATTROUT, 0, T_ALL), S_R(8),
+      D3DSIO_MOV, T_DST(D3DSPR_TEXCRDOUT, 0, T_ALL), S_V(7),
+      D3DSIO_MOV, T_DST(D3DSPR_RASTOUT, 1, 1), S_X(S_R(2)),
+      D3DSIO_MOV, T_DST(D3DSPR_RASTOUT, 2, 1), S_X(S_R(3)),
+      D3DSIO_NOP, D3DSIO_END};
+  static const DWORD decl[] = {D3DVSD_STREAM(0), D3DVSD_REG(0, D3DVSDT_FLOAT3),
+                               D3DVSD_REG(3, D3DVSDT_FLOAT3), D3DVSD_REG(7, D3DVSDT_SHORT2),
+                               D3DVSD_END()};
+  static const DWORD *const pss[] = {ps11a, ps11b, ps11c, ps11d, ps11e,
+                                     ps12,  ps13,  ps13d, ps14};
+  struct {
+    float x, y, z, rhw;
+    DWORD c;
+    float u, v;
+  } v[4];
+  struct {
+    float x, y, z, nx, ny, nz;
+    short s[2];
+  } w[4];
+  DWORD h = 0;
+  size_t i;
+  for (i = 0; i < 4; i++) {
+    v[i].x = i & 1 ? (float)RT : 0.0f;
+    v[i].y = i & 2 ? (float)RT : 0.0f;
+    v[i].z = 0.5f;
+    v[i].rhw = 1.0f;
+    v[i].c = 0xFF808080;
+    v[i].u = v[i].v = 0.5f;
+    memset(&w[i], 0, sizeof(w[i]));
+    w[i].x = i & 1 ? 1.0f : -1.0f;
+    w[i].y = i & 2 ? -1.0f : 1.0f;
+  }
+  CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF | D3DFVF_TEX1) == D3D_OK);
+  for (i = 0; i < sizeof(pss) / sizeof(pss[0]); i++) {
+    h = 0;
+    CHECK(IDirect3DDevice8_CreatePixelShader(dev, pss[i], &h) == D3D_OK);
+    if (!h)
+      continue;
+    CHECK(IDirect3DDevice8_SetPixelShader(dev, h) == D3D_OK);
+    CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) ==
+          D3D_OK);
+    CHECK(IDirect3DDevice8_SetPixelShader(dev, 0) == D3D_OK);
+    CHECK(IDirect3DDevice8_DeletePixelShader(dev, h) == D3D_OK);
+  }
+  h = 0;
+  CHECK(IDirect3DDevice8_CreateVertexShader(dev, decl, vs11, &h, 0) == D3D_OK);
+  if (h) {
+    CHECK(IDirect3DDevice8_SetVertexShader(dev, h) == D3D_OK);
+    CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, w, sizeof(w[0])) ==
+          D3D_OK);
+    CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_FOGENABLE, TRUE) == D3D_OK);
+    CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, w, sizeof(w[0])) ==
+          D3D_OK);
+    CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_FOGTABLEMODE, D3DFOG_LINEAR) == D3D_OK);
+    CHECK(IDirect3DDevice8_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, w, sizeof(w[0])) ==
+          D3D_OK);
+    CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_FOGTABLEMODE, D3DFOG_NONE) == D3D_OK);
+    CHECK(IDirect3DDevice8_SetRenderState(dev, D3DRS_FOGENABLE, FALSE) == D3D_OK);
+    CHECK(IDirect3DDevice8_SetVertexShader(dev, TL_FVF) == D3D_OK);
+    CHECK(IDirect3DDevice8_DeleteVertexShader(dev, h) == D3D_OK);
+  }
+}
+
 /* Tests a render target texture and CopyRects. */
 static void test_targets(IDirect3DDevice8 *dev) {
   IDirect3DTexture8 *t = NULL;
@@ -445,7 +751,7 @@ static void test_state_blocks(IDirect3DDevice8 *dev) {
 
 /* Tests the methods that are not available yet and private data. */
 static void test_misc(IDirect3DDevice8 *dev) {
-  static const DWORD ps[] = {0xFFFF0101, 0x0000FFFF};
+  static const DWORD ps[] = {0xFFFF0200, 0x0000FFFF}; /* ps_2_0: not in Direct3D 8 */
   static const GUID tag = {0x12345678, 1, 2, {3, 4, 5, 6, 7, 8, 9, 10}};
   IDirect3DSurface8 *s = NULL;
   IDirect3D8 *d3d = NULL;
@@ -482,6 +788,9 @@ int main(void) {
     test_declaration(dev);
     test_textures(dev);
     test_multiply_add(dev);
+    test_vertex_shaders(dev);
+    test_pixel_shaders(dev);
+    test_shader_coverage(dev);
     test_targets(dev);
     test_state_blocks(dev);
     test_misc(dev);

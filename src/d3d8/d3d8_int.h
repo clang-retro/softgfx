@@ -28,27 +28,25 @@ typedef struct d3d8_decl_elem {
   int type, reg;
 } d3d8_decl_elem;
 
-/* A vertex shader: its declaration and, for a programmable shader, its
- * function. */
+/* A vertex shader: its declaration and, for a programmable shader, the
+ * shader of the core (shader.c), which keeps the function. */
 typedef struct d3d8_vshader {
   DWORD *decl;          /* a copy of the declaration tokens */
   DWORD decl_size;      /* in bytes */
-  DWORD *func;          /* a copy of the function tokens, or NULL */
-  DWORD func_size;
+  d3dc_shader *sh;      /* NULL for the fixed function */
   d3d8_decl_elem *elems;
   UINT nelems;
 } d3d8_vshader;
 
-/* A pixel shader: its function. */
+/* A pixel shader: the shader of the core. */
 typedef struct d3d8_pshader {
-  DWORD *func;
-  DWORD func_size;
+  d3dc_shader *sh;
 } d3d8_pshader;
 
 /* The number of vertex shader constants of Direct3D 8 (vs_1_1), and of
  * pixel shader constants (ps_1_x). */
-#define D3D8_VS_CONSTS 96
-#define D3D8_PS_CONSTS 8
+#define D3D8_VS_CONSTS D3DC_VS_CONSTS
+#define D3D8_PS_CONSTS D3DC_PS_CONSTS
 
 /* The states of Direct3D 8 that the core does not keep. A state block
  * keeps a copy (d3d8_sb). */

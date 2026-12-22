@@ -84,6 +84,9 @@ same names for different types. The core keeps a device of Direct3D 7
 and draws with it. A core object starts with its vtable, so the
 interface pointer of a version is the core object.
 
+`src/d3d/shader.c` changes the shaders of Direct3D 8 and 9 into ARB
+programs of softgl. Refer to [shaders.md](shaders.md).
+
 `src/d3d8/` gives the interfaces of `d3d8.h` on the core. It keeps the
 states that the core does not have: the vertex shader, the streams,
 the indices and the shader constants. `tools/gen-d3d8.py` makes

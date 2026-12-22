@@ -1,7 +1,8 @@
 # Direct3D 8
 
 `libsgfx-d3d8.a` implements Direct3D 8 (`d3d8.h`, `d3d8types.h` and
-`d3d8caps.h`) with the fixed function pipeline. It uses the device of
+`d3d8caps.h`) with the fixed function pipeline, the vertex shaders
+(`vs_1_1`) and the pixel shaders (`ps_1_1` to `ps_1_4`). It uses the device of
 Direct3D 7 in `libsgfx-d3d.a` to draw, and the device draws with
 [softgl](https://github.com/clang-retro/softgl).
 
@@ -10,7 +11,7 @@ Direct3D 7 in `libsgfx-d3d.a` to draw, and the device draws with
 | Interface | Status |
 | --- | --- |
 | `IDirect3D8` | Implemented. One adapter. The HAL and the reference devices are the same. |
-| `IDirect3DDevice8` | Implemented, but the programmable shaders, the patches and the hardware cursor. Refer to "Limits". |
+| `IDirect3DDevice8` | Implemented, but the patches and the hardware cursor. Refer to "Limits". |
 | `IDirect3DSwapChain8` | Implemented, with one back buffer |
 | `IDirect3DTexture8`, `IDirect3DCubeTexture8`, `IDirect3DVolumeTexture8` | Implemented |
 | `IDirect3DVertexBuffer8`, `IDirect3DIndexBuffer8` | Implemented. The data is in system memory. |
@@ -54,6 +55,28 @@ The largest 2D texture is 1024 x 1024. The largest cube texture is
   and no function. The declaration connects the values of the streams
   to the input registers (`D3DVSDE_`) of the fixed function pipeline.
   `D3DVSD_SKIP` and `D3DVSD_CONST` are supported.
+- The handle of a shader from `CreateVertexShader` with a declaration
+  and a function (`vs_1_0` or `vs_1_1`). The declaration connects the
+  values of the streams to the input registers `v0` to `v15`.
+
+## Programmable shaders
+
+`CreateVertexShader` with a function and `CreatePixelShader` (`ps_1_0`
+to `ps_1_4`) change the shader into an ARB program of softgl. A
+function with an error, or with an instruction that softgfx does not
+have, gives `D3DERR_INVALIDCALL`. The device sends the 96 vertex shader
+constants and the 8 pixel shader constants before each draw.
+
+The capabilities give `VertexShaderVersion` 1.1 with 96 constants,
+`PixelShaderVersion` 1.4 and `MaxPixelShaderValue` 8.
+
+A pixel shader can be used with the fixed function vertex pipeline,
+and a vertex shader with the texture stages. Refer to
+[shaders.md](shaders.md) for the translation, the registers, the fog
+and the limits.
+
+`examples/d3d8cube.c` with the argument `shaders` draws the cube with a
+vertex shader and a pixel shader.
 
 `SetIndices` sets the base vertex index. The indices of
 `DrawIndexedPrimitive` count from the base vertex index.
@@ -86,10 +109,7 @@ depth stencil surface gives its references to the device.
 
 ## Limits
 
-- The programmable vertex shaders and the pixel shaders are not
-  supported yet. `CreateVertexShader` with a function and
-  `CreatePixelShader` give `D3DERR_INVALIDCALL`. The capabilities give
-  version 0.
+- The shaders have the limits in [shaders.md](shaders.md).
 - `DrawRectPatch`, `DrawTriPatch` and `DeletePatch` give
   `D3DERR_INVALIDCALL`.
 - There is no multisampling.

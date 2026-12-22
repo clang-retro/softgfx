@@ -884,6 +884,8 @@ typedef struct draw_ctx {
                                   texture transform uses them) */
   int unit_dim[D3D_GL_STAGES]; /* the coordinates that the texture of the unit
                                   uses: 2, or 3 for a cube or volume texture */
+  int unit_kind[D3D_GL_STAGES]; /* the target of the unit: D3DC_SH_2D,
+                                   D3DC_SH_CUBE or D3DC_SH_3D */
   int blend;        /* the number of blend weights that the draw uses */
   const D3DMATRIX *bm[4]; /* the matrices of vertex blending */
 } draw_ctx;
@@ -1175,7 +1177,8 @@ static int bind_xtex(d3dc_res *x, const DWORD *t) {
 /* Sets the softgl texture units from the texture stages. Gives 1 when
  * the color key of the texture of stage 0 is transparent. */
 static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
-  int n = stage_count(dev), u, keyed = 0;
+  /* A pixel shader can sample all the stages. */
+  int n = dev->ps ? D3D_GL_STAGES : stage_count(dev), u, keyed = 0;
   GLfloat factor[4];
   color_floats(factor, dev->rs[D3DRENDERSTATE_TEXTUREFACTOR]);
   if (n > D3D_GL_STAGES)
@@ -1185,12 +1188,22 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
     d3d_texture *tex = dev->stage_tex[u];
     glActiveTextureARB((GLenum)(GL_TEXTURE0_ARB + u));
     dc->unit_dim[u] = 2;
+    dc->unit_kind[u] = D3DC_SH_2D;
     if (u >= n) {
       enable_target(0);
       continue;
     }
     if (dev->stage_x[u]) {
+      int kind = dev->stage_x[u]->kind;
       dc->unit_dim[u] = bind_xtex(dev->stage_x[u], t);
+      dc->unit_kind[u] = kind == D3DC_CUBETEXTURE    ? D3DC_SH_CUBE
+                         : kind == D3DC_VOLUMETEXTURE ? D3DC_SH_3D
+                                                      : D3DC_SH_2D;
+    } else if (dev->ps) {
+      /* A pixel shader samples (0, 0, 0, 1) at a stage without a
+       * texture. */
+      enable_target(0);
+      glBindTexture(GL_TEXTURE_2D, 0);
     } else if (tex) {
       enable_target(GL_TEXTURE_2D);
       GLfloat border[4];
@@ -1318,7 +1331,13 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   glEnable(GL_SCISSOR_TEST);
   glScissor((GLint)vp.dwX, vy, (GLsizei)vp.dwWidth, (GLsizei)vp.dwHeight);
 
-  if (src->rhw) {
+  if (dev->vs) {
+    /* The vertex shader gives positions in clip space (shader.c changes
+     * the z of Direct3D to the z of GL). */
+    glViewport((GLint)vp.dwX, vy, (GLsizei)vp.dwWidth, (GLsizei)vp.dwHeight);
+    glDepthRange(vp.dvMinZ, vp.dvMaxZ);
+    set_clip_planes(dev, 0);
+  } else if (src->rhw) {
     /* Screen coordinates: the center of the top-left pixel is (0, 0),
      * and z is 0 to 1. */
     glViewport(0, 0, dev->sw, dev->sh);
@@ -1402,7 +1421,7 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   } else {
     glDisable(GL_LIGHTING);
     glDisable(GL_COLOR_MATERIAL);
-    if (src->specular && rs[D3DRENDERSTATE_SPECULARENABLE])
+    if ((src->specular || dev->vs) && rs[D3DRENDERSTATE_SPECULARENABLE])
       glEnable(GL_COLOR_SUM);
     else
       glDisable(GL_COLOR_SUM);
@@ -1596,7 +1615,8 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
       glFogf(GL_FOG_START, dw_float(rs[D3DRENDERSTATE_FOGTABLESTART]));
       glFogf(GL_FOG_END, dw_float(rs[D3DRENDERSTATE_FOGTABLEEND]));
       glFogf(GL_FOG_DENSITY, dw_float(rs[D3DRENDERSTATE_FOGTABLEDENSITY]));
-    } else if (!src->rhw && vfog != D3DFOG_NONE && (dev->dx7 || lit || !src->specular)) {
+    } else if (!src->rhw && !dev->vs && vfog != D3DFOG_NONE &&
+               (dev->dx7 || lit || !src->specular)) {
       /* Vertex fog: Direct3D calculates it when it transforms (and
        * lights) the vertices. */
       glFogi(GL_FOG_COORD_SRC, GL_FRAGMENT_DEPTH);
@@ -1604,8 +1624,9 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
       glFogf(GL_FOG_START, vfog_start);
       glFogf(GL_FOG_END, vfog_end);
       glFogf(GL_FOG_DENSITY, vfog_density);
-    } else if (src->specular) {
-      /* Vertex fog: the alpha of the specular color is the fog factor.
+    } else if (src->specular || dev->vs) {
+      /* Vertex fog: the alpha of the specular color (or the oFog of the
+       * vertex shader) is the fog factor.
        * With start 1 and end 0, the linear fog factor is the fog
        * coordinate. */
       glFogi(GL_FOG_COORD_SRC, GL_FOG_COORD);
@@ -1661,11 +1682,73 @@ static void blend_vertex(const draw_ctx *dc, DWORD i, float *p, float *n) {
     memcpy(n, on, sizeof(on));
 }
 
+/* Reads the value of the vertex input e at p into v (4 floats). The
+ * missing values are (0, 0, 0, 1). */
+static void read_input(const d3dc_elem *e, const BYTE *p, float *v) {
+  int j;
+  v[0] = v[1] = v[2] = 0.0f;
+  v[3] = 1.0f;
+  switch (e->type) {
+  case 0:
+  case 1:
+  case 2:
+  case 3: /* 1 to 4 floats */
+    memcpy(v, p, (size_t)(e->type + 1) * 4);
+    break;
+  case 4: /* D3DCOLOR: blue, green, red, alpha in memory */
+    v[0] = p[2] / 255.0f;
+    v[1] = p[1] / 255.0f;
+    v[2] = p[0] / 255.0f;
+    v[3] = p[3] / 255.0f;
+    break;
+  case 5: /* UBYTE4 */
+  case 8: /* UBYTE4N (Direct3D 9) */
+    for (j = 0; j < 4; j++)
+      v[j] = e->type == 5 ? (float)p[j] : p[j] / 255.0f;
+    break;
+  default: { /* SHORT2, SHORT4, and the normalized shorts of Direct3D 9 */
+    int t = e->type, n = (t == 6 || t == 9 || t == 11) ? 2 : 4;
+    for (j = 0; j < n && t <= 12; j++) {
+      int16_t a;
+      uint16_t b;
+      memcpy(&a, p + 2 * j, 2);
+      memcpy(&b, p + 2 * j, 2);
+      if (t <= 7)
+        v[j] = (float)a;
+      else if (t <= 10)
+        v[j] = a / 32767.0f;
+      else
+        v[j] = b / 65535.0f;
+    }
+    break;
+  }
+  }
+}
+
+/* Sends the vertex i of a draw with a vertex shader: the values of the
+ * input registers. The attribute 0 goes last, because it makes the
+ * vertex. */
+static void emit_in(const d3d_vsrc *s, DWORD i) {
+  float v[4], v0[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+  int k;
+  for (k = 0; k < s->nin; k++) {
+    const d3dc_elem *e = &s->in[k];
+    read_input(e, e->data + (size_t)i * e->stride, e->index ? v : v0);
+    if (e->index)
+      glVertexAttrib4fvARB((GLuint)e->index, v);
+  }
+  glVertexAttrib4fvARB(0, v0);
+}
+
 /* Sends the vertex i of the draw dc to softgl. */
 static void emit(const draw_ctx *dc, DWORD i) {
   const d3d_vsrc *s = dc->src;
   float p[4], n[3];
   int u;
+  if (s->in) {
+    emit_in(s, i);
+    return;
+  }
   memcpy(p, s->pos + (size_t)i * s->pos_stride, s->rhw ? 16 : 12);
   if (s->normal)
     memcpy(n, s->normal + (size_t)i * s->normal_stride, sizeof(n));
@@ -1709,6 +1792,64 @@ static void emit(const draw_ctx *dc, DWORD i) {
   }
 }
 
+/* Turns on the programs of the shaders of Direct3D 8 and 9 for a draw
+ * (after setup). Gives 0 when softgl does not accept a program. */
+static int setup_progs(d3d_device *dev, const draw_ctx *dc) {
+  GLuint prog;
+  UINT i;
+  int u;
+  if (dev->vs) {
+    uint32_t key = 0;
+    if (glIsEnabled(GL_FOG) && dev->rs[D3DRENDERSTATE_FOGTABLEMODE] != D3DFOG_NONE)
+      key |= D3DC_SH_FOGW;
+    prog = d3dc_shader_program(dev->vs, key);
+    if (!prog)
+      return 0;
+    glBindProgramARB(GL_VERTEX_PROGRAM_ARB, prog);
+    for (i = 0; i < dev->nvsc; i++)
+      glProgramEnvParameter4fvARB(GL_VERTEX_PROGRAM_ARB, i, dev->vsc + 4 * i);
+    glEnable(GL_VERTEX_PROGRAM_ARB);
+    if (d3dc_shader_flags(dev->vs) & D3DC_SH_PSIZE)
+      glEnable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
+    else
+      glDisable(GL_VERTEX_PROGRAM_POINT_SIZE_ARB);
+  }
+  if (dev->ps) {
+    uint32_t key = 0;
+    for (u = 0; u < D3D_GL_STAGES; u++) {
+      key |= (uint32_t)dc->unit_kind[u] << (3 * u);
+      if (dev->tss[u][D3DTSS_TEXTURETRANSFORMFLAGS] & D3DTTFF_PROJECTED)
+        key |= (uint32_t)D3DC_SH_PROJ << (3 * u);
+    }
+    if (glIsEnabled(GL_FOG)) {
+      GLint mode = GL_LINEAR;
+      glGetIntegerv(GL_FOG_MODE, &mode);
+      key |= (uint32_t)(mode == GL_LINEAR ? 1 : mode == GL_EXP ? 2 : 3) << D3DC_SH_FOG_SHIFT;
+    }
+    prog = d3dc_shader_program(dev->ps, key);
+    if (!prog) {
+      glDisable(GL_VERTEX_PROGRAM_ARB);
+      return 0;
+    }
+    glBindProgramARB(GL_FRAGMENT_PROGRAM_ARB, prog);
+    for (i = 0; i < dev->npsc; i++)
+      glProgramEnvParameter4fvARB(GL_FRAGMENT_PROGRAM_ARB, i, dev->psc + 4 * i);
+    /* The bump matrices (8 + n) and the luminance values (16 + n). */
+    for (u = 0; u < D3D_GL_STAGES; u++) {
+      const DWORD *t = dev->tss[u];
+      GLfloat m[4], l[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+      for (i = 0; i < 4; i++)
+        m[i] = dw_float(t[D3DTSS_BUMPENVMAT00 + i]);
+      l[0] = dw_float(t[D3DTSS_BUMPENVLSCALE]);
+      l[1] = dw_float(t[D3DTSS_BUMPENVLOFFSET]);
+      glProgramEnvParameter4fvARB(GL_FRAGMENT_PROGRAM_ARB, 8 + (GLuint)u, m);
+      glProgramEnvParameter4fvARB(GL_FRAGMENT_PROGRAM_ARB, 16 + (GLuint)u, l);
+    }
+    glEnable(GL_FRAGMENT_PROGRAM_ARB);
+  }
+  return 1;
+}
+
 /* Gives the index i of the indices idx of isize bytes (2 or 4). */
 static DWORD idx_at(const void *idx, int isize, DWORD i) {
   return isize == 4 ? ((const uint32_t *)idx)[i] : (DWORD)((const WORD *)idx)[i];
@@ -1747,6 +1888,10 @@ HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc 
   memset(&dc, 0, sizeof(dc));
   dc.src = src;
   setup(dev, &dc, flags);
+  if ((dev->vs || dev->ps) && !setup_progs(dev, &dc)) {
+    glDisable(GL_SCISSOR_TEST);
+    return DDERR_INVALIDPARAMS;
+  }
   flat = dev->rs[D3DRENDERSTATE_SHADEMODE] == D3DSHADE_FLAT;
   switch (pt) {
   case D3DPT_POINTLIST:
@@ -1813,6 +1958,10 @@ HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc 
     }
     dev->stats.dwTrianglesDrawn += prims;
     break;
+  }
+  if (dev->vs || dev->ps) {
+    glDisable(GL_VERTEX_PROGRAM_ARB);
+    glDisable(GL_FRAGMENT_PROGRAM_ARB);
   }
   glDisable(GL_SCISSOR_TEST);
   dev->stats.dwVerticesProcessed += n;
