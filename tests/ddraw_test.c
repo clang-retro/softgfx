@@ -432,6 +432,225 @@ static void test_dx7(HWND hwnd) {
 }
 
 /* Runs the tests. */
+/* Makes a w x 1 off-screen surface with the pixel format of bpp bits
+ * and the masks r, g, b and a (a = 0 for no alpha). bpp 8 is indexed. */
+static LPDIRECTDRAWSURFACE surface_fmt(LPDIRECTDRAW dd, int w, int bpp, DWORD r, DWORD g, DWORD b,
+                                       DWORD a) {
+  DDSURFACEDESC d;
+  LPDIRECTDRAWSURFACE s = NULL;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+  d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+  d.dwWidth = (DWORD)w;
+  d.dwHeight = 1;
+  d.ddpfPixelFormat.dwSize = sizeof(d.ddpfPixelFormat);
+  d.ddpfPixelFormat.dwFlags = bpp == 8 ? DDPF_RGB | DDPF_PALETTEINDEXED8 : DDPF_RGB;
+  if (a)
+    d.ddpfPixelFormat.dwFlags |= DDPF_ALPHAPIXELS;
+  d.ddpfPixelFormat.dwRGBBitCount = (DWORD)bpp;
+  d.ddpfPixelFormat.dwRBitMask = r;
+  d.ddpfPixelFormat.dwGBitMask = g;
+  d.ddpfPixelFormat.dwBBitMask = b;
+  d.ddpfPixelFormat.dwRGBAlphaBitMask = a;
+  CHECK(dd->lpVtbl->CreateSurface(dd, &d, &s, NULL) == DD_OK);
+  return s;
+}
+
+/* Writes the n pixel values v to row 0 of s (bytes for each pixel: 1, 2 or 4). */
+static void put_row(LPDIRECTDRAWSURFACE s, const uint32_t *v, int n, int bytes) {
+  DDSURFACEDESC d;
+  int i;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(s->lpVtbl->Lock(s, NULL, &d, 0, NULL) == DD_OK);
+  for (i = 0; i < n; i++) {
+    if (bytes == 1)
+      ((uint8_t *)d.lpSurface)[i] = (uint8_t)v[i];
+    else if (bytes == 2)
+      ((uint16_t *)d.lpSurface)[i] = (uint16_t)v[i];
+    else
+      ((uint32_t *)d.lpSurface)[i] = v[i];
+  }
+  s->lpVtbl->Unlock(s, NULL);
+}
+
+/* Gives pixel x of row 0 of s. */
+static uint32_t get_px(LPDIRECTDRAWSURFACE s, int x, int bytes) {
+  DDSURFACEDESC d;
+  uint32_t v;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  if (s->lpVtbl->Lock(s, NULL, &d, 0, NULL) != DD_OK)
+    return 0xDEADBEEF;
+  v = bytes == 1 ? ((uint8_t *)d.lpSurface)[x]
+                 : bytes == 2 ? ((uint16_t *)d.lpSurface)[x] : ((uint32_t *)d.lpSurface)[x];
+  s->lpVtbl->Unlock(s, NULL);
+  return v;
+}
+
+static int enum_count;
+
+/* Counts the surfaces of EnumSurfaces and releases each one. */
+static HRESULT WINAPI count_surfaces(LPDIRECTDRAWSURFACE s, LPDDSURFACEDESC d, LPVOID ctx) {
+  (void)d;
+  (void)ctx;
+  enum_count++;
+  s->lpVtbl->Release(s);
+  return DDENUMRET_OK;
+}
+
+/* Tests destination color keys, blits that change the pixel format,
+ * EnumSurfaces and GetScanLine. */
+static void test_blit_ext(HWND hwnd) {
+  static const uint32_t dst_row[4] = {0x1234, 0x0001, 0x1234, 0x0002};
+  static const uint32_t src_row[4] = {0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD};
+  static const uint32_t rgb_row[2] = {0x00FF8000UL, 0x000000FFUL};
+  LPDIRECTDRAW dd;
+  LPDIRECTDRAWSURFACE a, b, c32, c8, c1555;
+  LPDIRECTDRAWPALETTE pal;
+  PALETTEENTRY pe[256];
+  DDSURFACEDESC d;
+  DDCOLORKEY key;
+  DDBLTFX fx;
+  DDCAPS caps;
+  DWORD line;
+  BOOL vb;
+  HRESULT hr;
+  int i;
+
+  CHECK(DirectDrawCreate(NULL, &dd, NULL) == DD_OK);
+  CHECK(dd->lpVtbl->SetCooperativeLevel(dd, hwnd, DDSCL_NORMAL) == DD_OK);
+  memset(&caps, 0, sizeof(caps));
+  caps.dwSize = sizeof(caps);
+  CHECK(dd->lpVtbl->GetCaps(dd, &caps, NULL) == DD_OK);
+  CHECK(caps.dwCKeyCaps & DDCKEYCAPS_DESTBLT);
+
+  /* Blt with the destination key of the surface: only the key pixels change. */
+  a = surface_fmt(dd, 4, 16, 0xF800, 0x07E0, 0x001F, 0);
+  b = surface_fmt(dd, 4, 16, 0xF800, 0x07E0, 0x001F, 0);
+  put_row(a, dst_row, 4, 2);
+  put_row(b, src_row, 4, 2);
+  CHECK(a->lpVtbl->Blt(a, NULL, b, NULL, DDBLT_KEYDEST, NULL) == DDERR_COLORKEYNOTSET);
+  key.dwColorSpaceLowValue = key.dwColorSpaceHighValue = 0x1234;
+  CHECK(a->lpVtbl->SetColorKey(a, DDCKEY_DESTBLT, &key) == DD_OK);
+  CHECK(a->lpVtbl->Blt(a, NULL, b, NULL, DDBLT_KEYDEST, NULL) == DD_OK);
+  CHECK(get_px(a, 0, 2) == 0xAAAA && get_px(a, 1, 2) == 0x0001);
+  CHECK(get_px(a, 2, 2) == 0xCCCC && get_px(a, 3, 2) == 0x0002);
+
+  /* Blt with an override range and BltFast with the destination key. */
+  put_row(a, dst_row, 4, 2);
+  memset(&fx, 0, sizeof(fx));
+  fx.dwSize = sizeof(fx);
+  fx.ddckDestColorkey.dwColorSpaceLowValue = 0x0001;
+  fx.ddckDestColorkey.dwColorSpaceHighValue = 0x0002;
+  CHECK(a->lpVtbl->Blt(a, NULL, b, NULL, DDBLT_KEYDESTOVERRIDE, &fx) == DD_OK);
+  CHECK(get_px(a, 0, 2) == 0x1234 && get_px(a, 1, 2) == 0xBBBB && get_px(a, 3, 2) == 0xDDDD);
+  put_row(a, dst_row, 4, 2);
+  CHECK(a->lpVtbl->BltFast(a, 0, 0, b, NULL, DDBLTFAST_DESTCOLORKEY) == DD_OK);
+  CHECK(get_px(a, 0, 2) == 0xAAAA && get_px(a, 1, 2) == 0x0001);
+  CHECK(a->lpVtbl->BltFast(a, 0, 0, b, NULL, DDBLTFAST_DESTCOLORKEY | DDBLTFAST_SRCCOLORKEY) ==
+        DDERR_INVALIDPARAMS);
+
+  /* A blit in one surface with a destination key reads the old pixels. */
+  put_row(a, dst_row, 4, 2);
+  {
+    RECT sr = {1, 0, 3, 0}, dr = {2, 0, 4, 0};
+    sr.bottom = dr.bottom = 1;
+    CHECK(a->lpVtbl->Blt(a, &dr, a, &sr, DDBLT_KEYDEST, NULL) == DD_OK);
+    CHECK(get_px(a, 2, 2) == 0x0001 && get_px(a, 3, 2) == 0x0002);
+  }
+
+  /* 32-bit to 16-bit, 16-bit to 32-bit and 16-bit to 1-5-5-5 with alpha. */
+  c32 = surface_fmt(dd, 2, 32, 0xFF0000UL, 0x00FF00UL, 0x0000FFUL, 0);
+  put_row(c32, rgb_row, 2, 4);
+  CHECK(a->lpVtbl->Blt(a, NULL, c32, NULL, 0, NULL) == DD_OK); /* stretched to 4 */
+  CHECK(get_px(a, 0, 2) == 0xFC00 && get_px(a, 1, 2) == 0xFC00 && get_px(a, 3, 2) == 0x001F);
+  CHECK(c32->lpVtbl->BltFast(c32, 0, 0, a, NULL, 0) == DDERR_INVALIDRECT); /* 4 > 2 */
+  {
+    RECT r = {2, 0, 4, 1};
+    CHECK(c32->lpVtbl->BltFast(c32, 0, 0, a, &r, 0) == DD_OK);
+    CHECK(get_px(c32, 1, 4) == 0x0000FFUL);
+  }
+  c1555 = surface_fmt(dd, 4, 16, 0x7C00, 0x03E0, 0x001F, 0x8000);
+  CHECK(c1555->lpVtbl->BltFast(c1555, 0, 0, a, NULL, 0) == DD_OK);
+  CHECK(get_px(c1555, 0, 2) == 0xFE00 && get_px(c1555, 3, 2) == 0x801F);
+
+  /* 8-bit with a palette to 16-bit, and 32-bit to 8-bit by the nearest entry. */
+  c8 = surface_fmt(dd, 2, 8, 0, 0, 0, 0);
+  memset(pe, 0, sizeof(pe));
+  pe[1].peRed = 255;
+  pe[1].peGreen = 128;
+  pe[2].peBlue = 250;
+  CHECK(dd->lpVtbl->CreatePalette(dd, DDPCAPS_8BIT | DDPCAPS_ALLOW256, pe, &pal, NULL) == DD_OK);
+  CHECK(c8->lpVtbl->SetPalette(c8, pal) == DD_OK);
+  put_row(c32, rgb_row, 2, 4);
+  CHECK(c8->lpVtbl->Blt(c8, NULL, c32, NULL, 0, NULL) == DD_OK);
+  CHECK(get_px(c8, 0, 1) == 1 && get_px(c8, 1, 1) == 2);
+  CHECK(a->lpVtbl->BltFast(a, 1, 0, c8, NULL, 0) == DD_OK);
+  CHECK(get_px(a, 1, 2) == 0xFC00 && get_px(a, 2, 2) == 0x001F);
+
+  /* EnumSurfaces: 5 surfaces exist, 3 are 4 pixels wide, one more can be made. */
+  enum_count = 0;
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_ALL | DDENUMSURFACES_DOESEXIST, NULL, NULL,
+                                 count_surfaces) == DD_OK);
+  CHECK(enum_count == 5);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DDSD_WIDTH;
+  d.dwWidth = 4;
+  enum_count = 0;
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_MATCH | DDENUMSURFACES_DOESEXIST, &d, NULL,
+                                 count_surfaces) == DD_OK);
+  CHECK(enum_count == 3);
+  enum_count = 0;
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_NOMATCH | DDENUMSURFACES_DOESEXIST, &d, NULL,
+                                 count_surfaces) == DD_OK);
+  CHECK(enum_count == 2);
+  d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+  d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+  d.dwHeight = 4;
+  enum_count = 0;
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_MATCH | DDENUMSURFACES_CANBECREATED, &d, NULL,
+                                 count_surfaces) == DD_OK);
+  CHECK(enum_count == 1);
+  enum_count = 0;
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_ALL | DDENUMSURFACES_DOESEXIST, NULL, NULL,
+                                 count_surfaces) == DD_OK);
+  CHECK(enum_count == 5); /* the callback released the new surface */
+  CHECK(dd->lpVtbl->EnumSurfaces(dd, DDENUMSURFACES_ALL, NULL, NULL, count_surfaces) ==
+        DDERR_INVALIDPARAMS);
+
+  /* A duplicate uses the memory of the surface. */
+  {
+    LPDIRECTDRAWSURFACE dup = NULL;
+    static const uint32_t one[1] = {0x4321};
+    CHECK(dd->lpVtbl->DuplicateSurface(dd, a, &dup) == DD_OK && dup);
+    if (dup) {
+      put_row(dup, one, 1, 2);
+      CHECK(get_px(a, 0, 2) == 0x4321);
+      a->lpVtbl->Release(a); /* the duplicate keeps the memory */
+      CHECK(get_px(dup, 0, 2) == 0x4321);
+      a = dup;
+    }
+  }
+
+  /* GetScanLine gives a line in the frame or the vertical blank. */
+  for (i = 0; i < 50; i++) {
+    hr = dd->lpVtbl->GetScanLine(dd, &line);
+    CHECK((hr == DD_OK && line < 480) || hr == DDERR_VERTICALBLANKINPROGRESS);
+  }
+  CHECK(dd->lpVtbl->GetVerticalBlankStatus(dd, &vb) == DD_OK);
+
+  pal->lpVtbl->Release(pal);
+  c8->lpVtbl->Release(c8);
+  c1555->lpVtbl->Release(c1555);
+  c32->lpVtbl->Release(c32);
+  b->lpVtbl->Release(b);
+  a->lpVtbl->Release(a);
+  dd->lpVtbl->Release(dd);
+}
+
 int main(void) {
   HWND hwnd = SgfxCreateWindow("ddraw test", 320, 200);
   CHECK(hwnd != NULL);
@@ -440,6 +659,7 @@ int main(void) {
     test_16bit(hwnd);
     test_versions(hwnd);
     test_dx7(hwnd);
+    test_blit_ext(hwnd);
     SgfxDestroyWindow(hwnd);
   }
   return DONE("ddraw");

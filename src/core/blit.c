@@ -7,6 +7,7 @@
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
+#include <stdlib.h>
 #include <string.h>
 
 #include "../sgfx_int.h"
@@ -415,4 +416,183 @@ void sgfx_scale_to_rgb(uint32_t *out, long dpitch, int dw, int dh, const sgfx_bi
       }
     }
   }
+}
+
+/* One color channel of a format: its mask, the position of its lowest
+ * bit and its number of bits. */
+typedef struct chan {
+  uint32_t mask;
+  int shift, bits;
+} chan;
+
+/* Fills c for the mask. */
+static void chan_init(chan *c, uint32_t mask) {
+  c->mask = mask;
+  c->shift = mask_shift(mask, &c->bits);
+}
+
+/* Gives the 8-bit value v as the bits of the channel c. */
+static uint32_t chan_put(const chan *c, uint32_t v) {
+  if (!c->bits)
+    return 0;
+  v = c->bits >= 8 ? v << (c->bits - 8) : v >> (8 - c->bits);
+  return (v << c->shift) & c->mask;
+}
+
+/* The number of entries of the cache of nearest palette entries. */
+#define NEAR_CACHE 1024
+
+/* Changes pixels from the format of one bitmap to the format of an
+ * other bitmap. */
+typedef struct px_conv {
+  const sgfx_bits *src, *dst;
+  int same;           /* the two formats are the same: no change */
+  chan sc[4], dc[4];  /* red, green, blue and alpha of the source and the destination */
+  int sdrop[4];       /* the low bits of a source channel of more than 8 bits */
+  uint8_t sget[4][256];  /* the 8-bit value of each source channel value */
+  uint32_t dput[4][256]; /* the destination bits of each 8-bit channel value */
+  uint32_t lut[256];  /* the destination values of an 8-bit source */
+  /* The nearest palette entries of an 8-bit destination, by color.
+   * near_key holds the color + 1, or 0 for an empty entry. */
+  uint32_t near_key[NEAR_CACHE];
+  uint8_t near_val[NEAR_CACHE];
+} px_conv;
+
+/* Gives the destination value of the color rgb (0x00RRGGBB) and the
+ * 8-bit alpha a. */
+static uint32_t conv_rgb(px_conv *c, uint32_t rgb, uint32_t a) {
+  if (c->dst->fmt.bpp == 8) {
+    unsigned h = (unsigned)((uint32_t)(rgb * 2654435761UL) >> 22) & (NEAR_CACHE - 1);
+    if (c->near_key[h] != rgb + 1) {
+      c->near_key[h] = rgb + 1;
+      c->near_val[h] = (uint8_t)sgfx_rgb_to_pixel(&c->dst->fmt, c->dst->pal, rgb);
+    }
+    return c->near_val[h];
+  }
+  return c->dput[0][(rgb >> 16) & 0xFF] | c->dput[1][(rgb >> 8) & 0xFF] | c->dput[2][rgb & 0xFF] |
+         c->dput[3][a & 0xFF];
+}
+
+/* Gives the 8-bit value of channel i of the source value v. */
+static uint32_t conv_get(const px_conv *c, int i, uint32_t v) {
+  return c->sget[i][((v & c->sc[i].mask) >> c->sc[i].shift) >> c->sdrop[i]];
+}
+
+/* Gives the destination value of the source value v. */
+static uint32_t conv_one(px_conv *c, uint32_t v) {
+  if (c->same)
+    return v;
+  if (c->src->fmt.bpp == 8)
+    return c->lut[v & 0xFF];
+  return conv_rgb(c, (conv_get(c, 0, v) << 16) | (conv_get(c, 1, v) << 8) | conv_get(c, 2, v),
+                  c->sc[3].bits ? conv_get(c, 3, v) : 0xFF);
+}
+
+/* Prepares c to change the pixels of src to the format of dst. The
+ * alpha bits of a source without alpha become 1. */
+static void conv_prepare(px_conv *c, const sgfx_bits *dst, const sgfx_bits *src,
+                         uint32_t src_amask, uint32_t dst_amask) {
+  int i, j;
+  c->src = src;
+  c->dst = dst;
+  c->same = sgfx_format_equal(&dst->fmt, &src->fmt) && src_amask == dst_amask;
+  if (c->same)
+    return;
+  chan_init(&c->sc[0], src->fmt.rmask);
+  chan_init(&c->sc[1], src->fmt.gmask);
+  chan_init(&c->sc[2], src->fmt.bmask);
+  chan_init(&c->sc[3], src_amask);
+  chan_init(&c->dc[0], dst->fmt.rmask);
+  chan_init(&c->dc[1], dst->fmt.gmask);
+  chan_init(&c->dc[2], dst->fmt.bmask);
+  chan_init(&c->dc[3], dst_amask);
+  /* Tables for each channel, so that a pixel needs no shifts that
+   * depend on the format. */
+  for (i = 0; i < 4; i++) {
+    c->sdrop[i] = c->sc[i].bits > 8 ? c->sc[i].bits - 8 : 0;
+    for (j = 0; j < 256; j++) {
+      c->sget[i][j] = (uint8_t)(c->sdrop[i] ? (uint32_t)j : expand8((uint32_t)j, c->sc[i].bits));
+      c->dput[i][j] = chan_put(&c->dc[i], (uint32_t)j);
+    }
+  }
+  memset(c->near_key, 0, sizeof(c->near_key));
+  if (src->fmt.bpp == 8)
+    for (i = 0; i < 256; i++)
+      c->lut[i] = conv_rgb(c, sgfx_pixel_to_rgb(&src->fmt, src->pal, (uint32_t)i), 0xFF);
+}
+
+/* Copies with a change of format, a destination color key, or both. */
+void sgfx_blit(const sgfx_bits *dst, const sgfx_irect *dr, const sgfx_bits *src,
+               const sgfx_irect *sr, const sgfx_blit_fx *fx) {
+  static const sgfx_blit_fx none;
+  sgfx_irect d = *dr, s = *sr;
+  sgfx_bits tmp;
+  px_conv *cv;
+  int sn = sgfx_bytes_pp(&src->fmt), dn = sgfx_bytes_pp(&dst->fmt), x, y;
+  long fx16, fy16; /* 16.16 steps */
+  if (!fx)
+    fx = &none;
+  /* The two fast paths: the same format and no destination key. */
+  if (!fx->dst_key && sgfx_format_equal(&dst->fmt, &src->fmt)) {
+    if (dr->w == sr->w && dr->h == sr->h && !fx->mirror)
+      sgfx_copy(dst, dr->x, dr->y, src, sr, fx->src_key, fx->src_lo, fx->src_hi);
+    else
+      sgfx_stretch(dst, dr, src, sr, fx->mirror, fx->src_key, fx->src_lo, fx->src_hi);
+    return;
+  }
+  if (dr->w <= 0 || dr->h <= 0 || sr->w <= 0 || sr->h <= 0 || !sgfx_clip_rect(dst, &d))
+    return;
+  cv = (px_conv *)malloc(sizeof(*cv));
+  if (!cv)
+    return;
+  /* A blit in one bitmap reads a copy of the source rectangle. */
+  tmp.bits = NULL;
+  if (dst->bits == src->bits) {
+    tmp = *src;
+    tmp.pitch = (long)s.w * sn;
+    tmp.width = s.w;
+    tmp.height = s.h;
+    tmp.bits = (uint8_t *)sgfx_big_alloc(tmp.pitch * s.h);
+    if (!tmp.bits) {
+      free(cv);
+      return;
+    }
+    for (y = 0; y < s.h; y++)
+      memcpy(tmp.bits + (long)y * tmp.pitch, pixel_addr(src, s.x, s.y + y), (size_t)tmp.pitch);
+    src = &tmp;
+    s.x = s.y = 0;
+  }
+  conv_prepare(cv, dst, src, fx->src_amask, fx->dst_amask);
+  fx16 = ((long)s.w << 16) / dr->w;
+  fy16 = ((long)s.h << 16) / dr->h;
+  for (y = 0; y < d.h; y++) {
+    int sy = (int)(((long)(d.y - dr->y + y) * fy16 + fy16 / 2) >> 16);
+    const uint8_t *sp;
+    uint8_t *dp = pixel_addr(dst, d.x, d.y + y);
+    if (sy >= s.h)
+      sy = s.h - 1;
+    if (fx->mirror & 2)
+      sy = s.h - 1 - sy;
+    sp = pixel_addr(src, s.x, s.y + sy);
+    for (x = 0; x < d.w; x++, dp += dn) {
+      int sx = (int)(((long)(d.x - dr->x + x) * fx16 + fx16 / 2) >> 16);
+      uint32_t v;
+      if (sx >= s.w)
+        sx = s.w - 1;
+      if (fx->mirror & 1)
+        sx = s.w - 1 - sx;
+      v = read_px(sp + (long)sx * sn, sn);
+      if (fx->src_key && v >= fx->src_lo && v <= fx->src_hi)
+        continue;
+      if (fx->dst_key) {
+        uint32_t dv = read_px(dp, dn);
+        if (dv < fx->dst_lo || dv > fx->dst_hi)
+          continue;
+      }
+      write_px(dp, dn, conv_one(cv, v));
+    }
+  }
+  if (tmp.bits)
+    sgfx_big_free(tmp.bits);
+  free(cv);
 }

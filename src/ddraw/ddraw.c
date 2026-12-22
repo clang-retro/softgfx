@@ -82,8 +82,7 @@ static ULONG release(dd_object *dd) {
   ULONG r = --dd->ref;
   if (r)
     return r;
-  if (dd->primary)
-    dd->primary->dd = NULL;
+  dd_surfaces_orphan(dd);
   if (dd->mode_set && dd->hwnd)
     sgfx_plat_restore_mode((sgfx_hwnd)dd->hwnd);
   free(dd);
@@ -182,7 +181,8 @@ static HRESULT get_caps(LPDDCAPS caps) {
   memset(&c, 0, sizeof(c));
   c.dwCaps = DDCAPS_BLT | DDCAPS_BLTCOLORFILL | DDCAPS_BLTSTRETCH | DDCAPS_COLORKEY |
              DDCAPS_PALETTE | DDCAPS_CANCLIP | DDCAPS_CANCLIPSTRETCHED | DDCAPS_CANBLTSYSMEM;
-  c.dwCKeyCaps = DDCKEYCAPS_SRCBLT;
+  c.dwCKeyCaps = DDCKEYCAPS_SRCBLT | DDCKEYCAPS_SRCBLTCLRSPACE | DDCKEYCAPS_DESTBLT |
+                 DDCKEYCAPS_DESTBLTCLRSPACE;
   c.dwFXCaps = DDFXCAPS_BLTMIRRORLEFTRIGHT | DDFXCAPS_BLTMIRRORUPDOWN;
   c.dwPalCaps = DDPCAPS_8BIT | DDPCAPS_PRIMARYSURFACE;
   c.dwVidMemTotal = DD_VIDMEM;
@@ -240,14 +240,21 @@ static HRESULT do_create_surface(dd_object *dd, LPDDSURFACEDESC desc, LPDIRECTDR
   return dd_surface_create(dd, desc, out);
 }
 
-/* softgfx does not duplicate surfaces. */
+/* Makes a surface that uses the memory of an other surface. */
 static HRESULT do_duplicate_surface(dd_object *dd, LPDIRECTDRAWSURFACE s,
                                     LPDIRECTDRAWSURFACE FAR *out) {
+  dd_surface *src = DD_SURF(s), *n = NULL;
+  HRESULT hr;
   (void)dd;
-  (void)s;
-  if (out)
-    *out = NULL;
-  return DDERR_CANTDUPLICATE;
+  if (!out)
+    return DDERR_INVALIDPARAMS;
+  *out = NULL;
+  if (!src)
+    return DDERR_INVALIDPARAMS;
+  hr = dd_surface_duplicate(src, &n);
+  if (n)
+    *out = &n->iface1;
+  return hr;
 }
 
 /* Calls cb for each display mode. */
@@ -266,15 +273,32 @@ static HRESULT do_enum_display_modes(dd_object *dd, DWORD flags, LPDDSURFACEDESC
   return DD_OK;
 }
 
-/* softgfx does not list its surfaces. */
+/* The callback of a version 1 or 2 EnumSurfaces. */
+typedef struct enum_surf1 {
+  LPDDENUMSURFACESCALLBACK cb;
+  LPVOID user;
+} enum_surf1;
+
+/* Gives one surface to a version 1 or 2 callback. */
+static HRESULT enum_surf_one1(void *ctx, dd_surface *s, DDSURFACEDESC2 *d2) {
+  enum_surf1 *e = (enum_surf1 *)ctx;
+  DDSURFACEDESC d1;
+  dd_desc1_from_desc2(&d1, d2);
+  return e->cb(&s->iface1, &d1, e->user);
+}
+
+/* Lists the surfaces of the object (version 1 and 2). */
 static HRESULT do_enum_surfaces(dd_object *dd, DWORD flags, LPDDSURFACEDESC desc, LPVOID ctx,
                                 LPDDENUMSURFACESCALLBACK cb) {
-  (void)dd;
-  (void)flags;
-  (void)desc;
-  (void)ctx;
-  (void)cb;
-  return DDERR_UNSUPPORTED;
+  enum_surf1 e;
+  DDSURFACEDESC2 f;
+  if (!cb || (desc && desc->dwSize < sizeof(DDSURFACEDESC)))
+    return DDERR_INVALIDPARAMS;
+  e.cb = cb;
+  e.user = ctx;
+  if (desc)
+    dd_desc2_from_desc1(&f, desc, 0);
+  return dd_enum_surfaces(dd, flags, desc ? &f : NULL, enum_surf_one1, &e);
 }
 
 /* Gives DD_OK: the primary surface is always the surface that GDI
@@ -350,20 +374,39 @@ static HRESULT do_get_monitor_frequency(dd_object *dd, LPDWORD hz) {
   return DD_OK;
 }
 
-/* softgfx cannot read the scan line. */
-static HRESULT do_get_scan_line(dd_object *dd, LPDWORD line) {
-  (void)dd;
-  if (line)
-    *line = 0;
-  return DDERR_UNSUPPORTED;
+/* softgfx has no beam to read. It makes a scan line from the time, as
+ * for a display of 60 Hz with a vertical blank of 1/16 of a frame.
+ * Gives the line in *line and 1 when the line is in the vertical
+ * blank. */
+static int scan_line_now(const dd_object *dd, DWORD *line) {
+  int h = dd->mode_h > 0 ? dd->mode_h : 480;
+  long total = (long)h + h / 15;
+  unsigned long phase = (sgfx_plat_ticks() * 60UL) % 1000UL; /* 0 to 999 in a frame */
+  long l = (long)(phase * (unsigned long)total / 1000UL);
+  *line = (DWORD)l;
+  return l >= h;
 }
 
-/* Gives FALSE: softgfx does not know the vertical blank status. */
+/* Gives the current scan line, or DDERR_VERTICALBLANKINPROGRESS. */
+static HRESULT do_get_scan_line(dd_object *dd, LPDWORD line) {
+  DWORD l;
+  if (!line)
+    return DDERR_INVALIDPARAMS;
+  if (scan_line_now(dd, &l)) {
+    *line = 0;
+    return DDERR_VERTICALBLANKINPROGRESS;
+  }
+  *line = l;
+  return DD_OK;
+}
+
+/* Gives TRUE when the scan line of GetScanLine is in the vertical
+ * blank. */
 static HRESULT do_get_vblank_status(dd_object *dd, LPBOOL in_vb) {
-  (void)dd;
+  DWORD l;
   if (!in_vb)
     return DDERR_INVALIDPARAMS;
-  *in_vb = FALSE;
+  *in_vb = scan_line_now(dd, &l) ? TRUE : FALSE;
   return DD_OK;
 }
 
@@ -775,13 +818,16 @@ static void fill_identifier(char *driver, char *description, LARGE_INTEGER *vers
     *o = s ? &s->SM : NULL;                                                                        \
     return hr;                                                                                     \
   }                                                                                                \
-  /* softgfx does not duplicate surfaces. */                                                       \
+  /* Makes a surface that uses the memory of an other surface. */                                  \
   static HRESULT STDMETHODCALLTYPE dd##V##_DuplicateSurface(I FAR *This, S s, S FAR *o) {          \
+    dd_surface *src = dd_surf(s), *n = NULL;                                                       \
+    HRESULT hr;                                                                                    \
     (void)This;                                                                                    \
-    (void)s;                                                                                       \
-    if (o)                                                                                         \
-      *o = NULL;                                                                                   \
-    return DDERR_CANTDUPLICATE;                                                                    \
+    if (!o || !src)                                                                                \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    hr = dd_surface_duplicate(src, &n);                                                            \
+    *o = n ? &n->SM : NULL;                                                                        \
+    return hr;                                                                                     \
   }                                                                                                \
   /* Calls cb for each display mode. */                                                            \
   static HRESULT STDMETHODCALLTYPE dd##V##_EnumDisplayModes(I FAR *This, DWORD f,                  \
@@ -790,15 +836,20 @@ static void fill_identifier(char *driver, char *description, LARGE_INTEGER *vers
     (void)This;                                                                                    \
     return do_enum_display_modes2(f, d, c, cb);                                                    \
   }                                                                                                \
-  /* softgfx does not list its surfaces. */                                                        \
+  /* Gives one surface to the callback of the program. */                                          \
+  static HRESULT enum_surf_one##V(void *ctx, dd_surface *s, DDSURFACEDESC2 *d) {                   \
+    enum_surf##V *e = (enum_surf##V *)ctx;                                                         \
+    return e->cb(&s->SM, d, e->user);                                                              \
+  }                                                                                                \
+  /* Lists the surfaces of the object. */                                                          \
   static HRESULT STDMETHODCALLTYPE dd##V##_EnumSurfaces(I FAR *This, DWORD f, LPDDSURFACEDESC2 d, \
                                                         LPVOID c, CB cb) {                         \
-    (void)This;                                                                                    \
-    (void)f;                                                                                       \
-    (void)d;                                                                                       \
-    (void)c;                                                                                       \
-    (void)cb;                                                                                      \
-    return DDERR_UNSUPPORTED;                                                                      \
+    enum_surf##V e;                                                                                \
+    if (!cb || (d && d->dwSize < sizeof(DDSURFACEDESC2)))                                          \
+      return DDERR_INVALIDPARAMS;                                                                  \
+    e.cb = cb;                                                                                     \
+    e.user = c;                                                                                    \
+    return dd_enum_surfaces(DD##V(This), f, d, enum_surf_one##V, &e);                              \
   }                                                                                                \
   /* Makes the GDI surface the primary surface. */                                                 \
   static HRESULT STDMETHODCALLTYPE dd##V##_FlipToGDISurface(I FAR *This) {                         \
@@ -899,6 +950,16 @@ static void fill_identifier(char *driver, char *description, LARGE_INTEGER *vers
       dd##V##_SetCooperativeLevel, dd##V##_SetDisplayMode, dd##V##_WaitForVerticalBlank,           \
       dd##V##_GetAvailableVidMem, dd##V##_GetSurfaceFromDC, dd##V##_RestoreAllSurfaces,            \
       dd##V##_TestCooperativeLevel
+
+/* The callbacks of the EnumSurfaces of versions 4 and 7. */
+typedef struct enum_surf4 {
+  LPDDENUMSURFACESCALLBACK2 cb;
+  LPVOID user;
+} enum_surf4;
+typedef struct enum_surf7 {
+  LPDDENUMSURFACESCALLBACK7 cb;
+  LPVOID user;
+} enum_surf7;
 
 DD_NEW_THUNKS(4, IDirectDraw4, LPDIRECTDRAWSURFACE4, iface4, LPDDENUMSURFACESCALLBACK2)
 DD_NEW_THUNKS(7, IDirectDraw7, LPDIRECTDRAWSURFACE7, iface7, LPDDENUMSURFACESCALLBACK7)

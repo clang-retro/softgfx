@@ -123,6 +123,25 @@ void sgfx_copy(const sgfx_bits *dst, int dx, int dy, const sgfx_bits *src, const
 void sgfx_stretch(const sgfx_bits *dst, const sgfx_irect *dr, const sgfx_bits *src,
                   const sgfx_irect *sr, int mirror, int keyed, uint32_t key_lo, uint32_t key_hi);
 
+/* The options of sgfx_blit. Set all fields to 0 for a plain copy. */
+typedef struct sgfx_blit_fx {
+  int mirror;               /* bit 0 mirrors left to right, bit 1 up to down */
+  int src_key;              /* do not copy the source values src_lo to src_hi */
+  uint32_t src_lo, src_hi;
+  int dst_key;              /* write only on the destination values dst_lo to dst_hi */
+  uint32_t dst_lo, dst_hi;
+  uint32_t src_amask, dst_amask; /* the alpha bits of the formats, or 0 */
+} sgfx_blit_fx;
+
+/* Copies the rectangle sr of src to the rectangle dr of dst, with a
+ * change of size (nearest pixel) and a change of format when the two
+ * formats are different. fx gives the mirror and the color keys (it can
+ * be NULL). The color keys use the values of each format. The two
+ * bitmaps can be the same bitmap. dr is clipped to dst; sr must be in
+ * src. */
+void sgfx_blit(const sgfx_bits *dst, const sgfx_irect *dr, const sgfx_bits *src,
+               const sgfx_irect *sr, const sgfx_blit_fx *fx);
+
 /* Writes the rectangle sr of src, scaled to dw x dh pixels, to out as
  * pixels 0x00RRGGBB. out has dpitch pixels from one row to the next. */
 void sgfx_scale_to_rgb(uint32_t *out, long dpitch, int dw, int dh, const sgfx_bits *src,
