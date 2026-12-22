@@ -168,7 +168,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
       - name: Build softgl and the tests
         run: |
-          cc="clang-18 --target=${{ matrix.arch }}-apple-macos11 -isysroot $CLANG_RETRO/macos11/MacOSX11.sdk"
+          # The SDK directory was MacOSX11.sdk in older nightlies; it is MacOSX.sdk now.
+          sdk=$(ls -d "$CLANG_RETRO"/macos11/MacOSX*.sdk | head -n 1)
+          cc="clang-18 --target=${{ matrix.arch }}-apple-macos11 -isysroot $sdk"
           make -C softgl -j"$(nproc)" NURBS=0 OUT=build-macos CC="$cc" AR=llvm-ar-18 CFLAGS="-O2" \
             build-macos/libsoftgl.a
           make -j"$(nproc)" tests BACKEND=memory EXE= OUT=build-macos SOFTGL=softgl \
