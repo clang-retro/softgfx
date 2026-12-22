@@ -268,6 +268,9 @@ is DirectSoundCapture, which records the voice. Refer to
 client, the voice server and the codecs. Refer to
 [directplayvoice.md](directplayvoice.md).
 
+These items stay open: host migration and the IPX, modem and serial
+providers.
+
 ## Milestone 13
 
 Shader models 2 and 3 of Direct3D 9 with the GLSL of softgl.
@@ -276,6 +279,22 @@ Milestone 13 is done. Refer to [shaders.md](shaders.md). These items
 stay open: vertex texture fetch, the gradients of `texldd` and
 `ComposeRects`. The samplers 8 to 15, the multiple render targets and
 `GetDC` (Win32) are done.
+
+## Milestone 14
+
+DirectMusic.
+
+Part 1: the core layer (`dmusicc.h`): `IDirectMusic8`, the software
+synthesizer port, the buffers, the clocks, the DLS downloads and the
+built-in General MIDI instruments. Part 1 is done. Refer to
+[directmusic.md](directmusic.md).
+
+Part 2: the DLS collections (`IDirectMusicCollection`) and
+`DownloadInstrument`. Part 2 is done.
+
+Part 3: the performance layer (`dmusici.h`): the loader, the
+performance and MIDI segments. Part 3 is done. The tracks, styles,
+bands and DirectMusic Producer files are not in milestone 14.
 
 ## Limits of milestone 1
 

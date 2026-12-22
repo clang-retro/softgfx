@@ -659,6 +659,15 @@ STREAM = [
         "HRESULT Stat(STATSTG *pstatstg, DWORD grfStatFlag)",
         "HRESULT Clone(IStream **ppstm)",
     ]),
+    ("IPersist", "IUnknown", "0000010c-0000-0000-c000-000000000046", [
+        "HRESULT GetClassID(CLSID *pClassID)",
+    ]),
+    ("IPersistStream", "IPersist", "00000109-0000-0000-c000-000000000046", [
+        "HRESULT IsDirty()",
+        "HRESULT Load(IStream *pStm)",
+        "HRESULT Save(IStream *pStm, BOOL fClearDirty)",
+        "HRESULT GetSizeMax(ULARGE_INTEGER *pcbSize)",
+    ]),
 ]
 
 PF = "REFWICPixelFormatGUID"
@@ -1114,7 +1123,7 @@ def main():
         open(path, "w").write("\n".join(emit_thunks(D2D1, classes, path)))
     for path, classes in DW_CLASSES.items():
         open(path, "w").write("\n".join(emit_thunks(DWRITE, classes, path)))
-    write("include/wincodec.h", STREAM, "STREAMS")
+    write("include/sgfx_objidl.h", STREAM, "STREAMS")
     write("include/wincodec.h", WIC)
     for path, classes in WIC_CLASSES.items():
         open(path, "w").write("\n".join(emit_thunks(STREAM + WIC, classes, path)))
