@@ -64,6 +64,8 @@
 #define DP_T_ACK 4   /* the next expected seq; also a keepalive */
 #define DP_T_UNREL 5 /* payload, no acknowledgement */
 #define DP_T_BYE 6   /* the peer closes */
+#define DP_T_LIST_REQ 7   /* a request for the players of a session */
+#define DP_T_LIST_REPLY 8 /* a part of the list of the players */
 
 /* The messages of the session protocol (the first byte of a payload). */
 #define DP_M_JOIN_REQ 1
@@ -299,6 +301,18 @@ typedef struct dp_found {
   unsigned long seen;
 } dp_found;
 
+/* An entry of the list of a remote session (DPENUMPLAYERS_SESSION). */
+#define DP_R_PLAYER 0
+#define DP_R_GROUP 1
+#define DP_R_LINK 2 /* a member of a group: id is the group, id2 the member */
+typedef struct dp_ritem {
+  int kind;
+  DPID id, id2;
+  DWORD flags; /* DPPLAYER_ or DPGROUP_ flags; for a link, 1 when id2 is a group */
+  DPID parent;
+  char *sname, *lname;
+} dp_ritem;
+
 /* The states of an object. */
 #define DP_CLOSED 0
 #define DP_HOST 1
@@ -354,8 +368,19 @@ struct dp_object {
   char *enum_password;
   DWORD enum_flags;
 
+  /* The list of a remote session (DPENUMPLAYERS_SESSION). */
+  GUID list_instance;
+  dp_ritem *list;
+  DWORD list_n, list_total;
+  int list_done;
+
   dp_msg *queue, *queue_tail;
   DWORD msg_id;
+
+  /* IDirectPlay: the instance GUIDs of the sessions of EnumSessions.
+   * The dwSession of a session is its index + 1. */
+  GUID *v1_sessions;
+  DWORD v1_n;
 };
 
 /* The list of all the objects. */
@@ -426,6 +451,11 @@ HRESULT dp_sp_open(dp_object *dp, int host);
 void dp_sp_close(dp_object *dp);
 /* Releases the found sessions. */
 void dp_found_free(dp_object *dp);
+/* Gets the players, the groups and the links of a session that
+ * EnumSessions found (DPENUMPLAYERS_SESSION) into dp->list. */
+HRESULT dp_list_fetch(dp_object *dp, const GUID *instance);
+/* Releases dp->list. */
+void dp_list_free(dp_object *dp);
 
 /* The players and the groups (players.c). */
 dp_ent *dp_ent_find(dp_object *dp, DPID id);
@@ -447,6 +477,10 @@ void dp_state_put(dp_wr *w, dp_object *dp);
 void dp_state_get(dp_rd *r, dp_object *dp);
 /* Removes all the players, groups and links. */
 void dp_state_free(dp_object *dp);
+/* Calls an enumeration callback with a DPNAME made from sname and
+ * lname. Gives the value of the callback. */
+BOOL dp_enum_call(LPDPENUMPLAYERSCALLBACK2 cb, DPID id, DWORD type, const char *sname,
+                  const char *lname, DWORD flags, int wide, LPVOID ctx);
 /* Destroys the players of a peer that left (on the host). */
 void dp_peer_left(dp_object *dp, DWORD peer);
 
@@ -488,6 +522,9 @@ HRESULT dpm_caps(dp_object *dp, DPID player, LPDPCAPS caps, DWORD flags);
 HRESULT dpm_send(dp_object *dp, DPID from, DPID to, DWORD flags, LPVOID data, DWORD size);
 HRESULT dpm_receive(dp_object *dp, int wide, LPDPID from, LPDPID to, DWORD flags, LPVOID data,
                     LPDWORD size);
+/* IDirectPlay::Receive: system messages in their DirectPlay 1 form. */
+HRESULT dpm_receive1(dp_object *dp, LPDPID from, LPDPID to, DWORD flags, LPVOID data,
+                     LPDWORD size);
 HRESULT dpm_count(dp_object *dp, DPID from, DPID to, DWORD flags, LPDWORD count, LPDWORD bytes);
 HRESULT dpm_chat(dp_object *dp, int wide, DPID from, DPID to, LPDPCHAT chat);
 

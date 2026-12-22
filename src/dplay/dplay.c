@@ -457,6 +457,8 @@ static void dp_destroy(dp_object *dp) {
   dp_close(dp);
   dp_sp_close(dp);
   dp_found_free(dp);
+  dp_list_free(dp);
+  free(dp->v1_sessions);
   free(dp->enum_password);
   for (pp = &dp_objects; *pp; pp = &(*pp)->next)
     if (*pp == dp) {
@@ -533,80 +535,327 @@ static ULONG STDMETHODCALLTYPE dp1_Release(IDirectPlay *This) {
   return dp_release(((dp_if1 *)This)->dp);
 }
 
-/* The other methods of IDirectPlay: softgfx has them only in
- * IDirectPlay2 and later. */
-static HRESULT STDMETHODCALLTYPE dp1_2(IDirectPlay *This, DPID a, DPID b) {
-  (void)This, (void)a, (void)b;
-  return DPERR_UNSUPPORTED;
+/* The methods of IDirectPlay below call the methods of the ANSI
+ * interface. */
+
+/* Gives the ANSI interface of the object of an IDirectPlay pointer. */
+static IDirectPlay4 *dp1_ansi(IDirectPlay *This) {
+  return &((dp_if1 *)This)->dp->ia.iface;
 }
 
-/* An IDirectPlay method without arguments. */
-static HRESULT STDMETHODCALLTYPE dp1_0(IDirectPlay *This) {
-  (void)This;
-  return DPERR_UNSUPPORTED;
+/* Gives the dwSession of an instance GUID. It adds the GUID to the list
+ * of the object when it is new. Gives 0 when memory is short. */
+static DWORD dp1_session_id(dp_object *dp, const GUID *instance) {
+  GUID *grown;
+  DWORD i;
+  for (i = 0; i < dp->v1_n; i++)
+    if (dp_guid_equal(&dp->v1_sessions[i], instance))
+      return i + 1;
+  grown = (GUID *)realloc(dp->v1_sessions, sizeof(GUID) * (size_t)(dp->v1_n + 1));
+  if (!grown)
+    return 0;
+  dp->v1_sessions = grown;
+  grown[dp->v1_n++] = *instance;
+  return dp->v1_n;
 }
 
-/* IDirectPlay::CreatePlayer. */
-static HRESULT STDMETHODCALLTYPE dp1_CreatePlayer(IDirectPlay *This, LPDPID a, LPSTR b, LPSTR c,
-                                                  HANDLE FAR *d) {
-  (void)This, (void)a, (void)b, (void)c, (void)d;
-  return DPERR_UNSUPPORTED;
+/* Gives the instance GUID of a dwSession, or NULL. */
+static GUID *dp1_session_guid(dp_object *dp, DWORD id) {
+  return id && id <= dp->v1_n ? &dp->v1_sessions[id - 1] : NULL;
+}
+
+/* Copies the string s to a field of n bytes, cut and with a 0. */
+static void dp1_strfield(char *out, const char *s, size_t n) {
+  size_t i = 0;
+  if (s)
+    for (; i + 1 < n && s[i]; i++)
+      out[i] = s[i];
+  memset(out + i, 0, n - i);
+}
+
+/* Fills a DPNAME with the friendly (short) name and the formal (long)
+ * name of DirectPlay 1. */
+static void dp1_name(DPNAME *n, LPSTR friendly, LPSTR formal) {
+  memset(n, 0, sizeof(*n));
+  n->dwSize = sizeof(*n);
+  n->SGFX_U1 lpszShortNameA = friendly;
+  n->SGFX_U2 lpszLongNameA = formal;
+}
+
+/* IDirectPlay::AddPlayerToGroup. */
+static HRESULT STDMETHODCALLTYPE dp1_AddPlayerToGroup(IDirectPlay *This, DPID group, DPID player) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->AddPlayerToGroup(a, group, player);
+}
+
+/* IDirectPlay::Close. */
+static HRESULT STDMETHODCALLTYPE dp1_Close(IDirectPlay *This) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->Close(a);
+}
+
+/* IDirectPlay::CreatePlayer. event points to the event of the player
+ * (it can be NULL). */
+static HRESULT STDMETHODCALLTYPE dp1_CreatePlayer(IDirectPlay *This, LPDPID id, LPSTR friendly,
+                                                  LPSTR formal, HANDLE FAR *event) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPNAME n;
+  dp1_name(&n, friendly, formal);
+  return a->lpVtbl->CreatePlayer(a, id, &n, event ? *event : 0, NULL, 0, 0);
 }
 
 /* IDirectPlay::CreateGroup. */
-static HRESULT STDMETHODCALLTYPE dp1_CreateGroup(IDirectPlay *This, LPDPID a, LPSTR b, LPSTR c) {
-  (void)This, (void)a, (void)b, (void)c;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_CreateGroup(IDirectPlay *This, LPDPID id, LPSTR friendly,
+                                                 LPSTR formal) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPNAME n;
+  dp1_name(&n, friendly, formal);
+  return a->lpVtbl->CreateGroup(a, id, &n, NULL, 0, 0);
 }
 
-/* An IDirectPlay method with one DPID. */
-static HRESULT STDMETHODCALLTYPE dp1_1(IDirectPlay *This, DPID a) {
-  (void)This, (void)a;
-  return DPERR_UNSUPPORTED;
+/* IDirectPlay::DeletePlayerFromGroup. */
+static HRESULT STDMETHODCALLTYPE dp1_DeletePlayerFromGroup(IDirectPlay *This, DPID group,
+                                                           DPID player) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->DeletePlayerFromGroup(a, group, player);
 }
 
-/* IDirectPlay::EnableNewPlayers. */
-static HRESULT STDMETHODCALLTYPE dp1_EnableNewPlayers(IDirectPlay *This, BOOL a) {
-  (void)This, (void)a;
-  return DPERR_UNSUPPORTED;
+/* IDirectPlay::DestroyPlayer. */
+static HRESULT STDMETHODCALLTYPE dp1_DestroyPlayer(IDirectPlay *This, DPID id) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->DestroyPlayer(a, id);
 }
 
-/* IDirectPlay::EnumGroupPlayers, EnumGroups and EnumPlayers. */
-static HRESULT STDMETHODCALLTYPE dp1_Enum(IDirectPlay *This, DWORD a, LPVOID b, LPVOID c, DWORD d) {
-  (void)This, (void)a, (void)b, (void)c, (void)d;
-  return DPERR_UNSUPPORTED;
+/* IDirectPlay::DestroyGroup. */
+static HRESULT STDMETHODCALLTYPE dp1_DestroyGroup(IDirectPlay *This, DPID id) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->DestroyGroup(a, id);
 }
 
-/* IDirectPlay::EnumSessions. */
-static HRESULT STDMETHODCALLTYPE dp1_EnumSessions(IDirectPlay *This, LPVOID a, DWORD b, LPVOID c,
-                                                  LPVOID d, DWORD e) {
-  (void)This, (void)a, (void)b, (void)c, (void)d, (void)e;
-  return DPERR_UNSUPPORTED;
+/* IDirectPlay::EnableNewPlayers: the host sets or clears
+ * DPSESSION_NEWPLAYERSDISABLED in the session description. */
+static HRESULT STDMETHODCALLTYPE dp1_EnableNewPlayers(IDirectPlay *This, BOOL enable) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPSESSIONDESC2 *sd;
+  DWORD size = 0;
+  HRESULT hr = a->lpVtbl->GetSessionDesc(a, NULL, &size);
+  if (hr != DPERR_BUFFERTOOSMALL)
+    return hr;
+  sd = (DPSESSIONDESC2 *)malloc((size_t)size);
+  if (!sd)
+    return DPERR_OUTOFMEMORY;
+  hr = a->lpVtbl->GetSessionDesc(a, sd, &size);
+  if (SUCCEEDED(hr)) {
+    if (enable)
+      sd->dwFlags &= ~(DWORD)DPSESSION_NEWPLAYERSDISABLED;
+    else
+      sd->dwFlags |= DPSESSION_NEWPLAYERSDISABLED;
+    hr = a->lpVtbl->SetSessionDesc(a, sd, 0);
+  }
+  free(sd);
+  return hr;
+}
+
+/* The callback of DirectPlay 1 for the enumerations of players. */
+typedef struct dp1_enum_ctx {
+  LPDPENUMPLAYERSCALLBACK cb;
+  LPVOID ctx;
+} dp1_enum_ctx;
+
+/* Calls the callback of DirectPlay 1 for one player or group. */
+static BOOL FAR PASCAL dp1_enum_one(DPID id, DWORD type, LPCDPNAME name, DWORD flags,
+                                    LPVOID ctx) {
+  dp1_enum_ctx *e = (dp1_enum_ctx *)ctx;
+  (void)type;
+  return e->cb(id, name ? name->SGFX_U1 lpszShortNameA : NULL, name ? name->SGFX_U2 lpszLongNameA : NULL, flags,
+               e->ctx);
+}
+
+/* EnumGroupPlayers, EnumGroups and EnumPlayers of DirectPlay 1. what is
+ * 2, 1 or 0. For EnumGroups and EnumPlayers, the first argument is the
+ * dwSession of a session of EnumSessions, used with
+ * DPENUMPLAYERS_SESSION or DPENUMPLAYERS_PREVIOUS. */
+static HRESULT dp1_enum(IDirectPlay *This, int what, DWORD arg, LPVOID cb, LPVOID ctx,
+                        DWORD flags) {
+  dp_object *dp = ((dp_if1 *)This)->dp;
+  IDirectPlay4 *a = dp1_ansi(This);
+  dp1_enum_ctx e;
+  GUID *inst = NULL;
+  if (!cb)
+    return DPERR_INVALIDPARAMS;
+  e.cb = (LPDPENUMPLAYERSCALLBACK)cb;
+  e.ctx = ctx;
+  if (flags & (DPENUMPLAYERS_SESSION | DPENUMPLAYERS_PREVIOUS)) {
+    flags = (flags & ~(DWORD)DPENUMPLAYERS_PREVIOUS) | DPENUMPLAYERS_SESSION;
+    if (what != 2) {
+      inst = dp1_session_guid(dp, arg);
+      if (!inst)
+        return DPERR_INVALIDPARAMS;
+    }
+  }
+  switch (what) {
+  case 0:
+    return a->lpVtbl->EnumPlayers(a, inst, dp1_enum_one, &e, flags);
+  case 1:
+    return a->lpVtbl->EnumGroups(a, inst, dp1_enum_one, &e, flags);
+  default:
+    return a->lpVtbl->EnumGroupPlayers(a, (DPID)arg, inst, dp1_enum_one, &e, flags);
+  }
+}
+
+/* IDirectPlay::EnumGroupPlayers. */
+static HRESULT STDMETHODCALLTYPE dp1_EnumGroupPlayers(IDirectPlay *This, DPID group, LPVOID cb,
+                                                      LPVOID ctx, DWORD flags) {
+  return dp1_enum(This, 2, group, cb, ctx, flags);
+}
+
+/* IDirectPlay::EnumGroups. */
+static HRESULT STDMETHODCALLTYPE dp1_EnumGroups(IDirectPlay *This, DWORD session, LPVOID cb,
+                                                LPVOID ctx, DWORD flags) {
+  return dp1_enum(This, 1, session, cb, ctx, flags);
+}
+
+/* IDirectPlay::EnumPlayers. */
+static HRESULT STDMETHODCALLTYPE dp1_EnumPlayers(IDirectPlay *This, DWORD session, LPVOID cb,
+                                                 LPVOID ctx, DWORD flags) {
+  return dp1_enum(This, 0, session, cb, ctx, flags);
+}
+
+/* The callback of DirectPlay 1 for EnumSessions. */
+typedef struct dp1_sess_ctx {
+  dp_object *dp;
+  LPDPENUMSESSIONSCALLBACK cb;
+  LPVOID ctx;
+} dp1_sess_ctx;
+
+/* Calls the callback of DirectPlay 1 with a DPSESSIONDESC. */
+static BOOL FAR PASCAL dp1_sess_one(LPCDPSESSIONDESC2 sd, LPDWORD timeout, DWORD flags,
+                                    LPVOID ctx) {
+  dp1_sess_ctx *e = (dp1_sess_ctx *)ctx;
+  DPSESSIONDESC d;
+  if (!sd)
+    return e->cb(NULL, e->ctx, timeout, flags);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.guidSession = sd->guidApplication;
+  d.dwSession = dp1_session_id(e->dp, &sd->guidInstance);
+  d.dwMaxPlayers = sd->dwMaxPlayers;
+  d.dwCurrentPlayers = sd->dwCurrentPlayers;
+  d.dwFlags = sd->dwFlags;
+  dp1_strfield(d.szSessionName, sd->SGFX_U1 lpszSessionNameA, sizeof(d.szSessionName));
+  d.dwUser1 = sd->dwUser1;
+  d.dwUser2 = sd->dwUser2;
+  d.dwUser3 = sd->dwUser3;
+  d.dwUser4 = sd->dwUser4;
+  return e->cb(&d, e->ctx, timeout, flags);
+}
+
+/* IDirectPlay::EnumSessions. desc gives the application GUID
+ * (guidSession) and the password. */
+static HRESULT STDMETHODCALLTYPE dp1_EnumSessions(IDirectPlay *This, LPVOID desc, DWORD timeout,
+                                                  LPVOID cb, LPVOID ctx, DWORD flags) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  LPDPSESSIONDESC d = (LPDPSESSIONDESC)desc;
+  DPSESSIONDESC2 sd;
+  dp1_sess_ctx e;
+  char pw[DPPASSWORDLEN + 1];
+  if (!d || d->dwSize != sizeof(DPSESSIONDESC) || !cb)
+    return DPERR_INVALIDPARAMS;
+  memset(&sd, 0, sizeof(sd));
+  sd.dwSize = sizeof(sd);
+  sd.guidApplication = d->guidSession;
+  memcpy(pw, d->szPassword, DPPASSWORDLEN);
+  pw[DPPASSWORDLEN] = 0;
+  sd.SGFX_U2 lpszPasswordA = pw[0] ? pw : NULL;
+  e.dp = ((dp_if1 *)This)->dp;
+  e.cb = (LPDPENUMSESSIONSCALLBACK)cb;
+  e.ctx = ctx;
+  /* PREVIOUS is the list of the last enumeration: a time of 1 ms only
+   * reports the sessions that are known. */
+  flags &= ~(DWORD)DPENUMSESSIONS_PREVIOUS;
+  if (pw[0])
+    flags |= DPENUMSESSIONS_PASSWORDREQUIRED;
+  return a->lpVtbl->EnumSessions(a, &sd, timeout, dp1_sess_one, &e, flags);
+}
+
+/* IDirectPlay::GetCaps. A DPCAPS of DirectPlay 1 can be shorter. */
+static HRESULT dp1_caps(IDirectPlay *This, DPID player, LPDPCAPS caps) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPCAPS c;
+  HRESULT hr;
+  if (!caps || caps->dwSize < 7 * sizeof(DWORD) || caps->dwSize > sizeof(DPCAPS))
+    return DPERR_INVALIDPARAMS;
+  memset(&c, 0, sizeof(c));
+  c.dwSize = sizeof(c);
+  hr = player ? a->lpVtbl->GetPlayerCaps(a, player, &c, 0) : a->lpVtbl->GetCaps(a, &c, 0);
+  if (SUCCEEDED(hr)) {
+    DWORD n = caps->dwSize;
+    memcpy(caps, &c, (size_t)n);
+    caps->dwSize = n;
+  }
+  return hr;
 }
 
 /* IDirectPlay::GetCaps. */
-static HRESULT STDMETHODCALLTYPE dp1_GetCaps(IDirectPlay *This, LPDPCAPS a) {
-  (void)This, (void)a;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_GetCaps(IDirectPlay *This, LPDPCAPS caps) {
+  return dp1_caps(This, 0, caps);
 }
 
 /* IDirectPlay::GetMessageCount. */
-static HRESULT STDMETHODCALLTYPE dp1_GetMessageCount(IDirectPlay *This, DPID a, LPDWORD b) {
-  (void)This, (void)a, (void)b;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_GetMessageCount(IDirectPlay *This, DPID player,
+                                                     LPDWORD count) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->GetMessageCount(a, player, count);
 }
 
 /* IDirectPlay::GetPlayerCaps. */
-static HRESULT STDMETHODCALLTYPE dp1_GetPlayerCaps(IDirectPlay *This, DPID a, LPDPCAPS b) {
-  (void)This, (void)a, (void)b;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_GetPlayerCaps(IDirectPlay *This, DPID player, LPDPCAPS caps) {
+  if (!player)
+    return DPERR_INVALIDPLAYER;
+  return dp1_caps(This, player, caps);
+}
+
+/* Copies a name to a buffer of DirectPlay 1. *len is the size of the
+ * buffer, and then the size of the name with its 0. Gives 1 when the
+ * buffer is too small. */
+static int dp1_copy_name(const char *s, LPSTR out, LPDWORD len) {
+  DWORD need = (DWORD)(s ? strlen(s) : 0) + 1;
+  int small = !out || *len < need;
+  if (!small) {
+    if (s)
+      memcpy(out, s, (size_t)need);
+    else
+      out[0] = 0;
+  }
+  *len = need;
+  return small;
 }
 
 /* IDirectPlay::GetPlayerName. */
-static HRESULT STDMETHODCALLTYPE dp1_GetPlayerName(IDirectPlay *This, DPID a, LPSTR b, LPDWORD c,
-                                                   LPSTR d, LPDWORD e) {
-  (void)This, (void)a, (void)b, (void)c, (void)d, (void)e;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_GetPlayerName(IDirectPlay *This, DPID player, LPSTR friendly,
+                                                   LPDWORD flen, LPSTR formal, LPDWORD forlen) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPNAME *n;
+  DWORD size = 0;
+  HRESULT hr;
+  int small;
+  if (!flen || !forlen)
+    return DPERR_INVALIDPARAMS;
+  hr = a->lpVtbl->GetPlayerName(a, player, NULL, &size);
+  if (hr != DPERR_BUFFERTOOSMALL)
+    return hr;
+  n = (DPNAME *)malloc((size_t)size);
+  if (!n)
+    return DPERR_OUTOFMEMORY;
+  hr = a->lpVtbl->GetPlayerName(a, player, n, &size);
+  if (SUCCEEDED(hr)) {
+    small = dp1_copy_name(n->SGFX_U1 lpszShortNameA, friendly, flen);
+    small |= dp1_copy_name(n->SGFX_U2 lpszLongNameA, formal, forlen);
+    if (small)
+      hr = DPERR_BUFFERTOOSMALL;
+  }
+  free(n);
+  return hr;
 }
 
 /* IDirectPlay::Initialize. */
@@ -615,63 +864,82 @@ static HRESULT STDMETHODCALLTYPE dp1_Initialize(IDirectPlay *This, LPGUID a) {
   return DPERR_ALREADYINITIALIZED;
 }
 
-/* IDirectPlay::Open. */
-static HRESULT STDMETHODCALLTYPE dp1_Open(IDirectPlay *This, LPVOID a) {
-  (void)This, (void)a;
-  return DPERR_UNSUPPORTED;
+/* IDirectPlay::Open. DPOPEN_OPENSESSION joins the session dwSession of
+ * EnumSessions. DPOPEN_CREATESESSION makes a session for the
+ * application guidSession. */
+static HRESULT STDMETHODCALLTYPE dp1_Open(IDirectPlay *This, LPVOID desc) {
+  dp_object *dp = ((dp_if1 *)This)->dp;
+  IDirectPlay4 *a = dp1_ansi(This);
+  LPDPSESSIONDESC d = (LPDPSESSIONDESC)desc;
+  DPSESSIONDESC2 sd;
+  char name[DPSESSIONNAMELEN + 1], pw[DPPASSWORDLEN + 1];
+  DWORD mode;
+  if (!d || d->dwSize != sizeof(DPSESSIONDESC))
+    return DPERR_INVALIDPARAMS;
+  mode = d->dwFlags & (DPOPEN_OPENSESSION | DPOPEN_CREATESESSION);
+  if (mode != DPOPEN_OPENSESSION && mode != DPOPEN_CREATESESSION)
+    return DPERR_INVALIDFLAGS;
+  memcpy(name, d->szSessionName, DPSESSIONNAMELEN);
+  name[DPSESSIONNAMELEN] = 0;
+  memcpy(pw, d->szPassword, DPPASSWORDLEN);
+  pw[DPPASSWORDLEN] = 0;
+  memset(&sd, 0, sizeof(sd));
+  sd.dwSize = sizeof(sd);
+  sd.guidApplication = d->guidSession;
+  sd.SGFX_U2 lpszPasswordA = pw[0] ? pw : NULL;
+  if (mode == DPOPEN_OPENSESSION) {
+    GUID *inst = dp1_session_guid(dp, d->dwSession);
+    if (!inst)
+      return DPERR_INVALIDPARAMS;
+    sd.guidInstance = *inst;
+    return a->lpVtbl->Open(a, &sd, DPOPEN_JOIN);
+  }
+  sd.dwMaxPlayers = d->dwMaxPlayers;
+  sd.SGFX_U1 lpszSessionNameA = name;
+  sd.dwUser1 = d->dwUser1;
+  sd.dwUser2 = d->dwUser2;
+  sd.dwUser3 = d->dwUser3;
+  sd.dwUser4 = d->dwUser4;
+  return a->lpVtbl->Open(a, &sd, DPOPEN_CREATE);
 }
 
 /* IDirectPlay::Receive. */
-static HRESULT STDMETHODCALLTYPE dp1_Receive(IDirectPlay *This, LPDPID a, LPDPID b, DWORD c,
-                                             LPVOID d, LPDWORD e) {
-  (void)This, (void)a, (void)b, (void)c, (void)d, (void)e;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_Receive(IDirectPlay *This, LPDPID from, LPDPID to,
+                                             DWORD flags, LPVOID data, LPDWORD size) {
+  dp_enter();
+  return dp_leave(dpm_receive1(((dp_if1 *)This)->dp, from, to, flags, data, size));
 }
 
-/* IDirectPlay::SaveSession. */
+/* IDirectPlay::SaveSession: the original does not implement it too. */
 static HRESULT STDMETHODCALLTYPE dp1_SaveSession(IDirectPlay *This, LPSTR a) {
   (void)This, (void)a;
   return DPERR_UNSUPPORTED;
 }
 
 /* IDirectPlay::Send. */
-static HRESULT STDMETHODCALLTYPE dp1_Send(IDirectPlay *This, DPID a, DPID b, DWORD c, LPVOID d,
-                                          DWORD e) {
-  (void)This, (void)a, (void)b, (void)c, (void)d, (void)e;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_Send(IDirectPlay *This, DPID from, DPID to, DWORD flags,
+                                          LPVOID data, DWORD size) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  return a->lpVtbl->Send(a, from, to, flags, data, size);
 }
 
 /* IDirectPlay::SetPlayerName. */
-static HRESULT STDMETHODCALLTYPE dp1_SetPlayerName(IDirectPlay *This, DPID a, LPSTR b, LPSTR c) {
-  (void)This, (void)a, (void)b, (void)c;
-  return DPERR_UNSUPPORTED;
+static HRESULT STDMETHODCALLTYPE dp1_SetPlayerName(IDirectPlay *This, DPID player, LPSTR friendly,
+                                                   LPSTR formal) {
+  IDirectPlay4 *a = dp1_ansi(This);
+  DPNAME n;
+  dp1_name(&n, friendly, formal);
+  return a->lpVtbl->SetPlayerName(a, player, &n, DPSET_REMOTE);
 }
 
-const IDirectPlayVtbl dp_vtbl1 = {dp1_QueryInterface,
-                                  dp1_AddRef,
-                                  dp1_Release,
-                                  dp1_2,
-                                  dp1_0,
-                                  dp1_CreatePlayer,
-                                  dp1_CreateGroup,
-                                  dp1_2,
-                                  dp1_1,
-                                  dp1_1,
-                                  dp1_EnableNewPlayers,
-                                  dp1_Enum,
-                                  dp1_Enum,
-                                  dp1_Enum,
-                                  dp1_EnumSessions,
-                                  dp1_GetCaps,
-                                  dp1_GetMessageCount,
-                                  dp1_GetPlayerCaps,
-                                  dp1_GetPlayerName,
-                                  dp1_Initialize,
-                                  dp1_Open,
-                                  dp1_Receive,
-                                  dp1_SaveSession,
-                                  dp1_Send,
-                                  dp1_SetPlayerName};
+const IDirectPlayVtbl dp_vtbl1 = {
+    dp1_QueryInterface,  dp1_AddRef,          dp1_Release,          dp1_AddPlayerToGroup,
+    dp1_Close,           dp1_CreatePlayer,    dp1_CreateGroup,      dp1_DeletePlayerFromGroup,
+    dp1_DestroyPlayer,   dp1_DestroyGroup,    dp1_EnableNewPlayers, dp1_EnumGroupPlayers,
+    dp1_EnumGroups,      dp1_EnumPlayers,     dp1_EnumSessions,     dp1_GetCaps,
+    dp1_GetMessageCount, dp1_GetPlayerCaps,   dp1_GetPlayerName,    dp1_Initialize,
+    dp1_Open,            dp1_Receive,         dp1_SaveSession,      dp1_Send,
+    dp1_SetPlayerName};
 
 /* The methods of IDirectPlay2, IDirectPlay3 and IDirectPlay4. */
 

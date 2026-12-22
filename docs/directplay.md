@@ -12,7 +12,7 @@ softgfx programs.
 
 | Interface | Version | Notes |
 | --- | --- | --- |
-| `IDirectPlay` | DirectX 1 | `DirectPlayCreate` gives it. Only `QueryInterface`, `AddRef` and `Release` operate. The other methods give `DPERR_UNSUPPORTED`. |
+| `IDirectPlay` | DirectX 1 | `DirectPlayCreate` gives it. Refer to [DirectPlay 1](#directplay-1). |
 | `IDirectPlay2`, `IDirectPlay2A` | DirectX 3 | Sessions, players, groups and messages |
 | `IDirectPlay3`, `IDirectPlay3A` | DirectX 5 | Groups in groups, connections, chat, staging areas |
 | `IDirectPlay4`, `IDirectPlay4A` | DirectX 6 | Group owners, `SendEx`, the message queue |
@@ -215,14 +215,61 @@ give `DPERR_NOTLOBBIED`. `RunApplication` gives
 `DPERR_UNKNOWNAPPLICATION`. `RegisterApplication` and
 `UnregisterApplication` give `DP_OK` and do nothing.
 
+## Players of a remote session
+
+`EnumPlayers`, `EnumGroups`, `EnumGroupPlayers` and
+`EnumGroupsInGroup` with `DPENUMPLAYERS_SESSION` give the players and
+the groups of a session that `EnumSessions` found. The object must not
+be in a session.
+
+- The object asks the host of the session for its list. The list comes
+  in parts of one datagram. The object asks for each part again until
+  it comes. When a part does not come in 1.5 seconds, the method gives
+  `DPERR_TIMEOUT`.
+- The instance GUID must be the GUID of a session of the last
+  `EnumSessions`. An other GUID gives `DPERR_NOSESSIONS`.
+- The request has the password of the last `EnumSessions`. A session
+  with a password answers only with the correct password.
+- The list does not have hidden groups (`DPGROUP_HIDDEN`).
+- Each player and group has the flag `DPENUMPLAYERS_REMOTE`. The
+  filters `DPENUMPLAYERS_SPECTATOR`, `DPENUMPLAYERS_SERVERPLAYER` and
+  `DPENUMGROUPS_STAGINGAREA` operate. `DPENUMPLAYERS_LOCAL` gives no
+  players.
+
+## DirectPlay 1
+
+`IDirectPlay` operates on the same object as the later interfaces. Its
+strings are ANSI strings.
+
+| Method | Notes |
+| --- | --- |
+| `EnumSessions` | `guidSession` of the description is the application GUID. Each session gets a number in `dwSession`. The number stays the same while the object exists. The callback gets no password. |
+| `Open` | `DPOPEN_OPENSESSION` joins the session `dwSession`. `DPOPEN_CREATESESSION` makes a session for the application `guidSession`. |
+| `EnumPlayers`, `EnumGroups` | The first argument is the `dwSession` of a session for `DPENUMPLAYERS_SESSION` or `DPENUMPLAYERS_PREVIOUS`. Both give the players of that session. |
+| `CreatePlayer`, `CreateGroup`, `SetPlayerName` | The friendly name is the short name. The formal name is the long name. `CreatePlayer` reads the event from its pointer. |
+| `GetPlayerName` | Each length gives the size of the buffer. After the call, it gives the size of the name with its 0. A buffer that is too small gives `DPERR_BUFFERTOOSMALL`. |
+| `GetCaps`, `GetPlayerCaps` | A `DPCAPS` of DirectPlay 1 (7 values) or of a later version |
+| `EnableNewPlayers` | The host sets or clears `DPSESSION_NEWPLAYERSDISABLED` |
+| `SaveSession` | `DPERR_UNSUPPORTED`. The original also does not do it. |
+| The other methods | As the methods of `IDirectPlay2A` |
+
+`Receive` gives the system messages in the form of DirectPlay 1:
+
+| Message | Structure |
+| --- | --- |
+| `DPSYS_ADDPLAYER` (a new player or group) | `DPMSG_ADDPLAYER`. The names are cut to 19 and 51 characters. |
+| `DPSYS_DELETEPLAYER` (a player or group goes) | `DPMSG_DELETEPLAYER` |
+| `DPSYS_ADDPLAYERTOGROUP`, `DPSYS_DELETEPLAYERFROMGRP` | `DPMSG_GROUPADD`, `DPMSG_GROUPDELETE` |
+| `DPSYS_SESSIONLOST` | `DPMSG_GENERIC` |
+
+`Receive` removes the other system messages, because DirectPlay 1 does
+not have them.
+
 ## Limits
 
 - On DOS, the IP stack does not fragment IP packets and does not
   assemble fragments. A datagram of DirectPlay fits in one Ethernet
   frame. The stack does not renew the DHCP lease.
-- `EnumPlayers` and `EnumGroups` with `DPENUMPLAYERS_SESSION` (the
-  players of a session that the program did not join) give
-  `DPERR_UNSUPPORTED`.
 - `GetPlayerAddress` gives only `DPAID_TotalSize` and
   `DPAID_ServiceProvider`.
 - `CoCreateInstance` with `CLSID_DirectPlay` is not available. Use

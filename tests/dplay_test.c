@@ -920,6 +920,258 @@ static void test_pktdrv(void) {
 }
 #endif
 
+/* The players of an enumeration callback. */
+typedef struct seen {
+  int n, groups;
+  DWORD flags;
+  char names[128];
+} seen;
+
+/* Records one player or group of an enumeration of IDirectPlay4. */
+static BOOL FAR PASCAL on_player(DPID id, DWORD type, LPCDPNAME name, DWORD flags, LPVOID ctx) {
+  seen *s = (seen *)ctx;
+  (void)id;
+  if (type == DPPLAYERTYPE_GROUP)
+    s->groups++;
+  else
+    s->n++;
+  s->flags |= flags;
+  if (name && name->lpszShortNameA && strlen(s->names) + strlen(name->lpszShortNameA) + 2 <
+                                          sizeof(s->names)) {
+    strcat(s->names, name->lpszShortNameA);
+    strcat(s->names, ",");
+  }
+  return TRUE;
+}
+
+/* Records one player of an enumeration of IDirectPlay. */
+static BOOL FAR PASCAL on_player1(DPID id, LPSTR friendly, LPSTR formal, DWORD flags, LPVOID ctx) {
+  seen *s = (seen *)ctx;
+  (void)id;
+  (void)formal;
+  s->n++;
+  s->flags |= flags;
+  if (friendly && strlen(s->names) + strlen(friendly) + 2 < sizeof(s->names)) {
+    strcat(s->names, friendly);
+    strcat(s->names, ",");
+  }
+  return TRUE;
+}
+
+/* The results of EnumSessions of IDirectPlay. */
+typedef struct found1 {
+  int n, timeouts;
+  DWORD session, current;
+  char name[DPSESSIONNAMELEN];
+} found1;
+
+/* Records the sessions of EnumSessions of IDirectPlay. */
+static BOOL FAR PASCAL on_session1(LPDPSESSIONDESC sd, LPVOID ctx, LPDWORD timeout, DWORD flags) {
+  found1 *f = (found1 *)ctx;
+  (void)timeout;
+  if (flags & DPESC_TIMEDOUT) {
+    f->timeouts++;
+    return FALSE;
+  }
+  CHECK(sd->dwSize == sizeof(DPSESSIONDESC) && same_guid(&sd->guidSession, &app_guid));
+  f->n++;
+  f->session = sd->dwSession;
+  f->current = sd->dwCurrentPlayers;
+  memcpy(f->name, sd->szSessionName, sizeof(f->name));
+  return TRUE;
+}
+
+/* Tests the players of a remote session (DPENUMPLAYERS_SESSION) and the
+ * interface of DirectPlay 1. */
+static void test_v1(const GUID *sp) {
+  LPDIRECTPLAY4A host = make_dp(sp), look = make_dp(sp);
+  LPDIRECTPLAY cli = NULL;
+  DPSESSIONDESC2 sd;
+  DPSESSIONDESC d1;
+  DPNAME gn;
+  found f;
+  found1 f1;
+  seen s;
+  DPID hp, hp2, grp, cp = 0, from, to;
+  unsigned char buf[256];
+  char fr[32], fo[32];
+  DWORD size, flen, forlen, count;
+  DPCAPS caps;
+  HANDLE noev = 0;
+  int i;
+  if (!host || !look)
+    return;
+  CHECK(DirectPlayCreate((LPGUID)sp, &cli, NULL) == DP_OK);
+  if (!cli)
+    return;
+  /* The host has two players and a group with one of them. */
+  make_desc(&sd, "remote list", NULL, 64);
+  CHECK(IDirectPlay4_Open(host, &sd, DPOPEN_CREATE) == DP_OK);
+  hp = make_player(host, "alpha", 0, 0);
+  hp2 = make_player(host, "beta", 0, DPPLAYER_SPECTATOR);
+  memset(&gn, 0, sizeof(gn));
+  gn.dwSize = sizeof(gn);
+  gn.lpszShortNameA = (LPSTR) "team";
+  CHECK(IDirectPlay4_CreateGroup(host, &grp, &gn, NULL, 0, 0) == DP_OK);
+  CHECK(IDirectPlay4_AddPlayerToGroup(host, grp, hp2) == DP_OK);
+
+  /* An object out of the session lists the players of the session. */
+  f = find_sessions(look, NULL, 0);
+  CHECK(f.n == 1);
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay4_EnumPlayers(look, &f.instance, on_player, &s, DPENUMPLAYERS_SESSION) ==
+        DP_OK);
+  CHECK(s.n == 2 && s.groups == 0 && strcmp(s.names, "alpha,beta,") == 0);
+  CHECK((s.flags & DPENUMPLAYERS_REMOTE) && !(s.flags & DPENUMPLAYERS_LOCAL));
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay4_EnumPlayers(look, &f.instance, on_player, &s,
+                                 DPENUMPLAYERS_SESSION | DPENUMPLAYERS_SPECTATOR) == DP_OK);
+  CHECK(s.n == 1 && strcmp(s.names, "beta,") == 0);
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay4_EnumGroups(look, &f.instance, on_player, &s, DPENUMGROUPS_SESSION) == DP_OK);
+  CHECK(s.groups == 1 && strcmp(s.names, "team,") == 0);
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay4_EnumGroupPlayers(look, grp, &f.instance, on_player, &s,
+                                      DPENUMPLAYERS_SESSION) == DP_OK);
+  CHECK(s.n == 1 && strcmp(s.names, "beta,") == 0);
+  CHECK(IDirectPlay4_EnumGroupPlayers(look, 12345, &f.instance, on_player, &s,
+                                      DPENUMPLAYERS_SESSION) == DPERR_INVALIDGROUP);
+  {
+    GUID other = app_guid;
+    other.Data1++;
+    CHECK(IDirectPlay4_EnumPlayers(look, &other, on_player, &s, DPENUMPLAYERS_SESSION) ==
+          DPERR_NOSESSIONS);
+  }
+
+  /* DirectPlay 1: find the session, join it, make a player. */
+  memset(&d1, 0, sizeof(d1));
+  d1.dwSize = sizeof(d1);
+  d1.guidSession = app_guid;
+  memset(&f1, 0, sizeof(f1));
+  CHECK(IDirectPlay_EnumSessions(cli, &d1, 250, (LPVOID)on_session1, &f1, 0) == DP_OK);
+  CHECK(f1.n == 1 && f1.timeouts == 1 && f1.session != 0 && f1.current == 2);
+  CHECK(strcmp(f1.name, "remote list") == 0);
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay_EnumPlayers(cli, f1.session, (LPVOID)on_player1, &s, DPENUMPLAYERS_PREVIOUS) ==
+        DP_OK);
+  CHECK(s.n == 2);
+  d1.dwFlags = DPOPEN_OPENSESSION;
+  d1.dwSession = f1.session;
+  CHECK(IDirectPlay_Open(cli, &d1) == DP_OK);
+  CHECK(IDirectPlay_CreatePlayer(cli, &cp, (LPSTR) "gamma", (LPSTR) "Gamma Player", &noev) ==
+        DP_OK);
+  CHECK(cp != 0);
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay_EnumPlayers(cli, 0, (LPVOID)on_player1, &s, 0) == DP_OK);
+  CHECK(s.n == 3);
+  flen = 2;
+  forlen = sizeof(fo);
+  CHECK(IDirectPlay_GetPlayerName(cli, hp, fr, &flen, fo, &forlen) == DPERR_BUFFERTOOSMALL);
+  CHECK(flen == 6);
+  flen = sizeof(fr);
+  CHECK(IDirectPlay_GetPlayerName(cli, hp, fr, &flen, fo, &forlen) == DP_OK);
+  CHECK(strcmp(fr, "alpha") == 0 && strcmp(fo, "long name") == 0);
+  memset(&caps, 0, sizeof(caps));
+  caps.dwSize = 7 * sizeof(DWORD); /* the DPCAPS of DirectPlay 1 */
+  CHECK(IDirectPlay_GetCaps(cli, &caps) == DP_OK);
+  CHECK(caps.dwSize == 7 * sizeof(DWORD) && caps.dwMaxBufferSize != 0);
+
+  /* The host gets the new player as a CREATEPLAYERORGROUP message. The
+   * DirectPlay 1 client gets the old forms of the messages. */
+  CHECK(recv_sys(host, hp, buf, sizeof(buf)) == DPSYS_CREATEPLAYERORGROUP);
+  CHECK(IDirectPlay4_AddPlayerToGroup(host, grp, hp) == DP_OK);
+  {
+    int got_add = 0;
+    for (i = 0; i < 2000 && !got_add; i++) {
+      size = sizeof(buf);
+      from = 0;
+      to = cp;
+      if (IDirectPlay_Receive(cli, &from, &to, DPRECEIVE_TOPLAYER, buf, &size) == DP_OK &&
+          from == DPID_SYSMSG && ((DPMSG_GENERIC *)buf)->dwType == DPSYS_ADDPLAYERTOGROUP) {
+        DPMSG_GROUPADD *m = (DPMSG_GROUPADD *)buf;
+        CHECK(size == sizeof(DPMSG_GROUPADD) && m->dpIdGroup == grp && m->dpIdPlayer == hp);
+        got_add = 1;
+      }
+      pump();
+      dp_sleep();
+    }
+    CHECK(got_add);
+  }
+  /* Data in the two directions. */
+  CHECK(IDirectPlay_Send(cli, cp, hp, DPSEND_GUARANTEED, (LPVOID) "v1", 3) == DP_OK);
+  size = sizeof(buf);
+  CHECK(recv_wait(host, hp, &from, buf, &size) == DP_OK);
+  CHECK(from == cp && size == 3 && strcmp((char *)buf, "v1") == 0);
+  CHECK(IDirectPlay4_Send(host, hp, cp, DPSEND_GUARANTEED, (LPVOID) "back", 5) == DP_OK);
+  WAIT_FOR(IDirectPlay_GetMessageCount(cli, cp, &count) == DP_OK && count >= 1);
+  size = sizeof(buf);
+  from = 0;
+  to = cp;
+  CHECK(IDirectPlay_Receive(cli, &from, &to, DPRECEIVE_TOPLAYER | DPRECEIVE_FROMPLAYER, buf,
+                            &size) != DPERR_INVALIDPARAMS);
+  /* A new player of the host comes as DPMSG_ADDPLAYER. */
+  drain(host);
+  {
+    DPID late = make_player(host, "delta", 0, 0);
+    int got = 0;
+    for (i = 0; i < 2000 && !got; i++) {
+      size = sizeof(buf);
+      to = cp;
+      if (IDirectPlay_Receive(cli, &from, &to, DPRECEIVE_TOPLAYER, buf, &size) == DP_OK &&
+          from == DPID_SYSMSG && ((DPMSG_GENERIC *)buf)->dwType == DPSYS_ADDPLAYER) {
+        DPMSG_ADDPLAYER *m = (DPMSG_ADDPLAYER *)buf;
+        CHECK(size == sizeof(DPMSG_ADDPLAYER) && m->dpId == late);
+        CHECK(strcmp(m->szShortName, "delta") == 0 && strcmp(m->szLongName, "long name") == 0);
+        CHECK(m->dwPlayerType == DPPLAYERTYPE_PLAYER && m->dwCurrentPlayers == 4);
+        got = 1;
+      }
+      pump();
+      dp_sleep();
+    }
+    CHECK(got);
+  }
+  /* EnableNewPlayers on the host changes the session flags. */
+  {
+    LPDIRECTPLAY h1 = NULL;
+    CHECK(IDirectPlay4_QueryInterface(host, &IID_IDirectPlay, (LPVOID *)&h1) == DP_OK);
+    if (h1) {
+      DPSESSIONDESC2 *cur = (DPSESSIONDESC2 *)buf;
+      CHECK(IDirectPlay_EnableNewPlayers(h1, FALSE) == DP_OK);
+      size = sizeof(buf);
+      CHECK(IDirectPlay4_GetSessionDesc(host, cur, &size) == DP_OK);
+      CHECK(cur->dwFlags & DPSESSION_NEWPLAYERSDISABLED);
+      CHECK(IDirectPlay_EnableNewPlayers(h1, TRUE) == DP_OK);
+      IDirectPlay_Release(h1);
+    }
+  }
+  /* A list longer than one datagram comes in parts. */
+  for (i = 0; i < 40; i++) {
+    DPNAME n;
+    DPID id;
+    char nm[48];
+    strcpy(nm, "a player with a long name for the list  ");
+    nm[38] = (char)('0' + i / 10);
+    nm[39] = (char)('0' + i % 10);
+    memset(&n, 0, sizeof(n));
+    n.dwSize = sizeof(n);
+    n.lpszShortNameA = nm;
+    n.lpszLongNameA = nm;
+    CHECK(IDirectPlay4_CreatePlayer(host, &id, &n, 0, NULL, 0, 0) == DP_OK);
+  }
+  memset(&s, 0, sizeof(s));
+  CHECK(IDirectPlay4_EnumPlayers(look, &f.instance, on_player, &s, DPENUMPLAYERS_SESSION) ==
+        DP_OK);
+  CHECK(s.n == 44);
+  CHECK(IDirectPlay_SetPlayerName(cli, cp, (LPSTR) "gamma2", NULL) == DP_OK);
+  CHECK(IDirectPlay_DestroyPlayer(cli, cp) == DP_OK);
+  CHECK(IDirectPlay_Close(cli) == DP_OK);
+  (void)hp2;
+  IDirectPlay_Release(cli);
+  IDirectPlay4_Close(host);
+  IDirectPlay4_Release(look);
+  IDirectPlay4_Release(host);
+}
+
 int main(void) {
   unsigned char addr[128];
   test_lobby();
@@ -927,6 +1179,7 @@ int main(void) {
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 0);
   test_session(&DPSPGUID_SGFXLOOPBACK, NULL, 20);
   test_rules(&DPSPGUID_SGFXLOOPBACK);
+  test_v1(&DPSPGUID_SGFXLOOPBACK);
   test_pktdrv();
   /* TCP/IP on 127.0.0.1 with a port of the test. */
   if (tcpip_available() && make_tcp_addr(addr, sizeof(addr), "127.0.0.1", 47700))

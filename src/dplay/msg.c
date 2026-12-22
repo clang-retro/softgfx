@@ -530,3 +530,103 @@ HRESULT dpm_chat(dp_object *dp, int wide, DPID from, DPID to, LPDPCHAT chat) {
   free(text);
   return hr;
 }
+
+/* Gives the size of the DirectPlay 1 form of a system message, or 0
+ * when DirectPlay 1 has no form for its type. */
+static DWORD sys1_size(const dp_sys *s) {
+  switch (s->type) {
+  case DPSYS_CREATEPLAYERORGROUP:
+    return sizeof(DPMSG_ADDPLAYER);
+  case DPSYS_DESTROYPLAYERORGROUP:
+    return sizeof(DPMSG_DELETEPLAYER);
+  case DPSYS_ADDPLAYERTOGROUP:
+  case DPSYS_DELETEPLAYERFROMGROUP:
+    return sizeof(DPMSG_GROUPADD);
+  case DPSYS_SESSIONLOST:
+    return sizeof(DPMSG_GENERIC);
+  default:
+    return 0;
+  }
+}
+
+/* Copies the string s to a field of n bytes, cut and with a 0. */
+static void str1(char *out, const char *s, size_t n) {
+  size_t i = 0;
+  if (s)
+    for (; i + 1 < n && s[i]; i++)
+      out[i] = s[i];
+  memset(out + i, 0, n - i);
+}
+
+/* Writes the DirectPlay 1 form of a system message at out. */
+static void sys1_pack(const dp_sys *s, unsigned char *out) {
+  memset(out, 0, (size_t)sys1_size(s));
+  ((DPMSG_GENERIC *)(void *)out)->dwType = s->type;
+  switch (s->type) {
+  case DPSYS_CREATEPLAYERORGROUP: {
+    DPMSG_ADDPLAYER *m = (DPMSG_ADDPLAYER *)(void *)out;
+    m->dwPlayerType = s->ptype;
+    m->dpId = s->id;
+    str1(m->szLongName, s->lname, sizeof(m->szLongName));
+    str1(m->szShortName, s->sname, sizeof(m->szShortName));
+    m->dwCurrentPlayers = s->cur;
+    break;
+  }
+  case DPSYS_DESTROYPLAYERORGROUP:
+    ((DPMSG_DELETEPLAYER *)(void *)out)->dpId = s->id;
+    break;
+  case DPSYS_ADDPLAYERTOGROUP:
+  case DPSYS_DELETEPLAYERFROMGROUP:
+    ((DPMSG_GROUPADD *)(void *)out)->dpIdGroup = s->id;
+    ((DPMSG_GROUPADD *)(void *)out)->dpIdPlayer = s->id2;
+    break;
+  default:
+    break;
+  }
+}
+
+/* IDirectPlay::Receive. It is Receive of the ANSI interface, but a
+ * system message has its DirectPlay 1 form. The system messages that
+ * DirectPlay 1 does not have are removed from the queue. */
+HRESULT dpm_receive1(dp_object *dp, LPDPID from, LPDPID to, DWORD flags, LPVOID data,
+                     LPDWORD size) {
+  DWORD f = flags & (DPRECEIVE_TOPLAYER | DPRECEIVE_FROMPLAYER), need;
+  dp_msg *m, *next;
+  if (dp->state == DP_CLOSED)
+    return DPERR_INVALIDOBJECT;
+  if (flags & ~(DWORD)(DPRECEIVE_ALL | DPRECEIVE_TOPLAYER | DPRECEIVE_FROMPLAYER | DPRECEIVE_PEEK))
+    return DPERR_INVALIDFLAGS;
+  if (!size || (f & DPRECEIVE_TOPLAYER && !to) || (f & DPRECEIVE_FROMPLAYER && !from))
+    return DPERR_INVALIDPARAMS;
+  if (flags & DPRECEIVE_ALL)
+    f = 0;
+  for (m = dp->queue; m; m = next) {
+    next = m->next;
+    if (!msg_pass(m, from ? *from : 0, to ? *to : 0, f))
+      continue;
+    if (m->sys && !sys1_size((const dp_sys *)(void *)m->data)) {
+      unqueue(dp, m);
+      continue;
+    }
+    break;
+  }
+  if (!m)
+    return DPERR_NOMESSAGES;
+  need = m->sys ? sys1_size((const dp_sys *)(void *)m->data) : m->size;
+  if (!data || *size < need) {
+    *size = need;
+    return DPERR_BUFFERTOOSMALL;
+  }
+  if (m->sys)
+    sys1_pack((const dp_sys *)(void *)m->data, (unsigned char *)data);
+  else if (m->size)
+    memcpy(data, m->data, (size_t)m->size);
+  *size = need;
+  if (from)
+    *from = m->from;
+  if (to)
+    *to = m->to;
+  if (!(flags & DPRECEIVE_PEEK))
+    unqueue(dp, m);
+  return DP_OK;
+}

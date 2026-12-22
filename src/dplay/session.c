@@ -128,6 +128,199 @@ static void enum_record(dp_object *dp, const dp_addr *from, const unsigned char 
   f->seen = dp_ticks();
 }
 
+/* Releases the list of a remote session. */
+void dp_list_free(dp_object *dp) {
+  DWORD i;
+  for (i = 0; i < dp->list_n; i++) {
+    free(dp->list[i].sname);
+    free(dp->list[i].lname);
+  }
+  free(dp->list);
+  dp->list = NULL;
+  dp->list_n = dp->list_total = 0;
+}
+
+/* Writes one entry of the list. */
+static void list_put(dp_wr *w, int kind, DPID id, DPID id2, DWORD flags, DPID parent,
+                     const char *sname, const char *lname) {
+  dp_put8(w, (unsigned)kind);
+  dp_put32(w, id);
+  dp_put32(w, id2);
+  dp_put32(w, flags);
+  dp_put32(w, parent);
+  dp_putstr(w, sname);
+  dp_putstr(w, lname);
+}
+
+/* The host answers a request for its players, groups and links. The
+ * request has the instance, the password and the first entry. The reply
+ * has the instance, the count of all entries, the first entry, the
+ * count in this reply and the entries that fit in one datagram. Hidden
+ * groups and their links are not in the list. */
+static void list_reply(dp_object *dp, const dp_addr *from, const unsigned char *b, int len) {
+  dp_rd r;
+  GUID inst;
+  const char *pw;
+  DWORD start, total = 0, idx = 0, count = 0, count_pos;
+  dp_ent *e;
+  dp_lnk *l;
+  dp_wr w;
+  r.p = b;
+  r.len = (DWORD)len;
+  r.pos = 0;
+  r.err = 0;
+  dp_getguid(&r, &inst);
+  pw = dp_getstr(&r);
+  start = dp_get32(&r);
+  if (r.err || !dp_guid_equal(&inst, &dp->desc.instance))
+    return;
+  if (dp->desc.password && (!pw || strcmp(pw, dp->desc.password) != 0))
+    return;
+  for (e = dp->ents; e; e = e->next)
+    if (!(e->group && (e->flags & DPGROUP_HIDDEN)))
+      total++;
+  for (l = dp->lnks; l; l = l->next)
+    if (dp_group(dp, l->group) && !(dp_group(dp, l->group)->flags & DPGROUP_HIDDEN))
+      total++;
+  memset(&w, 0, sizeof(w));
+  dp_putguid(&w, &inst);
+  dp_put32(&w, total);
+  dp_put32(&w, start);
+  count_pos = w.len;
+  dp_put32(&w, 0);
+  /* Add entries from start while the datagram has space. */
+  for (e = dp->ents; e && !w.err; e = e->next) {
+    DWORD before = w.len;
+    if (e->group && (e->flags & DPGROUP_HIDDEN))
+      continue;
+    if (idx++ < start)
+      continue;
+    list_put(&w, e->group ? DP_R_GROUP : DP_R_PLAYER, e->id, 0, e->flags, e->parent, e->sname,
+             e->lname);
+    if (w.len > DP_MTU) {
+      w.len = before;
+      goto send;
+    }
+    count++;
+  }
+  for (l = dp->lnks; l && !w.err; l = l->next) {
+    DWORD before = w.len;
+    dp_ent *g = dp_group(dp, l->group);
+    if (!g || (g->flags & DPGROUP_HIDDEN))
+      continue;
+    if (idx++ < start)
+      continue;
+    list_put(&w, DP_R_LINK, l->group, l->member, (DWORD)l->is_group, 0, NULL, NULL);
+    if (w.len > DP_MTU) {
+      w.len = before;
+      break;
+    }
+    count++;
+  }
+send:
+  if (!w.err) {
+    w.p[count_pos] = (unsigned char)count;
+    w.p[count_pos + 1] = (unsigned char)(count >> 8);
+    w.p[count_pos + 2] = (unsigned char)(count >> 16);
+    w.p[count_pos + 3] = (unsigned char)(count >> 24);
+    dp_send_raw(dp, from, DP_T_LIST_REPLY, 0, w.p, (int)w.len);
+  }
+  dp_wr_free(&w);
+}
+
+/* Adds the entries of a reply to dp->list when the reply is the next
+ * part of the list that the object waits for. */
+static void list_record(dp_object *dp, const unsigned char *b, int len) {
+  dp_rd r;
+  GUID inst;
+  DWORD total, start, count, i;
+  dp_ritem *grown;
+  r.p = b;
+  r.len = (DWORD)len;
+  r.pos = 0;
+  r.err = 0;
+  dp_getguid(&r, &inst);
+  total = dp_get32(&r);
+  start = dp_get32(&r);
+  count = dp_get32(&r);
+  if (r.err || dp->list_done || !dp_guid_equal(&inst, &dp->list_instance) || start != dp->list_n ||
+      count > (DWORD)len || start + count > total)
+    return;
+  grown = (dp_ritem *)realloc(dp->list, sizeof(dp_ritem) * (size_t)(start + count + 1));
+  if (!grown)
+    return;
+  dp->list = grown;
+  dp->list_total = total;
+  for (i = 0; i < count; i++) {
+    dp_ritem *it = &dp->list[dp->list_n];
+    const char *sn, *ln;
+    it->kind = (int)dp_get8(&r);
+    it->id = dp_get32(&r);
+    it->id2 = dp_get32(&r);
+    it->flags = dp_get32(&r);
+    it->parent = dp_get32(&r);
+    sn = dp_getstr(&r);
+    ln = dp_getstr(&r);
+    if (r.err)
+      break;
+    it->sname = dp_strdup(sn);
+    it->lname = dp_strdup(ln);
+    dp->list_n++;
+  }
+  if (dp->list_n >= dp->list_total)
+    dp->list_done = 1;
+}
+
+/* Gets the list of a found session from its host. It sends a request
+ * for the next part again and again until the list is complete or the
+ * time of an enumeration passes. */
+HRESULT dp_list_fetch(dp_object *dp, const GUID *instance) {
+  dp_found *f;
+  unsigned long start, last = 0;
+  DWORD have = (DWORD)-1;
+  if (dp->state != DP_CLOSED)
+    return DPERR_INVALIDPARAMS;
+  for (f = dp->found; f; f = f->next)
+    if (dp_guid_equal(&f->desc.instance, instance))
+      break;
+  if (!f)
+    return DPERR_NOSESSIONS;
+  dp_list_free(dp);
+  dp->list_instance = *instance;
+  dp->list_done = 0;
+  start = dp_ticks();
+  while (!dp->list_done) {
+    unsigned long now = dp_ticks();
+    if (dp->list_n != have) {
+      /* New entries came: the time starts again for the next part. */
+      have = dp->list_n;
+      start = now;
+      last = 0;
+    }
+    if (now - start >= DP_ENUM_TIMEOUT_MS)
+      break;
+    if (!last || now - last >= DP_ENUM_RESEND_MS) {
+      dp_wr w;
+      memset(&w, 0, sizeof(w));
+      dp_putguid(&w, instance);
+      dp_putstr(&w, dp->enum_password);
+      dp_put32(&w, dp->list_n);
+      if (!w.err)
+        dp_send_raw(dp, &f->addr, DP_T_LIST_REQ, 0, w.p, (int)w.len);
+      dp_wr_free(&w);
+      last = now ? now : 1;
+    }
+    dp_pump_all();
+    if (!dp->list_done)
+      dp_sleep();
+  }
+  if (!dp->list_done) {
+    dp_list_free(dp);
+    return DPERR_TIMEOUT;
+  }
+  return DP_OK;
+}
+
 /* Sends a message to a peer. Gives 0 on success. */
 static int send_msg(dp_object *dp, dp_peer *p, dp_wr *w, int rel) {
   int r = -1;
@@ -222,6 +415,16 @@ void dp_pump(dp_object *dp) {
     if (t == DP_T_ENUM_REPLY) {
       if (dp->state == DP_CLOSED)
         enum_record(dp, &from, body, len);
+      continue;
+    }
+    if (t == DP_T_LIST_REQ) {
+      if (dp->state == DP_HOST)
+        list_reply(dp, &from, body, len);
+      continue;
+    }
+    if (t == DP_T_LIST_REPLY) {
+      if (dp->state == DP_CLOSED)
+        list_record(dp, body, len);
       continue;
     }
     p = find_peer(dp, &from, conn);
