@@ -428,6 +428,90 @@ static void test_null(void) {
   sgfx_mem_audio_config(1024, 0);
 }
 
+/* Tests DirectSound 8: IDirectSound8, IDirectSoundBuffer8, GetDeviceID,
+ * the rules of DSBCAPS_CTRLFX, and the mix through a Buffer8 pointer. */
+static void test_ds8(void) {
+  LPDIRECTSOUND8 ds8;
+  LPDIRECTSOUND ds;
+  LPDIRECTSOUNDBUFFER b, fxb, dup;
+  LPDIRECTSOUNDBUFFER8 b8, fx8;
+  LPDIRECTSOUND3DBUFFER8 b3d;
+  DSBUFFERDESC d;
+  DSEFFECTDESC fx;
+  WAVEFORMATEX f;
+  GUID id;
+  DWORD cert, res[2];
+  LPVOID obj;
+  long l, r;
+
+  CHECK(GetDeviceID(&DSDEVID_DefaultPlayback, &id) == DS_OK);
+  CHECK(GetDeviceID(&DSDEVID_DefaultCapture, &id) == DSERR_NODRIVER);
+  CHECK(DirectSoundCreate8(&DSDEVID_DefaultCapture, &ds8, NULL) == DSERR_NODRIVER);
+  CHECK(DirectSoundCreate8(&id, &ds8, NULL) == DS_OK);
+  CHECK(IDirectSound8_VerifyCertification(ds8, &cert) == DS_OK && cert == DS_UNCERTIFIED);
+  CHECK(IDirectSound8_QueryInterface(ds8, &IID_IDirectSound, (LPVOID *)&ds) == DS_OK);
+  CHECK(IDirectSound8_SetCooperativeLevel(ds8, NULL, DSSCL_PRIORITY) == DS_OK);
+
+  /* A buffer of DirectSound 8 gives IDirectSoundBuffer8. */
+  b = make_buffer(ds, DSBCAPS_CTRLVOLUME | DSBCAPS_CTRL3D, 8000, 22050, 16, 1);
+  CHECK(IDirectSoundBuffer_QueryInterface(b, &IID_IDirectSoundBuffer8, (LPVOID *)&b8) == DS_OK);
+  CHECK(IDirectSoundBuffer8_QueryInterface(b8, &IID_IDirectSound3DBuffer8, (LPVOID *)&b3d) ==
+        DS_OK);
+  IDirectSound3DBuffer_Release(b3d);
+  CHECK(IDirectSoundBuffer_Release(b) == 1);
+  CHECK(IDirectSoundBuffer8_SetFX(b8, 0, NULL, NULL) == DSERR_CONTROLUNAVAIL);
+  CHECK(IDirectSoundBuffer8_AcquireResources(b8, 0, 0, NULL) == DSERR_INVALIDCALL);
+  /* A Buffer8 pointer as an IDirectSoundBuffer pointer. */
+  CHECK(IDirectSound8_DuplicateSoundBuffer(ds8, (LPDIRECTSOUNDBUFFER)b8, &dup) == DS_OK);
+  fill16(dup, 8000);
+  CHECK(IDirectSoundBuffer8_Play(b8, 0, 0, DSBPLAY_LOOPING) == DS_OK);
+  restart(dup);
+  frame_at(100, &l, &r);
+  CHECK(l > 3000 && r > 3000);
+  IDirectSoundBuffer8_Stop(b8);
+  CHECK(IDirectSoundBuffer_Release(dup) == 0);
+  CHECK(IDirectSoundBuffer8_Release(b8) == 0);
+
+  /* DirectSound 8 has 3D sound for mono buffers only. */
+  set_format(&f, 22050, 16, 2);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwFlags = DSBCAPS_CTRL3D;
+  d.dwBufferBytes = 8000;
+  d.lpwfxFormat = &f;
+  CHECK(IDirectSound8_CreateSoundBuffer(ds8, &d, &b, NULL) == DSERR_INVALIDPARAM);
+
+  /* DSBCAPS_CTRLFX: 150 ms or more, not on DirectSound 7, no
+   * duplicates. */
+  d.dwFlags = DSBCAPS_CTRLFX | DSBCAPS_LOCDEFER;
+  d.dwBufferBytes = 22050 * 4 / 10;
+  CHECK(IDirectSound8_CreateSoundBuffer(ds8, &d, &fxb, NULL) == DSERR_BUFFERTOOSMALL);
+  d.dwBufferBytes = 22050 * 4 / 5;
+  CHECK(IDirectSound8_CreateSoundBuffer(ds8, &d, &fxb, NULL) == DS_OK);
+  CHECK(IDirectSound8_DuplicateSoundBuffer(ds8, fxb, &dup) == DSERR_INVALIDCALL);
+  CHECK(IDirectSoundBuffer_QueryInterface(fxb, &IID_IDirectSoundBuffer8, (LPVOID *)&fx8) == DS_OK);
+  CHECK(IDirectSoundBuffer_Release(fxb) == 1);
+  memset(&fx, 0, sizeof(fx));
+  fx.dwSize = sizeof(fx);
+  fx.guidDSFXClass = id; /* not an effect */
+  CHECK(IDirectSoundBuffer8_SetFX(fx8, 1, &fx, res) == DSERR_FXUNAVAILABLE);
+  CHECK(res[0] == DSFXR_UNKNOWN);
+  CHECK(IDirectSoundBuffer8_SetFX(fx8, 0, NULL, NULL) == DS_OK);
+  CHECK(IDirectSoundBuffer8_AcquireResources(fx8, 0, 0, res) == DS_OK);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(fx8, &GUID_All_Objects, 0, &IID_IDirectSoundBuffer8,
+                                            &obj) == DSERR_OBJECTNOTFOUND);
+  CHECK(IDirectSoundBuffer8_Release(fx8) == 0);
+
+  /* DirectSound 7 has no IDirectSound8 and no CTRLFX. */
+  CHECK(IDirectSound_Release(ds) == 1);
+  CHECK(IDirectSound8_Release(ds8) == 0);
+  CHECK(DirectSoundCreate(NULL, &ds, NULL) == DS_OK);
+  CHECK(IDirectSound_QueryInterface(ds, &IID_IDirectSound8, (LPVOID *)&ds8) == E_NOINTERFACE);
+  set_format(&f, 22050, 16, 2);
+  CHECK(IDirectSound_CreateSoundBuffer(ds, &d, &fxb, NULL) == DSERR_INVALIDPARAM);
+  CHECK(IDirectSound_Release(ds) == 0);
+}
+
 /* Runs the tests. */
 int main(void) {
   LPDIRECTSOUND ds;
@@ -442,5 +526,6 @@ int main(void) {
   test_primary(ds);
   CHECK(IDirectSound_Release(ds) == 0);
   test_null();
+  test_ds8();
   return DONE("dsound");
 }

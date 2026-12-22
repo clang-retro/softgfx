@@ -1,4 +1,4 @@
-/* device.c - IDirectInputDevice (1, 2 and 7) of softgfx: the system
+/* device.c - IDirectInputDevice (1, 2, 7 and 8) of softgfx: the system
  * keyboard, the system mouse and the joysticks.
  *
  * The input core (src/core/input.c) sends each change to dev_listen.
@@ -264,7 +264,7 @@ static LONG joy_scale(const di_device *d, int a, long raw) {
 }
 
 /* Adds an item to the buffer of a device. */
-static void buffer_add(di_device *d, DWORD ofs, DWORD data, unsigned long time) {
+static void buffer_add(di_device *d, DWORD ofs, DWORD data, unsigned long time, UINT_PTR app) {
   DIDEVICEOBJECTDATA *item;
   if (!d->buf_size)
     return;
@@ -279,6 +279,7 @@ static void buffer_add(di_device *d, DWORD ofs, DWORD data, unsigned long time) 
   item->dwData = data;
   item->dwTimeStamp = (DWORD)time;
   item->dwSequence = ++sequence;
+  item->uAppData = app;
   d->buf_count++;
 }
 
@@ -330,7 +331,7 @@ static void dev_listen(void *ctx, int kind, int unit, int index, long value, uns
     ofs = d->ofs ? d->ofs[o - d->objs] : -1;
     if (ofs < 0)
       continue;
-    buffer_add(d, (DWORD)ofs, data, time);
+    buffer_add(d, (DWORD)ofs, data, time, o->appdata);
     signal_event(d);
   }
 }
@@ -374,6 +375,13 @@ int di_device_of_guid(const GUID *g, int *unit) {
 static DWORD dev_type_value(int type, DWORD version) {
   if (version < 0x0500)
     return (DWORD)type;
+  if (version >= 0x0800) {
+    if (type == DIDEVTYPE_KEYBOARD)
+      return DI8DEVTYPE_KEYBOARD | (DI8DEVTYPEKEYBOARD_PCENH << 8);
+    if (type == DIDEVTYPE_MOUSE)
+      return DI8DEVTYPE_MOUSE | (DI8DEVTYPEMOUSE_TRADITIONAL << 8);
+    return DI8DEVTYPE_JOYSTICK | (DI8DEVTYPEJOYSTICK_STANDARD << 8);
+  }
   if (type == DIDEVTYPE_KEYBOARD)
     return DIDEVTYPE_KEYBOARD | (DIDEVTYPEKEYBOARD_PCENH << 8);
   if (type == DIDEVTYPE_MOUSE)
@@ -416,7 +424,7 @@ void di_device_info(int type, int unit, DWORD version, DIDEVICEINSTANCEA *out, D
 /* Gives the object that a property header or GetObjectInfo selects:
  * by offset in the data format (DIPH_BYOFFSET) or by its type and
  * instance (DIPH_BYID). Gives NULL when there is no such object. */
-static di_obj *find_obj(di_device *d, DWORD obj, DWORD how) {
+di_obj *di_device_find_obj(di_device *d, DWORD obj, DWORD how) {
   int i;
   for (i = 0; i < d->nobjs; i++) {
     di_obj *o = &d->objs[i];
@@ -445,14 +453,23 @@ static void obj_info(di_device *d, di_obj *o, DIDEVICEOBJECTINSTANCEA *out, DWOR
 }
 
 /* Gives the device of a joystick, keyboard or mouse for the interface
- * pointer of IUnknown and the three device interfaces. */
+ * pointer of IUnknown and the device interfaces. A device of
+ * DirectInput 8 gives only IDirectInputDevice8; the other devices give
+ * the interfaces 1, 2 and 7. */
 static HRESULT STDMETHODCALLTYPE dev_QueryInterface(IDirectInputDevice7A FAR *This, REFIID riid,
                                                     LPVOID FAR *ppv) {
   di_device *d = DEV(This);
   const GUID *g = (const GUID *)riid;
   if (!ppv)
     return E_POINTER;
-  if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInputDeviceA))
+  if (d->di->version >= 0x0800) {
+    if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInputDevice8A))
+      *ppv = &d->iface8;
+    else {
+      *ppv = NULL;
+      return E_NOINTERFACE;
+    }
+  } else if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInputDeviceA))
     *ppv = &d->iface1;
   else if (di_guid_equal(g, &IID_IDirectInputDevice2A))
     *ppv = &d->iface2;
@@ -561,7 +578,7 @@ static HRESULT check_header(di_device *d, LPCDIPROPHEADER h, DWORD size, di_obj 
   }
   if (h->dwHow != DIPH_BYOFFSET && h->dwHow != DIPH_BYID)
     return DIERR_INVALIDPARAM;
-  *obj = find_obj(d, h->dwObj, h->dwHow);
+  *obj = di_device_find_obj(d, h->dwObj, h->dwHow);
   return *obj ? DI_OK : DIERR_OBJECTNOTFOUND;
 }
 
@@ -627,6 +644,20 @@ static HRESULT STDMETHODCALLTYPE dev_GetProperty(IDirectInputDevice7A FAR *This,
       return hr;
     ((LPDIPROPDWORD)h)->dwData = d->calib;
     return DI_OK;
+  case 15: /* DIPROP_JOYSTICKID */
+    if ((hr = check_header(d, h, sizeof(DIPROPDWORD), &o)) != DI_OK)
+      return hr;
+    if (o || d->type != DIDEVTYPE_JOYSTICK)
+      return DIERR_UNSUPPORTED;
+    ((LPDIPROPDWORD)h)->dwData = (DWORD)d->unit;
+    return DI_OK;
+  case 22: /* DIPROP_APPDATA */
+    if ((hr = check_header(d, h, sizeof(DIPROPPOINTER), &o)) != DI_OK)
+      return hr;
+    if (!o)
+      return DIERR_INVALIDPARAM;
+    ((LPDIPROPPOINTER)h)->uData = o->appdata;
+    return DI_OK;
   default:
     return DIERR_UNSUPPORTED;
   }
@@ -646,22 +677,7 @@ static HRESULT STDMETHODCALLTYPE dev_SetProperty(IDirectInputDevice7A FAR *This,
       return hr;
     if (o)
       return DIERR_INVALIDPARAM;
-    if (d->acquired)
-      return DIERR_ACQUIRED;
-    v = ((LPCDIPROPDWORD)h)->dwData;
-    if (v > 65536)
-      v = 65536;
-    free(d->buf);
-    d->buf = NULL;
-    d->buf_size = d->buf_head = d->buf_count = 0;
-    d->overflow = 0;
-    if (v) {
-      d->buf = (DIDEVICEOBJECTDATA *)calloc(v, sizeof(DIDEVICEOBJECTDATA));
-      if (!d->buf)
-        return DIERR_OUTOFMEMORY;
-      d->buf_size = v;
-    }
-    return DI_OK;
+    return di_device_set_buffer(d, ((LPCDIPROPDWORD)h)->dwData);
   case 2: /* DIPROP_AXISMODE */
     if ((hr = check_header(d, h, sizeof(DIPROPDWORD), &o)) != DI_OK)
       return hr;
@@ -724,11 +740,39 @@ static HRESULT STDMETHODCALLTYPE dev_SetProperty(IDirectInputDevice7A FAR *This,
       return DIERR_UNSUPPORTED;
     d->calib = v;
     return DI_OK;
-  case 3: /* DIPROP_GRANULARITY: read only */
+  case 22: /* DIPROP_APPDATA */
+    if ((hr = check_header(d, h, sizeof(DIPROPPOINTER), &o)) != DI_OK)
+      return hr;
+    if (!o)
+      return DIERR_INVALIDPARAM;
+    o->appdata = ((LPCDIPROPPOINTER)h)->uData;
+    return DI_OK;
+  case 3:  /* DIPROP_GRANULARITY: read only */
+  case 15: /* DIPROP_JOYSTICKID: read only */
     return DIERR_READONLY;
   default:
     return DIERR_UNSUPPORTED;
   }
+}
+
+/* Sets the number of items of the buffer of the device (at most
+ * 65536). 0 removes the buffer. */
+HRESULT di_device_set_buffer(di_device *d, DWORD items) {
+  if (d->acquired)
+    return DIERR_ACQUIRED;
+  if (items > 65536)
+    items = 65536;
+  free(d->buf);
+  d->buf = NULL;
+  d->buf_size = d->buf_head = d->buf_count = 0;
+  d->overflow = 0;
+  if (items) {
+    d->buf = (DIDEVICEOBJECTDATA *)calloc(items, sizeof(DIDEVICEOBJECTDATA));
+    if (!d->buf)
+      return DIERR_OUTOFMEMORY;
+    d->buf_size = items;
+  }
+  return DI_OK;
 }
 
 /* Starts the input of the device. */
@@ -827,14 +871,16 @@ static HRESULT STDMETHODCALLTYPE dev_GetDeviceState(IDirectInputDevice7A FAR *Th
 
 /* Gives the items of the buffer of the device. With rgdod NULL and
  * *count INFINITE, it removes all the items. With DIGDD_PEEK, the
- * items stay in the buffer. */
+ * items stay in the buffer. item_size is the size of the DirectX 3
+ * item, or of the DirectX 8 item that also has uAppData. */
 static HRESULT STDMETHODCALLTYPE dev_GetDeviceData(IDirectInputDevice7A FAR *This, DWORD item_size,
                                                    LPDIDEVICEOBJECTDATA rgdod, LPDWORD count,
                                                    DWORD flags) {
   di_device *d = DEV(This);
   DWORD n, i;
   HRESULT hr;
-  if (!count || (rgdod && item_size != sizeof(DIDEVICEOBJECTDATA)))
+  if (!count || (rgdod && item_size != sizeof(DIDEVICEOBJECTDATA_DX3) &&
+                 item_size != sizeof(DIDEVICEOBJECTDATA)))
     return DIERR_INVALIDPARAM;
   if (flags & ~(DWORD)DIGDD_PEEK)
     return DIERR_INVALIDPARAM;
@@ -845,7 +891,7 @@ static HRESULT STDMETHODCALLTYPE dev_GetDeviceData(IDirectInputDevice7A FAR *Thi
   sgfx_input_poll(d->hwnd);
   n = *count < d->buf_count ? *count : d->buf_count;
   for (i = 0; rgdod && i < n; i++)
-    rgdod[i] = d->buf[(d->buf_head + i) % d->buf_size];
+    memcpy((char *)rgdod + i * item_size, &d->buf[(d->buf_head + i) % d->buf_size], item_size);
   if (!(flags & DIGDD_PEEK)) {
     d->buf_head = (d->buf_head + n) % d->buf_size;
     d->buf_count -= n;
@@ -878,7 +924,11 @@ static int format_match(const di_obj *o, const DIOBJECTDATAFORMAT *f) {
  * GetDeviceState gives and the offsets of the buffered items. */
 static HRESULT STDMETHODCALLTYPE dev_SetDataFormat(IDirectInputDevice7A FAR *This,
                                                    LPCDIDATAFORMAT df) {
-  di_device *d = DEV(This);
+  return di_device_set_format(DEV(This), df);
+}
+
+/* Sets the data format of the device. */
+HRESULT di_device_set_format(di_device *d, LPCDIDATAFORMAT df) {
   long *ofs, pov[8] = {0};
   DWORD k;
   int i, npov = 0;
@@ -977,7 +1027,7 @@ static HRESULT STDMETHODCALLTYPE dev_GetObjectInfo(IDirectInputDevice7A FAR *Thi
     return DIERR_INVALIDPARAM;
   if (how != DIPH_BYOFFSET && how != DIPH_BYID)
     return DIERR_INVALIDPARAM;
-  o = find_obj(d, obj, how);
+  o = di_device_find_obj(d, obj, how);
   if (!o)
     return DIERR_OBJECTNOTFOUND;
   obj_info(d, o, info, info->dwSize);
@@ -1446,6 +1496,206 @@ static const IDirectInputDevice2AVtbl dev2_vtbl = {
 };
 
 
+/* Calls dev_QueryInterface for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_QueryInterface(IDirectInputDevice8A FAR *This, REFIID a, LPVOID FAR * b) {
+  return dev_QueryInterface(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_AddRef for IDirectInputDevice8A. */
+static ULONG STDMETHODCALLTYPE dev8_AddRef(IDirectInputDevice8A FAR *This) {
+  return dev_AddRef(&DEVOF(This, iface8)->iface7);
+}
+
+/* Calls dev_Release for IDirectInputDevice8A. */
+static ULONG STDMETHODCALLTYPE dev8_Release(IDirectInputDevice8A FAR *This) {
+  return dev_Release(&DEVOF(This, iface8)->iface7);
+}
+
+/* Calls dev_GetCapabilities for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetCapabilities(IDirectInputDevice8A FAR *This, LPDIDEVCAPS a) {
+  return dev_GetCapabilities(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_EnumObjects for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_EnumObjects(IDirectInputDevice8A FAR *This, LPDIENUMDEVICEOBJECTSCALLBACKA a, LPVOID b, DWORD c) {
+  return dev_EnumObjects(&DEVOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls dev_GetProperty for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetProperty(IDirectInputDevice8A FAR *This, REFGUID a, LPDIPROPHEADER b) {
+  return dev_GetProperty(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_SetProperty for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SetProperty(IDirectInputDevice8A FAR *This, REFGUID a, LPCDIPROPHEADER b) {
+  return dev_SetProperty(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_Acquire for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_Acquire(IDirectInputDevice8A FAR *This) {
+  return dev_Acquire(&DEVOF(This, iface8)->iface7);
+}
+
+/* Calls dev_Unacquire for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_Unacquire(IDirectInputDevice8A FAR *This) {
+  return dev_Unacquire(&DEVOF(This, iface8)->iface7);
+}
+
+/* Calls dev_GetDeviceState for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetDeviceState(IDirectInputDevice8A FAR *This, DWORD a, LPVOID b) {
+  return dev_GetDeviceState(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_GetDeviceData for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetDeviceData(IDirectInputDevice8A FAR *This, DWORD a, LPDIDEVICEOBJECTDATA b, LPDWORD c, DWORD d) {
+  return dev_GetDeviceData(&DEVOF(This, iface8)->iface7, a, b, c, d);
+}
+
+/* Calls dev_SetDataFormat for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SetDataFormat(IDirectInputDevice8A FAR *This, LPCDIDATAFORMAT a) {
+  return dev_SetDataFormat(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_SetEventNotification for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SetEventNotification(IDirectInputDevice8A FAR *This, HANDLE a) {
+  return dev_SetEventNotification(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_SetCooperativeLevel for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SetCooperativeLevel(IDirectInputDevice8A FAR *This, HWND a, DWORD b) {
+  return dev_SetCooperativeLevel(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_GetObjectInfo for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetObjectInfo(IDirectInputDevice8A FAR *This, LPDIDEVICEOBJECTINSTANCEA a, DWORD b, DWORD c) {
+  return dev_GetObjectInfo(&DEVOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls dev_GetDeviceInfo for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetDeviceInfo(IDirectInputDevice8A FAR *This, LPDIDEVICEINSTANCEA a) {
+  return dev_GetDeviceInfo(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_RunControlPanel for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_RunControlPanel(IDirectInputDevice8A FAR *This, HWND a, DWORD b) {
+  return dev_RunControlPanel(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_Initialize for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_Initialize(IDirectInputDevice8A FAR *This, HINSTANCE a, DWORD b, REFGUID c) {
+  return dev_Initialize(&DEVOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls dev_CreateEffect for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_CreateEffect(IDirectInputDevice8A FAR *This, REFGUID a, LPCDIEFFECT b, LPDIRECTINPUTEFFECT * c, LPUNKNOWN d) {
+  return dev_CreateEffect(&DEVOF(This, iface8)->iface7, a, b, c, d);
+}
+
+/* Calls dev_EnumEffects for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_EnumEffects(IDirectInputDevice8A FAR *This, LPDIENUMEFFECTSCALLBACKA a, LPVOID b, DWORD c) {
+  return dev_EnumEffects(&DEVOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls dev_GetEffectInfo for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetEffectInfo(IDirectInputDevice8A FAR *This, LPDIEFFECTINFOA a, REFGUID b) {
+  return dev_GetEffectInfo(&DEVOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls dev_GetForceFeedbackState for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_GetForceFeedbackState(IDirectInputDevice8A FAR *This, LPDWORD a) {
+  return dev_GetForceFeedbackState(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_SendForceFeedbackCommand for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SendForceFeedbackCommand(IDirectInputDevice8A FAR *This, DWORD a) {
+  return dev_SendForceFeedbackCommand(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_EnumCreatedEffectObjects for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_EnumCreatedEffectObjects(IDirectInputDevice8A FAR *This, LPDIENUMCREATEDEFFECTOBJECTSCALLBACK a, LPVOID b, DWORD c) {
+  return dev_EnumCreatedEffectObjects(&DEVOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls dev_Escape for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_Escape(IDirectInputDevice8A FAR *This, LPDIEFFESCAPE a) {
+  return dev_Escape(&DEVOF(This, iface8)->iface7, a);
+}
+
+/* Calls dev_Poll for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_Poll(IDirectInputDevice8A FAR *This) {
+  return dev_Poll(&DEVOF(This, iface8)->iface7);
+}
+
+/* Calls dev_SendDeviceData for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_SendDeviceData(IDirectInputDevice8A FAR *This, DWORD a, LPCDIDEVICEOBJECTDATA b, LPDWORD c, DWORD d) {
+  return dev_SendDeviceData(&DEVOF(This, iface8)->iface7, a, b, c, d);
+}
+
+/* Calls dev_EnumEffectsInFile for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_EnumEffectsInFile(IDirectInputDevice8A FAR *This, LPCSTR a, LPDIENUMEFFECTSINFILECALLBACK b, LPVOID c, DWORD d) {
+  return dev_EnumEffectsInFile(&DEVOF(This, iface8)->iface7, a, b, c, d);
+}
+
+/* Calls dev_WriteEffectToFile for IDirectInputDevice8A. */
+static HRESULT STDMETHODCALLTYPE dev8_WriteEffectToFile(IDirectInputDevice8A FAR *This, LPCSTR a, DWORD b, LPDIFILEEFFECT c, DWORD d) {
+  return dev_WriteEffectToFile(&DEVOF(This, iface8)->iface7, a, b, c, d);
+}
+
+/* Selects a device object for each action of af. */
+static HRESULT STDMETHODCALLTYPE dev8_BuildActionMap(IDirectInputDevice8A FAR *This,
+                                                     LPDIACTIONFORMATA af, LPCSTR user,
+                                                     DWORD flags) {
+  return di_build_action_map(DEVOF(This, iface8), af, user, flags);
+}
+
+/* Sets the data format of the device from the actions of af. */
+static HRESULT STDMETHODCALLTYPE dev8_SetActionMap(IDirectInputDevice8A FAR *This,
+                                                   LPDIACTIONFORMATA af, LPCSTR user, DWORD flags) {
+  return di_set_action_map(DEVOF(This, iface8), af, user, flags);
+}
+
+/* Gives the images of the device. softgfx has none. */
+static HRESULT STDMETHODCALLTYPE dev8_GetImageInfo(IDirectInputDevice8A FAR *This,
+                                                   LPDIDEVICEIMAGEINFOHEADERA h) {
+  return di_get_image_info(DEVOF(This, iface8), h);
+}
+
+/* The method table of IDirectInputDevice8A. */
+static const IDirectInputDevice8AVtbl dev8_vtbl = {
+    dev8_QueryInterface,
+    dev8_AddRef,
+    dev8_Release,
+    dev8_GetCapabilities,
+    dev8_EnumObjects,
+    dev8_GetProperty,
+    dev8_SetProperty,
+    dev8_Acquire,
+    dev8_Unacquire,
+    dev8_GetDeviceState,
+    dev8_GetDeviceData,
+    dev8_SetDataFormat,
+    dev8_SetEventNotification,
+    dev8_SetCooperativeLevel,
+    dev8_GetObjectInfo,
+    dev8_GetDeviceInfo,
+    dev8_RunControlPanel,
+    dev8_Initialize,
+    dev8_CreateEffect,
+    dev8_EnumEffects,
+    dev8_GetEffectInfo,
+    dev8_GetForceFeedbackState,
+    dev8_SendForceFeedbackCommand,
+    dev8_EnumCreatedEffectObjects,
+    dev8_Escape,
+    dev8_Poll,
+    dev8_SendDeviceData,
+    dev8_EnumEffectsInFile,
+    dev8_WriteEffectToFile,
+    dev8_BuildActionMap,
+    dev8_SetActionMap,
+    dev8_GetImageInfo,
+};
+
 /* Makes a device of the given type. */
 HRESULT di_device_create(di_object *di, int type, int unit, di_device **out) {
   di_device *d = (di_device *)calloc(1, sizeof(di_device));
@@ -1455,6 +1705,7 @@ HRESULT di_device_create(di_object *di, int type, int unit, di_device **out) {
   d->iface7.lpVtbl = (void *)&dev7_vtbl; /* const in some headers only */
   d->iface1.lpVtbl = (void *)&dev1_vtbl; /* const in some headers only */
   d->iface2.lpVtbl = (void *)&dev2_vtbl; /* const in some headers only */
+  d->iface8.lpVtbl = (void *)&dev8_vtbl; /* const in some headers only */
   d->ref = 1;
   d->di = di;
   d->type = type;

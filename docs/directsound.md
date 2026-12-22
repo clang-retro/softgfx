@@ -1,6 +1,6 @@
 # DirectSound
 
-`libsgfx-dsound.a` implements DirectSound of DirectX 3, 5 and 7. The
+`libsgfx-dsound.a` implements DirectSound of DirectX 3, 5, 7 and 8. The
 header is `include/dsound.h`. The library is a software mixer. It plays
 the sound through the sound device of each back end.
 
@@ -15,6 +15,8 @@ the sound through the sound device of each back end.
 | `IDirectSoundNotify` | DirectX 5 | On a secondary buffer. |
 | `IDirectSoundCapture` | DirectX 5 | Declared only. `DirectSoundCaptureCreate` gives `DSERR_NODRIVER`. |
 | `IKsPropertySet` | DirectX 5 | Declared only. `QueryInterface` gives `E_NOINTERFACE`. |
+| `IDirectSound8` | DirectX 8 | `DirectSoundCreate8` gives it. `VerifyCertification` gives `DS_UNCERTIFIED`. |
+| `IDirectSoundBuffer8` | DirectX 8 | On a secondary buffer of an `IDirectSound8` object. No effects yet. |
 
 All the interfaces of one buffer are one object in memory.
 `DSBUFFERDESC` can have the size of DirectX 3 (`DSBUFFERDESC1`) or of
@@ -31,6 +33,37 @@ all the values of `guid3DAlgorithm`.
 4. Call `Lock`, write the samples, and call `Unlock`.
 5. Call `Play`. With `DSBPLAY_LOOPING`, the buffer plays again and
    again.
+
+## DirectSound 8
+
+`DirectSoundCreate8` accepts NULL, `DSDEVID_DefaultPlayback`,
+`DSDEVID_DefaultVoicePlayback` and the device GUID of
+`DirectSoundEnumerate`. `GetDeviceID` gives the device GUID of a
+playback GUID. The capture GUIDs give `DSERR_NODRIVER`.
+
+An object of `DirectSoundCreate8` also gives `IDirectSound`. Its
+secondary buffers give `IDirectSoundBuffer8`. An object of
+`DirectSoundCreate` does not give `IDirectSound8`, and its buffers do
+not give `IDirectSoundBuffer8`.
+
+A program can give an `IDirectSoundBuffer8` pointer where an
+`IDirectSoundBuffer` pointer is necessary, for example to
+`DuplicateSoundBuffer`.
+
+The rules of DirectSound 8:
+
+- A 3D buffer (`DSBCAPS_CTRL3D`) is mono. A stereo 3D buffer gives
+  `DSERR_INVALIDPARAM`.
+- `DSBCAPS_CTRLFX` is only for the secondary buffers of
+  `IDirectSound8`. The buffer has `DSBSIZE_FX_MIN` (150) milliseconds
+  of sound or more, else `DSERR_BUFFERTOOSMALL`. A buffer with
+  `DSBCAPS_CTRLFX` has no duplicates.
+- `SetFX` needs `DSBCAPS_CTRLFX` and a stopped buffer. softgfx has no
+  effects yet: each effect gives `DSFXR_UNKNOWN`, and `SetFX` gives
+  `DSERR_FXUNAVAILABLE`. `SetFX` with 0 effects gives `DS_OK`.
+- `AcquireResources` needs `DSBCAPS_LOCDEFER`. All the buffers are in
+  software.
+- `GetObjectInPath` gives `DSERR_OBJECTNOTFOUND`.
 
 ## The mixer
 
@@ -164,6 +197,7 @@ end of the program, softgfx stops the card and removes the handler.
 ## Limits
 
 - No capture.
+- No effects (`SetFX`).
 - No hardware buffers. `DSBCAPS_LOCHARDWARE` gives `DSERR_INVALIDCALL`.
 - The mixer always makes stereo. `SetSpeakerConfig` keeps the value
   only.

@@ -1,4 +1,4 @@
-/* dinput.c - IDirectInput (1, 2 and 7) of softgfx and the functions
+/* dinput.c - IDirectInput (1, 2, 7 and 8) of softgfx and the functions
  * that make it.
  *
  * Part of clang-retro softgfx.
@@ -28,14 +28,23 @@ void di_object_release(di_object *di) {
   free(di);
 }
 
-/* Gives the object for IUnknown and the three DirectInput interfaces. */
+/* Gives the object for IUnknown and the DirectInput interfaces. An
+ * object of DirectInput 8 gives only IDirectInput8; the other objects
+ * give the interfaces 1, 2 and 7. */
 static HRESULT STDMETHODCALLTYPE di_QueryInterface(IDirectInput7A FAR *This, REFIID riid,
                                                    LPVOID FAR *ppv) {
   di_object *di = DI(This);
   const GUID *g = (const GUID *)riid;
   if (!ppv)
     return E_POINTER;
-  if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInputA))
+  if (di->version >= 0x0800) {
+    if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInput8A))
+      *ppv = &di->iface8;
+    else {
+      *ppv = NULL;
+      return E_NOINTERFACE;
+    }
+  } else if (di_guid_equal(g, &iid_unknown) || di_guid_equal(g, &IID_IDirectInputA))
     *ppv = &di->iface1;
   else if (di_guid_equal(g, &IID_IDirectInput2A))
     *ppv = &di->iface2;
@@ -64,7 +73,7 @@ static ULONG STDMETHODCALLTYPE di_Release(IDirectInput7A FAR *This) {
 
 /* Makes the device with the instance GUID guid. Gives its interface
  * riid in *out. */
-static HRESULT create_device(di_object *di, REFGUID guid, REFIID riid, LPVOID *out,
+HRESULT di_create_device(di_object *di, REFGUID guid, REFIID riid, LPVOID *out,
                              LPUNKNOWN outer) {
   di_device *d;
   int type, unit;
@@ -91,52 +100,53 @@ static HRESULT create_device(di_object *di, REFGUID guid, REFIID riid, LPVOID *o
 /* Makes a device and gives its IDirectInputDevice interface. */
 static HRESULT STDMETHODCALLTYPE di_CreateDevice(IDirectInput7A FAR *This, REFGUID guid,
                                                  LPDIRECTINPUTDEVICEA *out, LPUNKNOWN outer) {
-  return create_device(DI(This), guid, &IID_IDirectInputDeviceA, (LPVOID *)out, outer);
+  return di_create_device(DI(This), guid, &IID_IDirectInputDeviceA, (LPVOID *)out, outer);
 }
 
-/* Calls cb for each device of the type dev_type (0 for all). The order
- * is the mouse, the keyboard, then the joysticks. */
+/* Calls cb for each device whose type (DIDEVTYPE_ value) has its bit
+ * set in types. The order is the mouse, the keyboard, then the
+ * joysticks. With DIEDFL_FORCEFEEDBACK, no device is given. */
+static HRESULT enum_devices(di_object *di, unsigned types, LPDIENUMDEVICESCALLBACKA cb, LPVOID ctx,
+                            DWORD flags) {
+  static const int order[] = {DIDEVTYPE_MOUSE, DIDEVTYPE_KEYBOARD, DIDEVTYPE_JOYSTICK};
+  DWORD size =
+      di->version < 0x0500 ? sizeof(DIDEVICEINSTANCE_DX3A) : sizeof(DIDEVICEINSTANCEA);
+  int k, j;
+  /* No device has force feedback. */
+  if (flags & DIEDFL_FORCEFEEDBACK)
+    return DI_OK;
+  sgfx_input_poll(0);
+  for (k = 0; k < 3; k++) {
+    int type = order[k];
+    if (!(types & (1u << type)))
+      continue;
+    for (j = 0; j < (type == DIDEVTYPE_JOYSTICK ? SGFX_MAX_JOY : 1); j++) {
+      DIDEVICEINSTANCEA info;
+      if (type == DIDEVTYPE_JOYSTICK && !sgfx_input_joy(j))
+        continue;
+      di_device_info(type, j, di->version, &info, size);
+      if (cb(&info, ctx) == DIENUM_STOP)
+        return DI_OK;
+    }
+  }
+  return DI_OK;
+}
+
+/* The bits of enum_devices for each device. */
+#define ALL_TYPES ((1u << DIDEVTYPE_MOUSE) | (1u << DIDEVTYPE_KEYBOARD) | (1u << DIDEVTYPE_JOYSTICK))
+
+/* Calls cb for each device of the type dev_type (0 for all). */
 static HRESULT STDMETHODCALLTYPE di_EnumDevices(IDirectInput7A FAR *This, DWORD dev_type,
                                                 LPDIENUMDEVICESCALLBACKA cb, LPVOID ctx,
                                                 DWORD flags) {
-  di_object *di = DI(This);
-  DWORD size =
-      di->version < 0x0500 ? sizeof(DIDEVICEINSTANCE_DX3A) : sizeof(DIDEVICEINSTANCEA);
   DWORD want = GET_DIDEVICE_TYPE(dev_type);
-  int j;
   if (!cb)
     return DIERR_INVALIDPARAM;
   if (flags & ~(DWORD)(DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK))
     return DIERR_INVALIDPARAM;
   if (want > DIDEVTYPE_JOYSTICK)
     return DIERR_INVALIDPARAM;
-  /* No device has force feedback. */
-  if (flags & DIEDFL_FORCEFEEDBACK)
-    return DI_OK;
-  sgfx_input_poll(0);
-  if (!want || want == DIDEVTYPE_MOUSE) {
-    DIDEVICEINSTANCEA info;
-    di_device_info(DIDEVTYPE_MOUSE, 0, di->version, &info, size);
-    if (cb(&info, ctx) == DIENUM_STOP)
-      return DI_OK;
-  }
-  if (!want || want == DIDEVTYPE_KEYBOARD) {
-    DIDEVICEINSTANCEA info;
-    di_device_info(DIDEVTYPE_KEYBOARD, 0, di->version, &info, size);
-    if (cb(&info, ctx) == DIENUM_STOP)
-      return DI_OK;
-  }
-  if (!want || want == DIDEVTYPE_JOYSTICK) {
-    for (j = 0; j < SGFX_MAX_JOY; j++) {
-      DIDEVICEINSTANCEA info;
-      if (!sgfx_input_joy(j))
-        continue;
-      di_device_info(DIDEVTYPE_JOYSTICK, j, di->version, &info, size);
-      if (cb(&info, ctx) == DIENUM_STOP)
-        return DI_OK;
-    }
-  }
-  return DI_OK;
+  return enum_devices(DI(This), want ? 1u << want : ALL_TYPES, cb, ctx, flags);
 }
 
 /* Gives DI_OK when the device is attached, DI_NOTATTACHED when it is
@@ -167,13 +177,13 @@ static HRESULT STDMETHODCALLTYPE di_RunControlPanel(IDirectInput7A FAR *This, HW
   return flags ? DIERR_INVALIDPARAM : DI_OK;
 }
 
-/* The object is initialized when it is made. Gives DI_OK. */
+/* The object is initialized when it is made. Gives DI_OK when version
+ * is a version of the interface. */
 static HRESULT STDMETHODCALLTYPE di_Initialize(IDirectInput7A FAR *This, HINSTANCE inst,
                                                DWORD version) {
-  (void)This;
   (void)inst;
-  if (version > 0x0700)
-    return DIERR_OLDDIRECTINPUTVERSION;
+  if (DI(This)->version >= 0x0800 ? version < 0x0800 : version > 0x0700)
+    return version < 0x0300 ? DIERR_BETADIRECTINPUTVERSION : DIERR_OLDDIRECTINPUTVERSION;
   return DI_OK;
 }
 
@@ -190,7 +200,7 @@ static HRESULT STDMETHODCALLTYPE di_FindDevice(IDirectInput7A FAR *This, REFGUID
 /* Makes a device and gives its interface riid. */
 static HRESULT STDMETHODCALLTYPE di_CreateDeviceEx(IDirectInput7A FAR *This, REFGUID guid,
                                                    REFIID riid, LPVOID *out, LPUNKNOWN outer) {
-  return create_device(DI(This), guid, riid, out, outer);
+  return di_create_device(DI(This), guid, riid, out, outer);
 }
 
 /* Gives the object of the interface member m at the pointer p. */
@@ -320,9 +330,115 @@ static const IDirectInput2AVtbl di2_vtbl = {
     di2_FindDevice,
 };
 
+/* Calls di_QueryInterface for IDirectInput8A. */
+static HRESULT STDMETHODCALLTYPE di8_QueryInterface(IDirectInput8A FAR *This, REFIID a,
+                                                    LPVOID FAR *b) {
+  return di_QueryInterface(&DIOF(This, iface8)->iface7, a, b);
+}
 
-/* Makes a DirectInput object with the interface riid. */
-static HRESULT create(DWORD version, REFIID riid, LPVOID *out, LPUNKNOWN outer) {
+/* Calls di_AddRef for IDirectInput8A. */
+static ULONG STDMETHODCALLTYPE di8_AddRef(IDirectInput8A FAR *This) {
+  return di_AddRef(&DIOF(This, iface8)->iface7);
+}
+
+/* Calls di_Release for IDirectInput8A. */
+static ULONG STDMETHODCALLTYPE di8_Release(IDirectInput8A FAR *This) {
+  return di_Release(&DIOF(This, iface8)->iface7);
+}
+
+/* Makes a device and gives its IDirectInputDevice8 interface. */
+static HRESULT STDMETHODCALLTYPE di8_CreateDevice(IDirectInput8A FAR *This, REFGUID guid,
+                                                  LPDIRECTINPUTDEVICE8A *out, LPUNKNOWN outer) {
+  return di_create_device(DIOF(This, iface8), guid, &IID_IDirectInputDevice8A, (LPVOID *)out,
+                          outer);
+}
+
+/* Calls cb for each device of the class (DI8DEVCLASS_) or the type
+ * (DI8DEVTYPE_) dev_type. */
+static HRESULT STDMETHODCALLTYPE di8_EnumDevices(IDirectInput8A FAR *This, DWORD dev_type,
+                                                 LPDIENUMDEVICESCALLBACKA cb, LPVOID ctx,
+                                                 DWORD flags) {
+  DWORD want = GET_DIDEVICE_TYPE(dev_type);
+  unsigned types;
+  if (!cb)
+    return DIERR_INVALIDPARAM;
+  if (flags & ~(DWORD)(DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK | DIEDFL_INCLUDEALIASES |
+                       DIEDFL_INCLUDEPHANTOMS | DIEDFL_INCLUDEHIDDEN))
+    return DIERR_INVALIDPARAM;
+  switch (want) {
+  case DI8DEVCLASS_ALL:
+    types = ALL_TYPES;
+    break;
+  case DI8DEVCLASS_POINTER:
+  case DI8DEVTYPE_MOUSE:
+    types = 1u << DIDEVTYPE_MOUSE;
+    break;
+  case DI8DEVCLASS_KEYBOARD:
+  case DI8DEVTYPE_KEYBOARD:
+    types = 1u << DIDEVTYPE_KEYBOARD;
+    break;
+  case DI8DEVCLASS_GAMECTRL:
+  case DI8DEVTYPE_JOYSTICK:
+    types = 1u << DIDEVTYPE_JOYSTICK;
+    break;
+  default:
+    /* softgfx has no device of the other classes and types. */
+    if (want > DI8DEVTYPE_SUPPLEMENTAL || (want > DI8DEVCLASS_GAMECTRL && want < DI8DEVTYPE_DEVICE))
+      return DIERR_INVALIDPARAM;
+    types = 0;
+  }
+  return enum_devices(DIOF(This, iface8), types, cb, ctx, flags);
+}
+
+/* Calls di_GetDeviceStatus for IDirectInput8A. */
+static HRESULT STDMETHODCALLTYPE di8_GetDeviceStatus(IDirectInput8A FAR *This, REFGUID a) {
+  return di_GetDeviceStatus(&DIOF(This, iface8)->iface7, a);
+}
+
+/* Calls di_RunControlPanel for IDirectInput8A. */
+static HRESULT STDMETHODCALLTYPE di8_RunControlPanel(IDirectInput8A FAR *This, HWND a, DWORD b) {
+  return di_RunControlPanel(&DIOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls di_Initialize for IDirectInput8A. */
+static HRESULT STDMETHODCALLTYPE di8_Initialize(IDirectInput8A FAR *This, HINSTANCE a, DWORD b) {
+  return di_Initialize(&DIOF(This, iface8)->iface7, a, b);
+}
+
+/* Calls di_FindDevice for IDirectInput8A. */
+static HRESULT STDMETHODCALLTYPE di8_FindDevice(IDirectInput8A FAR *This, REFGUID a, LPCSTR b,
+                                                LPGUID c) {
+  return di_FindDevice(&DIOF(This, iface8)->iface7, a, b, c);
+}
+
+/* Calls cb for each device that can do the actions of af. */
+static HRESULT STDMETHODCALLTYPE di8_EnumDevicesBySemantics(IDirectInput8A FAR *This, LPCSTR user,
+                                                            LPDIACTIONFORMATA af,
+                                                            LPDIENUMDEVICESBYSEMANTICSCBA cb,
+                                                            LPVOID ctx, DWORD flags) {
+  return di_enum_by_semantics(DIOF(This, iface8), user, af, cb, ctx, flags);
+}
+
+/* softgfx has no configuration dialog. */
+static HRESULT STDMETHODCALLTYPE di8_ConfigureDevices(IDirectInput8A FAR *This,
+                                                      LPDICONFIGUREDEVICESCALLBACK cb,
+                                                      LPDICONFIGUREDEVICESPARAMSA params,
+                                                      DWORD flags, LPVOID ctx) {
+  return di_configure_devices(DIOF(This, iface8), cb, params, flags, ctx);
+}
+
+/* The method table of IDirectInput8A. */
+static const IDirectInput8AVtbl di8_vtbl = {
+    di8_QueryInterface,  di8_AddRef,        di8_Release,
+    di8_CreateDevice,    di8_EnumDevices,   di8_GetDeviceStatus,
+    di8_RunControlPanel, di8_Initialize,    di8_FindDevice,
+    di8_EnumDevicesBySemantics, di8_ConfigureDevices,
+};
+
+/* Makes a DirectInput object with the interface riid. version must be
+ * from lo to hi. */
+static HRESULT create(DWORD version, DWORD lo, DWORD hi, REFIID riid, LPVOID *out,
+                      LPUNKNOWN outer) {
   di_object *di;
   HRESULT hr;
   if (!out)
@@ -330,9 +446,9 @@ static HRESULT create(DWORD version, REFIID riid, LPVOID *out, LPUNKNOWN outer) 
   *out = NULL;
   if (outer)
     return DIERR_NOAGGREGATION;
-  if (version > 0x0700)
+  if (version > hi)
     return DIERR_OLDDIRECTINPUTVERSION;
-  if (version < 0x0300)
+  if (version < lo)
     return DIERR_BETADIRECTINPUTVERSION;
   di = (di_object *)calloc(1, sizeof(di_object));
   if (!di)
@@ -340,6 +456,7 @@ static HRESULT create(DWORD version, REFIID riid, LPVOID *out, LPUNKNOWN outer) 
   di->iface7.lpVtbl = (void *)&di7_vtbl; /* const in some headers only */
   di->iface1.lpVtbl = (void *)&di1_vtbl; /* const in some headers only */
   di->iface2.lpVtbl = (void *)&di2_vtbl; /* const in some headers only */
+  di->iface8.lpVtbl = (void *)&di8_vtbl; /* const in some headers only */
   di->ref = 1;
   di->version = version;
   sgfx_input_open();
@@ -352,7 +469,7 @@ static HRESULT create(DWORD version, REFIID riid, LPVOID *out, LPUNKNOWN outer) 
 HRESULT WINAPI DirectInputCreateA(HINSTANCE inst, DWORD version, LPDIRECTINPUTA *out,
                                   LPUNKNOWN outer) {
   (void)inst;
-  return create(version, &IID_IDirectInputA, (LPVOID *)out, outer);
+  return create(version, 0x0300, 0x0700, &IID_IDirectInputA, (LPVOID *)out, outer);
 }
 
 /* Makes a DirectInput object and gives its interface riid. */
@@ -361,5 +478,14 @@ HRESULT WINAPI DirectInputCreateEx(HINSTANCE inst, DWORD version, REFIID riid, L
   (void)inst;
   if (!riid)
     return DIERR_INVALIDPARAM;
-  return create(version, riid, out, outer);
+  return create(version, 0x0300, 0x0700, riid, out, outer);
+}
+
+/* Makes a DirectInput 8 object and gives its interface riid. */
+HRESULT WINAPI DirectInput8Create(HINSTANCE inst, DWORD version, REFIID riid, LPVOID *out,
+                                  LPUNKNOWN outer) {
+  (void)inst;
+  if (!riid)
+    return DIERR_INVALIDPARAM;
+  return create(version, 0x0800, 0x08FF, riid, out, outer);
 }

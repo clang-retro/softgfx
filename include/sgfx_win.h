@@ -20,6 +20,11 @@
 #ifndef BI_BITFIELDS
 #define BI_BITFIELDS 3L
 #endif
+/* Windows 3.x has no UINT_PTR. */
+#if !defined(_WIN32) && !defined(SGFX_UINT_PTR_DEFINED)
+#define SGFX_UINT_PTR_DEFINED
+typedef DWORD UINT_PTR;
+#endif
 #else
 
 #include <stddef.h>

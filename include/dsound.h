@@ -1,10 +1,11 @@
-/* dsound.h - DirectSound of DirectX 3, 5 and 7, for clang-retro softgfx.
+/* dsound.h - DirectSound of DirectX 3, 5, 7 and 8, for clang-retro softgfx.
  *
  * Written for softgfx from the published DirectSound API reference. It
  * has the types, the constants, the error codes and the interfaces
  * IDirectSound, IDirectSoundBuffer, IDirectSound3DListener,
  * IDirectSound3DBuffer, IDirectSoundNotify, IDirectSoundCapture,
- * IDirectSoundCaptureBuffer and IKsPropertySet.
+ * IDirectSoundCaptureBuffer, IKsPropertySet, IDirectSound8 and
+ * IDirectSoundBuffer8.
  *
  * In C, call a method through the table of the object:
  *   ds->lpVtbl->CreateSoundBuffer(ds, &desc, &buf, NULL);
@@ -83,6 +84,30 @@ DEFINE_GUID(IID_IDirectSoundCaptureBuffer, 0xB0210782, 0x89CD, 0x11D0, 0xAF, 0x0
             0xC9, 0x25, 0xCD, 0x16);
 DEFINE_GUID(IID_IDirectSoundNotify, 0xB0210783, 0x89CD, 0x11D0, 0xAF, 0x08, 0x00, 0xA0, 0xC9, 0x25,
             0xCD, 0x16);
+DEFINE_GUID(IID_IDirectSound8, 0xC50A7E93, 0xF395, 0x4834, 0x9E, 0xF6, 0x7F, 0xA9, 0x9D, 0xE5, 0x09,
+            0x66);
+DEFINE_GUID(IID_IDirectSoundBuffer8, 0x6825A449, 0x7524, 0x4D82, 0x92, 0x0F, 0x50, 0xE3, 0x6A, 0xB3,
+            0xAB, 0x1E);
+#define IID_IDirectSound3DListener8 IID_IDirectSound3DListener
+#define IID_IDirectSound3DBuffer8 IID_IDirectSound3DBuffer
+#define IID_IDirectSoundNotify8 IID_IDirectSoundNotify
+#define IID_IDirectSoundCapture8 IID_IDirectSoundCapture
+#define IID_IDirectSoundCaptureBuffer8 IID_IDirectSoundCaptureBuffer
+
+/* The default devices of DirectX 8, for DirectSoundCreate8 and
+ * GetDeviceID. */
+DEFINE_GUID(DSDEVID_DefaultPlayback, 0xDEF00000, 0x9C6D, 0x47ED, 0xAA, 0xF1, 0x4D, 0xDA, 0x8F, 0x2B,
+            0x5C, 0x03);
+DEFINE_GUID(DSDEVID_DefaultCapture, 0xDEF00001, 0x9C6D, 0x47ED, 0xAA, 0xF1, 0x4D, 0xDA, 0x8F, 0x2B,
+            0x5C, 0x03);
+DEFINE_GUID(DSDEVID_DefaultVoicePlayback, 0xDEF00002, 0x9C6D, 0x47ED, 0xAA, 0xF1, 0x4D, 0xDA, 0x8F,
+            0x2B, 0x5C, 0x03);
+DEFINE_GUID(DSDEVID_DefaultVoiceCapture, 0xDEF00003, 0x9C6D, 0x47ED, 0xAA, 0xF1, 0x4D, 0xDA, 0x8F,
+            0x2B, 0x5C, 0x03);
+
+/* All the objects of a buffer, for GetObjectInPath. */
+DEFINE_GUID(GUID_All_Objects, 0xAA114DE5, 0xC262, 0x4169, 0xA1, 0xC8, 0x23, 0xD6, 0x98, 0xCC, 0x73,
+            0xB5);
 DEFINE_GUID(IID_IKsPropertySet, 0x31EFAC30, 0x515C, 0x11D0, 0xA9, 0xAA, 0x00, 0xAA, 0x00, 0x61,
             0xBE, 0x93);
 
@@ -104,6 +129,13 @@ typedef struct IDirectSoundNotify *LPDIRECTSOUNDNOTIFY;
 typedef struct IDirectSoundCapture *LPDIRECTSOUNDCAPTURE;
 typedef struct IDirectSoundCaptureBuffer *LPDIRECTSOUNDCAPTUREBUFFER;
 typedef struct IKsPropertySet *LPKSPROPERTYSET;
+typedef struct IDirectSound8 *LPDIRECTSOUND8;
+typedef struct IDirectSoundBuffer8 *LPDIRECTSOUNDBUFFER8;
+typedef LPDIRECTSOUND3DLISTENER LPDIRECTSOUND3DLISTENER8;
+typedef LPDIRECTSOUND3DBUFFER LPDIRECTSOUND3DBUFFER8;
+typedef LPDIRECTSOUNDNOTIFY LPDIRECTSOUNDNOTIFY8;
+typedef LPDIRECTSOUNDCAPTURE LPDIRECTSOUNDCAPTURE8;
+typedef LPDIRECTSOUNDCAPTUREBUFFER LPDIRECTSOUNDCAPTUREBUFFER8;
 
 /* The result codes. */
 #define _FACDS 0x878
@@ -127,6 +159,12 @@ typedef struct IKsPropertySet *LPKSPROPERTYSET;
 #define DSERR_UNINITIALIZED MAKE_DSHRESULT(170)
 #define DSERR_NOINTERFACE E_NOINTERFACE
 #define DSERR_ACCESSDENIED ((HRESULT)0x80070005L)
+#define DSERR_BUFFERTOOSMALL MAKE_DSHRESULT(180)
+#define DSERR_DS8_REQUIRED MAKE_DSHRESULT(190)
+#define DSERR_SENDLOOP MAKE_DSHRESULT(200)
+#define DSERR_BADSENDBUFFERGUID MAKE_DSHRESULT(210)
+#define DSERR_FXUNAVAILABLE MAKE_DSHRESULT(220)
+#define DSERR_OBJECTNOTFOUND MAKE_DSHRESULT(4449)
 
 /* The capabilities of the device (DSCAPS.dwFlags). */
 #define DSCAPS_PRIMARYMONO 0x00000001
@@ -199,6 +237,8 @@ typedef struct IKsPropertySet *LPKSPROPERTYSET;
 #define DSBCAPS_GETCURRENTPOSITION2 0x00010000
 #define DSBCAPS_MUTE3DATMAXDISTANCE 0x00020000
 #define DSBCAPS_LOCDEFER 0x00040000
+#define DSBCAPS_CTRLFX 0x00000200
+#define DSBCAPS_TRUEPLAYPOSITION 0x00080000
 
 #define DSBPN_OFFSETSTOP 0xFFFFFFFF
 
@@ -213,6 +253,34 @@ typedef struct IKsPropertySet *LPKSPROPERTYSET;
 #define DSBVOLUME_MAX 0
 #define DSBSIZE_MIN 4
 #define DSBSIZE_MAX 0x0FFFFFFF
+/* A buffer with DSBCAPS_CTRLFX has 150 ms of sound or more. */
+#define DSBSIZE_FX_MIN 150
+
+/* The results of VerifyCertification. */
+#define DS_CERTIFIED 0x00000000
+#define DS_UNCERTIFIED 0x00000001
+
+/* An effect of a buffer, for IDirectSoundBuffer8::SetFX. */
+typedef struct DSEFFECTDESC {
+  DWORD dwSize;
+  DWORD dwFlags; /* DSFX_ flags */
+  GUID guidDSFXClass;
+  UINT_PTR dwReserved1;
+  UINT_PTR dwReserved2;
+} DSEFFECTDESC, FAR *LPDSEFFECTDESC;
+typedef const DSEFFECTDESC FAR *LPCDSEFFECTDESC;
+
+#define DSFX_LOCHARDWARE 0x00000001
+#define DSFX_LOCSOFTWARE 0x00000002
+
+/* The result of each effect of SetFX and AcquireResources. */
+#define DSFXR_PRESENT 0
+#define DSFXR_LOCHARDWARE 1
+#define DSFXR_LOCSOFTWARE 2
+#define DSFXR_UNALLOCATED 3
+#define DSFXR_FAILED 4
+#define DSFXR_UNKNOWN 5
+#define DSFXR_SENDLOOP 6
 
 /* The 3D modes and the values of 3D sound. */
 #define DS3DMODE_NORMAL 0x00000000
@@ -512,6 +580,52 @@ DECLARE_INTERFACE_(IKsPropertySet, IUnknown) {
   STDMETHOD(Set)(THIS_ REFGUID, ULONG, LPVOID, ULONG, LPVOID, ULONG) PURE;
   STDMETHOD(QuerySupport)(THIS_ REFGUID, ULONG, ULONG FAR *) PURE;
 };
+
+#undef INTERFACE
+#define INTERFACE IDirectSound8
+DECLARE_INTERFACE_(IDirectSound8, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(CreateSoundBuffer)(THIS_ LPCDSBUFFERDESC, LPDIRECTSOUNDBUFFER FAR *, LPUNKNOWN) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPDSCAPS) PURE;
+  STDMETHOD(DuplicateSoundBuffer)(THIS_ LPDIRECTSOUNDBUFFER, LPDIRECTSOUNDBUFFER FAR *) PURE;
+  STDMETHOD(SetCooperativeLevel)(THIS_ HWND, DWORD) PURE;
+  STDMETHOD(Compact)(THIS) PURE;
+  STDMETHOD(GetSpeakerConfig)(THIS_ LPDWORD) PURE;
+  STDMETHOD(SetSpeakerConfig)(THIS_ DWORD) PURE;
+  STDMETHOD(Initialize)(THIS_ LPCGUID) PURE;
+  STDMETHOD(VerifyCertification)(THIS_ LPDWORD) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundBuffer8
+DECLARE_INTERFACE_(IDirectSoundBuffer8, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPDSBCAPS) PURE;
+  STDMETHOD(GetCurrentPosition)(THIS_ LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetFormat)(THIS_ LPWAVEFORMATEX, DWORD, LPDWORD) PURE;
+  STDMETHOD(GetVolume)(THIS_ LPLONG) PURE;
+  STDMETHOD(GetPan)(THIS_ LPLONG) PURE;
+  STDMETHOD(GetFrequency)(THIS_ LPDWORD) PURE;
+  STDMETHOD(GetStatus)(THIS_ LPDWORD) PURE;
+  STDMETHOD(Initialize)(THIS_ LPDIRECTSOUND, LPCDSBUFFERDESC) PURE;
+  STDMETHOD(Lock)(THIS_ DWORD, DWORD, LPVOID FAR *, LPDWORD, LPVOID FAR *, LPDWORD, DWORD) PURE;
+  STDMETHOD(Play)(THIS_ DWORD, DWORD, DWORD) PURE;
+  STDMETHOD(SetCurrentPosition)(THIS_ DWORD) PURE;
+  STDMETHOD(SetFormat)(THIS_ LPCWAVEFORMATEX) PURE;
+  STDMETHOD(SetVolume)(THIS_ LONG) PURE;
+  STDMETHOD(SetPan)(THIS_ LONG) PURE;
+  STDMETHOD(SetFrequency)(THIS_ DWORD) PURE;
+  STDMETHOD(Stop)(THIS) PURE;
+  STDMETHOD(Unlock)(THIS_ LPVOID, DWORD, LPVOID, DWORD) PURE;
+  STDMETHOD(Restore)(THIS) PURE;
+  STDMETHOD(SetFX)(THIS_ DWORD, LPDSEFFECTDESC, LPDWORD) PURE;
+  STDMETHOD(AcquireResources)(THIS_ DWORD, DWORD, LPDWORD) PURE;
+  STDMETHOD(GetObjectInPath)(THIS_ REFGUID, DWORD, REFGUID, LPVOID FAR *) PURE;
+};
 #undef INTERFACE
 
 #if !defined(__cplusplus) || defined(CINTERFACE)
@@ -621,6 +735,42 @@ DECLARE_INTERFACE_(IKsPropertySet, IUnknown) {
 #define IKsPropertySet_Get(p, a, b, c, d, e, f, g) (p)->lpVtbl->Get(p, a, b, c, d, e, f, g)
 #define IKsPropertySet_Set(p, a, b, c, d, e, f) (p)->lpVtbl->Set(p, a, b, c, d, e, f)
 #define IKsPropertySet_QuerySupport(p, a, b, c) (p)->lpVtbl->QuerySupport(p, a, b, c)
+#define IDirectSound8_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSound8_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSound8_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSound8_CreateSoundBuffer(p, a, b, c) (p)->lpVtbl->CreateSoundBuffer(p, a, b, c)
+#define IDirectSound8_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectSound8_DuplicateSoundBuffer(p, a, b) (p)->lpVtbl->DuplicateSoundBuffer(p, a, b)
+#define IDirectSound8_SetCooperativeLevel(p, a, b) (p)->lpVtbl->SetCooperativeLevel(p, a, b)
+#define IDirectSound8_Compact(p) (p)->lpVtbl->Compact(p)
+#define IDirectSound8_GetSpeakerConfig(p, a) (p)->lpVtbl->GetSpeakerConfig(p, a)
+#define IDirectSound8_SetSpeakerConfig(p, a) (p)->lpVtbl->SetSpeakerConfig(p, a)
+#define IDirectSound8_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
+#define IDirectSound8_VerifyCertification(p, a) (p)->lpVtbl->VerifyCertification(p, a)
+#define IDirectSoundBuffer8_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundBuffer8_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundBuffer8_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundBuffer8_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectSoundBuffer8_GetCurrentPosition(p, a, b) (p)->lpVtbl->GetCurrentPosition(p, a, b)
+#define IDirectSoundBuffer8_GetFormat(p, a, b, c) (p)->lpVtbl->GetFormat(p, a, b, c)
+#define IDirectSoundBuffer8_GetVolume(p, a) (p)->lpVtbl->GetVolume(p, a)
+#define IDirectSoundBuffer8_GetPan(p, a) (p)->lpVtbl->GetPan(p, a)
+#define IDirectSoundBuffer8_GetFrequency(p, a) (p)->lpVtbl->GetFrequency(p, a)
+#define IDirectSoundBuffer8_GetStatus(p, a) (p)->lpVtbl->GetStatus(p, a)
+#define IDirectSoundBuffer8_Initialize(p, a, b) (p)->lpVtbl->Initialize(p, a, b)
+#define IDirectSoundBuffer8_Lock(p, a, b, c, d, e, f, g) (p)->lpVtbl->Lock(p, a, b, c, d, e, f, g)
+#define IDirectSoundBuffer8_Play(p, a, b, c) (p)->lpVtbl->Play(p, a, b, c)
+#define IDirectSoundBuffer8_SetCurrentPosition(p, a) (p)->lpVtbl->SetCurrentPosition(p, a)
+#define IDirectSoundBuffer8_SetFormat(p, a) (p)->lpVtbl->SetFormat(p, a)
+#define IDirectSoundBuffer8_SetVolume(p, a) (p)->lpVtbl->SetVolume(p, a)
+#define IDirectSoundBuffer8_SetPan(p, a) (p)->lpVtbl->SetPan(p, a)
+#define IDirectSoundBuffer8_SetFrequency(p, a) (p)->lpVtbl->SetFrequency(p, a)
+#define IDirectSoundBuffer8_Stop(p) (p)->lpVtbl->Stop(p)
+#define IDirectSoundBuffer8_Unlock(p, a, b, c, d) (p)->lpVtbl->Unlock(p, a, b, c, d)
+#define IDirectSoundBuffer8_Restore(p) (p)->lpVtbl->Restore(p)
+#define IDirectSoundBuffer8_SetFX(p, a, b, c) (p)->lpVtbl->SetFX(p, a, b, c)
+#define IDirectSoundBuffer8_AcquireResources(p, a, b, c) (p)->lpVtbl->AcquireResources(p, a, b, c)
+#define IDirectSoundBuffer8_GetObjectInPath(p, a, b, c, d) (p)->lpVtbl->GetObjectInPath(p, a, b, c, d)
 
 #endif
 
@@ -637,6 +787,17 @@ HRESULT WINAPI DirectSoundCaptureCreate(LPCGUID guid, LPDIRECTSOUNDCAPTURE FAR *
 /* Calls cb for each capture device. softgfx has none. */
 HRESULT WINAPI DirectSoundCaptureEnumerateA(LPDSENUMCALLBACKA cb, LPVOID ctx);
 #define DirectSoundCaptureEnumerate DirectSoundCaptureEnumerateA
+/* Makes a DirectSound 8 object for the device guid (NULL,
+ * DSDEVID_DefaultPlayback, DSDEVID_DefaultVoicePlayback or a device
+ * GUID). */
+HRESULT WINAPI DirectSoundCreate8(LPCGUID guid, LPDIRECTSOUND8 FAR *out, LPUNKNOWN outer);
+/* Makes a capture object. softgfx has no capture devices: it gives
+ * DSERR_NODRIVER. */
+HRESULT WINAPI DirectSoundCaptureCreate8(LPCGUID guid, LPDIRECTSOUNDCAPTURE8 FAR *out,
+                                         LPUNKNOWN outer);
+/* Gives in *dst the device GUID of src: a DSDEVID_ GUID or a device
+ * GUID. */
+HRESULT WINAPI GetDeviceID(LPCGUID src, LPGUID dst);
 
 #ifdef __cplusplus
 }
