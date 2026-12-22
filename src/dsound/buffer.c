@@ -1,5 +1,5 @@
-/* buffer.c - the DirectSound buffers (IDirectSoundBuffer and
- * IDirectSoundNotify).
+/* buffer.c - the DirectSound buffers (IDirectSoundBuffer,
+ * IDirectSoundBuffer8 and IDirectSoundNotify).
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -9,8 +9,14 @@
 
 #include "dsound_int.h"
 
-/* Gives the buffer of an IDirectSoundBuffer pointer. */
+static const IDirectSoundBuffer8Vtbl buf8_vtbl;
+
+/* Gives the buffer of an IDirectSoundBuffer pointer. Programs also give
+ * an IDirectSoundBuffer8 pointer as an IDirectSoundBuffer pointer, for
+ * example to DuplicateSoundBuffer: the method table tells which. */
 ds_buffer *ds_buffer_of(LPDIRECTSOUNDBUFFER p) {
+  if ((const void *)p->lpVtbl == (const void *)&buf8_vtbl)
+    return DS_CONTAINER(p, ds_buffer, iface8);
   return DS_CONTAINER(p, ds_buffer, iface);
 }
 
@@ -134,6 +140,7 @@ static void buffer_free(ds_buffer *b) {
     b->ds->primary = NULL;
   data_release(b->data);
   free(b->notify);
+  ds_fx_free(b);
   ds_object_release(b->ds);
   free(b);
 }
@@ -153,6 +160,8 @@ static HRESULT buffer_qi(ds_buffer *b, REFIID riid, LPVOID FAR *out) {
     *out = &b->ilistener;
   else if (ds_guid_equal(riid, &IID_IDirectSoundNotify) && !b->primary)
     *out = &b->inotify;
+  else if (ds_guid_equal(riid, &IID_IDirectSoundBuffer8) && !b->primary && b->ds->ver8)
+    *out = &b->iface8;
   if (!*out)
     return E_NOINTERFACE;
   b->ref++;
@@ -562,6 +571,185 @@ static const IDirectSoundBufferVtbl buf_vtbl = {
     buf_Restore,
 };
 
+/* Calls buf_QueryInterface for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_QueryInterface(IDirectSoundBuffer8 FAR *This, REFIID a, LPVOID FAR * b) {
+  return buf_QueryInterface(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b);
+}
+
+/* Calls buf_AddRef for IDirectSoundBuffer8. */
+static ULONG STDMETHODCALLTYPE buf8_AddRef(IDirectSoundBuffer8 FAR *This) {
+  return buf_AddRef(&DS_CONTAINER(This, ds_buffer, iface8)->iface);
+}
+
+/* Calls buf_Release for IDirectSoundBuffer8. */
+static ULONG STDMETHODCALLTYPE buf8_Release(IDirectSoundBuffer8 FAR *This) {
+  return buf_Release(&DS_CONTAINER(This, ds_buffer, iface8)->iface);
+}
+
+/* Calls buf_GetCaps for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetCaps(IDirectSoundBuffer8 FAR *This, LPDSBCAPS a) {
+  return buf_GetCaps(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_GetCurrentPosition for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetCurrentPosition(IDirectSoundBuffer8 FAR *This, LPDWORD a, LPDWORD b) {
+  return buf_GetCurrentPosition(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b);
+}
+
+/* Calls buf_GetFormat for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetFormat(IDirectSoundBuffer8 FAR *This, LPWAVEFORMATEX a, DWORD b, LPDWORD c) {
+  return buf_GetFormat(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b, c);
+}
+
+/* Calls buf_GetVolume for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetVolume(IDirectSoundBuffer8 FAR *This, LPLONG a) {
+  return buf_GetVolume(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_GetPan for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetPan(IDirectSoundBuffer8 FAR *This, LPLONG a) {
+  return buf_GetPan(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_GetFrequency for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetFrequency(IDirectSoundBuffer8 FAR *This, LPDWORD a) {
+  return buf_GetFrequency(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_GetStatus for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_GetStatus(IDirectSoundBuffer8 FAR *This, LPDWORD a) {
+  return buf_GetStatus(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_Initialize for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Initialize(IDirectSoundBuffer8 FAR *This, LPDIRECTSOUND a, LPCDSBUFFERDESC b) {
+  return buf_Initialize(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b);
+}
+
+/* Calls buf_Lock for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Lock(IDirectSoundBuffer8 FAR *This, DWORD a, DWORD b, LPVOID FAR * c, LPDWORD d, LPVOID FAR * e, LPDWORD f, DWORD g) {
+  return buf_Lock(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b, c, d, e, f, g);
+}
+
+/* Calls buf_Play for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Play(IDirectSoundBuffer8 FAR *This, DWORD a, DWORD b, DWORD c) {
+  return buf_Play(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b, c);
+}
+
+/* Calls buf_SetCurrentPosition for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_SetCurrentPosition(IDirectSoundBuffer8 FAR *This, DWORD a) {
+  return buf_SetCurrentPosition(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_SetFormat for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_SetFormat(IDirectSoundBuffer8 FAR *This, LPCWAVEFORMATEX a) {
+  return buf_SetFormat(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_SetVolume for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_SetVolume(IDirectSoundBuffer8 FAR *This, LONG a) {
+  return buf_SetVolume(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_SetPan for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_SetPan(IDirectSoundBuffer8 FAR *This, LONG a) {
+  return buf_SetPan(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_SetFrequency for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_SetFrequency(IDirectSoundBuffer8 FAR *This, DWORD a) {
+  return buf_SetFrequency(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a);
+}
+
+/* Calls buf_Stop for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Stop(IDirectSoundBuffer8 FAR *This) {
+  return buf_Stop(&DS_CONTAINER(This, ds_buffer, iface8)->iface);
+}
+
+/* Calls buf_Unlock for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Unlock(IDirectSoundBuffer8 FAR *This, LPVOID a, DWORD b, LPVOID c, DWORD d) {
+  return buf_Unlock(&DS_CONTAINER(This, ds_buffer, iface8)->iface, a, b, c, d);
+}
+
+/* Calls buf_Restore for IDirectSoundBuffer8. */
+static HRESULT STDMETHODCALLTYPE buf8_Restore(IDirectSoundBuffer8 FAR *This) {
+  return buf_Restore(&DS_CONTAINER(This, ds_buffer, iface8)->iface);
+}
+
+/* IDirectSoundBuffer8::SetFX. Sets the effects of a stopped buffer
+ * with DSBCAPS_CTRLFX. count 0 removes all the effects. */
+static HRESULT STDMETHODCALLTYPE buf8_SetFX(IDirectSoundBuffer8 FAR *This, DWORD count,
+                                            LPDSEFFECTDESC desc, LPDWORD results) {
+  ds_buffer *b = DS_CONTAINER(This, ds_buffer, iface8);
+  ds_enter();
+  if (count && !desc)
+    return ds_leave(DSERR_INVALIDPARAM);
+  if (!(b->flags & DSBCAPS_CTRLFX))
+    return ds_leave(DSERR_CONTROLUNAVAIL);
+  if (b->playing)
+    return ds_leave(DSERR_INVALIDCALL);
+  return ds_leave(ds_fx_set(b, count, desc, results));
+}
+
+/* IDirectSoundBuffer8::AcquireResources. The effects of softgfx are in
+ * software, and a buffer is always in software. */
+static HRESULT STDMETHODCALLTYPE buf8_AcquireResources(IDirectSoundBuffer8 FAR *This, DWORD flags,
+                                                       DWORD count, LPDWORD results) {
+  ds_buffer *b = DS_CONTAINER(This, ds_buffer, iface8);
+  DWORD i;
+  (void)flags;
+  ds_enter();
+  if (!(b->flags & DSBCAPS_LOCDEFER))
+    return ds_leave(DSERR_INVALIDCALL);
+  if (count != b->nfx || (count && !results))
+    return ds_leave(DSERR_INVALIDPARAM);
+  for (i = 0; i < count; i++)
+    results[i] = DSFXR_LOCSOFTWARE;
+  return ds_leave(DS_OK);
+}
+
+/* IDirectSoundBuffer8::GetObjectInPath. Gives the interface iid of
+ * effect index of the class cls (GUID_All_Objects for all). */
+static HRESULT STDMETHODCALLTYPE buf8_GetObjectInPath(IDirectSoundBuffer8 FAR *This, REFGUID cls,
+                                                      DWORD index, REFGUID iid,
+                                                      LPVOID FAR *out) {
+  ds_buffer *b = DS_CONTAINER(This, ds_buffer, iface8);
+  ds_enter();
+  if (!cls || !iid || !out)
+    return ds_leave(DSERR_INVALIDPARAM);
+  *out = NULL;
+  if (!(b->flags & DSBCAPS_CTRLFX))
+    return ds_leave(DSERR_CONTROLUNAVAIL);
+  return ds_leave(ds_fx_object(b, cls, index, iid, out));
+}
+
+static const IDirectSoundBuffer8Vtbl buf8_vtbl = {
+    buf8_QueryInterface,
+    buf8_AddRef,
+    buf8_Release,
+    buf8_GetCaps,
+    buf8_GetCurrentPosition,
+    buf8_GetFormat,
+    buf8_GetVolume,
+    buf8_GetPan,
+    buf8_GetFrequency,
+    buf8_GetStatus,
+    buf8_Initialize,
+    buf8_Lock,
+    buf8_Play,
+    buf8_SetCurrentPosition,
+    buf8_SetFormat,
+    buf8_SetVolume,
+    buf8_SetPan,
+    buf8_SetFrequency,
+    buf8_Stop,
+    buf8_Unlock,
+    buf8_Restore,
+    buf8_SetFX,
+    buf8_AcquireResources,
+    buf8_GetObjectInPath,
+};
+
 /* IDirectSoundNotify::QueryInterface. */
 static HRESULT STDMETHODCALLTYPE ntf_QueryInterface(IDirectSoundNotify FAR *This, REFIID riid,
                                                     LPVOID FAR *out) {
@@ -628,7 +816,8 @@ static ds_buffer *buffer_new(ds_object *ds) {
   ds_buffer *b = (ds_buffer *)calloc(1, sizeof(*b));
   if (!b)
     return NULL;
-  b->iface.lpVtbl = (void *)&buf_vtbl; /* const in some headers only */
+  b->iface.lpVtbl = (void *)&buf_vtbl;   /* const in some headers only */
+  b->iface8.lpVtbl = (void *)&buf8_vtbl; /* const in some headers only */
   b->i3d.lpVtbl = (void *)&ds3d_buffer_vtbl;
   b->ilistener.lpVtbl = (void *)&ds3d_listener_vtbl;
   b->inotify.lpVtbl = (void *)&ntf_vtbl;
@@ -668,7 +857,17 @@ HRESULT ds_buffer_create(ds_object *ds, LPCDSBUFFERDESC desc, ds_buffer **out) {
     bytes = desc->dwBufferBytes - desc->dwBufferBytes % fmt->nBlockAlign;
     if (desc->dwBufferBytes < DSBSIZE_MIN || desc->dwBufferBytes > DSBSIZE_MAX || !bytes)
       return DSERR_INVALIDPARAM;
+    /* A buffer with effects has DSBSIZE_FX_MIN milliseconds or more. */
+    if ((flags & DSBCAPS_CTRLFX) &&
+        bytes / fmt->nBlockAlign < (DWORD)(fmt->nSamplesPerSec / 1000 * DSBSIZE_FX_MIN))
+      return DSERR_BUFFERTOOSMALL;
+    /* DirectSound 8 has 3D sound for mono buffers only. */
+    if (ds->ver8 && (flags & DSBCAPS_CTRL3D) && fmt->nChannels != 1)
+      return DSERR_INVALIDPARAM;
   }
+  /* The effects are a control of DirectSound 8, on secondary buffers. */
+  if ((flags & DSBCAPS_CTRLFX) && (!ds->ver8 || (flags & DSBCAPS_PRIMARYBUFFER)))
+    return DSERR_INVALIDPARAM;
 #if defined(SGFX_WINDOWS) && !defined(_WIN32)
   /* Win16: a buffer is one segment. */
   if (bytes > 65536UL)
@@ -699,7 +898,8 @@ HRESULT ds_buffer_create(ds_object *ds, LPCDSBUFFERDESC desc, ds_buffer **out) {
  * controls, stopped at position 0. */
 HRESULT ds_buffer_duplicate(ds_object *ds, ds_buffer *src, ds_buffer **out) {
   ds_buffer *b;
-  if (src->primary)
+  /* A buffer with effects cannot have a duplicate. */
+  if (src->primary || (src->flags & DSBCAPS_CTRLFX))
     return DSERR_INVALIDCALL;
   b = buffer_new(ds);
   if (!b)

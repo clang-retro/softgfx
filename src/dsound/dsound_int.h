@@ -40,6 +40,7 @@ typedef struct ds_data {
  * secondary buffer has the 3D buffer and the notifications. */
 struct ds_buffer {
   IDirectSoundBuffer iface;
+  IDirectSoundBuffer8 iface8; /* for the buffers of DirectSound 8 */
   IDirectSound3DBuffer i3d;
   IDirectSound3DListener ilistener;
   IDirectSoundNotify inotify;
@@ -71,11 +72,15 @@ struct ds_buffer {
   int deferred;
   /* The results of the 3D calculation. */
   float gain3d, pan3d, doppler;
+
+  DWORD nfx; /* the effects of SetFX */
 };
 
 /* A DirectSound object. */
 struct ds_object {
   IDirectSound iface;
+  IDirectSound8 iface8;
+  int ver8; /* made by DirectSoundCreate8 */
   ULONG ref;
   DWORD level;
   HWND hwnd;
@@ -138,6 +143,14 @@ void ds_cursors(ds_buffer *b, DWORD *play, DWORD *write);
 void ds_buffer_stop(ds_buffer *b, int end);
 /* Signals the notifications of b between the last check and now. */
 void ds_buffer_notify(ds_buffer *b);
+
+/* Sets the effects of b (SetFX). Fills results when it is not NULL. */
+HRESULT ds_fx_set(ds_buffer *b, DWORD count, LPCDSEFFECTDESC desc, LPDWORD results);
+/* Gives the interface iid of effect index of the class cls
+ * (GetObjectInPath). */
+HRESULT ds_fx_object(ds_buffer *b, REFGUID cls, DWORD index, REFGUID iid, LPVOID FAR *out);
+/* Removes all the effects of b. */
+void ds_fx_free(ds_buffer *b);
 
 /* Sets the default 3D values of a buffer and of the listener. */
 void ds3d_buffer_init(ds_buffer *b);

@@ -293,6 +293,11 @@ static HRESULT STDMETHODCALLTYPE ds_QueryInterface(IDirectSound FAR *This, REFII
     *out = &ds->iface;
     return ds_leave(DS_OK);
   }
+  if (ds->ver8 && ds_guid_equal(riid, &IID_IDirectSound8)) {
+    ds->ref++;
+    *out = &ds->iface8;
+    return ds_leave(DS_OK);
+  }
   *out = NULL;
   return ds_leave(E_NOINTERFACE);
 }
@@ -432,28 +437,156 @@ static const IDirectSoundVtbl ds_vtbl = {
     ds_SetSpeakerConfig,    ds_Initialize,
 };
 
+/* Calls ds_QueryInterface for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_QueryInterface(IDirectSound8 FAR *This, REFIID a, LPVOID FAR * b) {
+  return ds_QueryInterface(&DS_CONTAINER(This, ds_object, iface8)->iface, a, b);
+}
+
+/* Calls ds_AddRef for IDirectSound8. */
+static ULONG STDMETHODCALLTYPE ds8_AddRef(IDirectSound8 FAR *This) {
+  return ds_AddRef(&DS_CONTAINER(This, ds_object, iface8)->iface);
+}
+
+/* Calls ds_Release for IDirectSound8. */
+static ULONG STDMETHODCALLTYPE ds8_Release(IDirectSound8 FAR *This) {
+  return ds_Release(&DS_CONTAINER(This, ds_object, iface8)->iface);
+}
+
+/* Calls ds_CreateSoundBuffer for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_CreateSoundBuffer(IDirectSound8 FAR *This, LPCDSBUFFERDESC a, LPDIRECTSOUNDBUFFER FAR * b, LPUNKNOWN c) {
+  return ds_CreateSoundBuffer(&DS_CONTAINER(This, ds_object, iface8)->iface, a, b, c);
+}
+
+/* Calls ds_GetCaps for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_GetCaps(IDirectSound8 FAR *This, LPDSCAPS a) {
+  return ds_GetCaps(&DS_CONTAINER(This, ds_object, iface8)->iface, a);
+}
+
+/* Calls ds_DuplicateSoundBuffer for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_DuplicateSoundBuffer(IDirectSound8 FAR *This, LPDIRECTSOUNDBUFFER a, LPDIRECTSOUNDBUFFER FAR * b) {
+  return ds_DuplicateSoundBuffer(&DS_CONTAINER(This, ds_object, iface8)->iface, a, b);
+}
+
+/* Calls ds_SetCooperativeLevel for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_SetCooperativeLevel(IDirectSound8 FAR *This, HWND a, DWORD b) {
+  return ds_SetCooperativeLevel(&DS_CONTAINER(This, ds_object, iface8)->iface, a, b);
+}
+
+/* Calls ds_Compact for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_Compact(IDirectSound8 FAR *This) {
+  return ds_Compact(&DS_CONTAINER(This, ds_object, iface8)->iface);
+}
+
+/* Calls ds_GetSpeakerConfig for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_GetSpeakerConfig(IDirectSound8 FAR *This, LPDWORD a) {
+  return ds_GetSpeakerConfig(&DS_CONTAINER(This, ds_object, iface8)->iface, a);
+}
+
+/* Calls ds_SetSpeakerConfig for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_SetSpeakerConfig(IDirectSound8 FAR *This, DWORD a) {
+  return ds_SetSpeakerConfig(&DS_CONTAINER(This, ds_object, iface8)->iface, a);
+}
+
+/* Calls ds_Initialize for IDirectSound8. */
+static HRESULT STDMETHODCALLTYPE ds8_Initialize(IDirectSound8 FAR *This, LPCGUID a) {
+  return ds_Initialize(&DS_CONTAINER(This, ds_object, iface8)->iface, a);
+}
+
+/* IDirectSound8::VerifyCertification. The software mixer has no
+ * certified driver. */
+static HRESULT STDMETHODCALLTYPE ds8_VerifyCertification(IDirectSound8 FAR *This, LPDWORD cert) {
+  (void)This;
+  ds_enter();
+  if (!cert)
+    return ds_leave(DSERR_INVALIDPARAM);
+  *cert = DS_UNCERTIFIED;
+  return ds_leave(DS_OK);
+}
+
+static const IDirectSound8Vtbl ds8_vtbl = {
+    ds8_QueryInterface,
+    ds8_AddRef,
+    ds8_Release,
+    ds8_CreateSoundBuffer,
+    ds8_GetCaps,
+    ds8_DuplicateSoundBuffer,
+    ds8_SetCooperativeLevel,
+    ds8_Compact,
+    ds8_GetSpeakerConfig,
+    ds8_SetSpeakerConfig,
+    ds8_Initialize,
+    ds8_VerifyCertification,
+};
+
+/* Gives 1 when guid selects the playback device: NULL, GUID_NULL, the
+ * GUID of the softgfx device, or a default playback device of
+ * DirectX 8. */
+static int playback_guid(LPCGUID guid) {
+  return !guid || ds_guid_equal(guid, &ds_guid_null) || ds_guid_equal(guid, &ds_device_guid) ||
+         ds_guid_equal(guid, &DSDEVID_DefaultPlayback) ||
+         ds_guid_equal(guid, &DSDEVID_DefaultVoicePlayback);
+}
+
+/* Makes a DirectSound object. With ver8, the object also has
+ * IDirectSound8 and its buffers have IDirectSoundBuffer8. Gives the
+ * object in *out. */
+static HRESULT create(LPCGUID guid, int ver8, ds_object **out, LPUNKNOWN outer) {
+  ds_object *ds;
+  if (outer)
+    return DSERR_NOAGGREGATION;
+  if (!playback_guid(guid))
+    return DSERR_NODRIVER;
+  ds = (ds_object *)calloc(1, sizeof(*ds));
+  if (!ds)
+    return DSERR_OUTOFMEMORY;
+  ds->iface.lpVtbl = (void *)&ds_vtbl;   /* const in some headers only */
+  ds->iface8.lpVtbl = (void *)&ds8_vtbl; /* const in some headers only */
+  ds->ver8 = ver8;
+  ds->ref = 1;
+  ds->speaker = DSSPEAKER_COMBINED(DSSPEAKER_STEREO, DSSPEAKER_GEOMETRY_WIDE);
+  device_ref();
+  *out = ds;
+  return DS_OK;
+}
+
 /* Makes a DirectSound object. guid is NULL, GUID_NULL or the GUID of
  * the softgfx device. */
 HRESULT WINAPI DirectSoundCreate(LPCGUID guid, LPDIRECTSOUND FAR *out, LPUNKNOWN outer) {
   ds_object *ds;
-  HRESULT hr = DS_OK;
+  HRESULT hr;
   ds_enter();
   if (!out)
     return ds_leave(DSERR_INVALIDPARAM);
   *out = NULL;
-  if (outer)
-    return ds_leave(DSERR_NOAGGREGATION);
-  if (guid && !ds_guid_equal(guid, &ds_guid_null) && !ds_guid_equal(guid, &ds_device_guid))
-    return ds_leave(DSERR_NODRIVER);
-  ds = (ds_object *)calloc(1, sizeof(*ds));
-  if (!ds)
-    return ds_leave(DSERR_OUTOFMEMORY);
-  ds->iface.lpVtbl = (void *)&ds_vtbl; /* const in some headers only */
-  ds->ref = 1;
-  ds->speaker = DSSPEAKER_COMBINED(DSSPEAKER_STEREO, DSSPEAKER_GEOMETRY_WIDE);
-  device_ref();
-  *out = &ds->iface;
+  hr = create(guid, 0, &ds, outer);
+  if (hr == DS_OK)
+    *out = &ds->iface;
   return ds_leave(hr);
+}
+
+/* Makes a DirectSound 8 object. */
+HRESULT WINAPI DirectSoundCreate8(LPCGUID guid, LPDIRECTSOUND8 FAR *out, LPUNKNOWN outer) {
+  ds_object *ds;
+  HRESULT hr;
+  ds_enter();
+  if (!out)
+    return ds_leave(DSERR_INVALIDPARAM);
+  *out = NULL;
+  hr = create(guid, 1, &ds, outer);
+  if (hr == DS_OK)
+    *out = &ds->iface8;
+  return ds_leave(hr);
+}
+
+/* Gives the device GUID of src. The playback GUIDs give the softgfx
+ * device; softgfx has no capture device. */
+HRESULT WINAPI GetDeviceID(LPCGUID src, LPGUID dst) {
+  if (!src || !dst)
+    return DSERR_INVALIDPARAM;
+  if (!playback_guid(src) || ds_guid_equal(src, &ds_guid_null))
+    return DSERR_NODRIVER;
+  *dst = ds_device_guid;
+  return DS_OK;
 }
 
 /* Calls cb for the primary device (NULL GUID) and for the softgfx
@@ -479,6 +612,12 @@ HRESULT WINAPI DirectSoundCaptureCreate(LPCGUID guid, LPDIRECTSOUNDCAPTURE FAR *
   if (out)
     *out = NULL;
   return DSERR_NODRIVER;
+}
+
+/* softgfx has no capture devices. */
+HRESULT WINAPI DirectSoundCaptureCreate8(LPCGUID guid, LPDIRECTSOUNDCAPTURE8 FAR *out,
+                                         LPUNKNOWN outer) {
+  return DirectSoundCaptureCreate(guid, out, outer);
 }
 
 /* softgfx has no capture devices: cb is not called. */

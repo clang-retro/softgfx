@@ -1,6 +1,6 @@
 # DirectInput
 
-`libsgfx-dinput.a` implements DirectInput of DirectX 3, 5 and 7. The
+`libsgfx-dinput.a` implements DirectInput of DirectX 3, 5, 7 and 8. The
 header is `include/dinput.h`. The library reads the keyboard, the mouse
 and the joysticks of each back end.
 
@@ -14,9 +14,13 @@ and the joysticks of each back end.
 | `IDirectInputDeviceA` | DirectX 3 | The keyboard, the mouse and the joysticks. |
 | `IDirectInputDevice2A` | DirectX 5 | `Poll`. No force feedback. |
 | `IDirectInputDevice7A` | DirectX 7 | No effect files. |
+| `IDirectInput8A` | DirectX 8 | `DirectInput8Create` gives it. `EnumDevicesBySemantics`. `ConfigureDevices` has no dialog. |
+| `IDirectInputDevice8A` | DirectX 8 | `BuildActionMap`, `SetActionMap`. `GetImageInfo` gives no images. |
 
 All the interfaces of one object are one object in memory.
-`QueryInterface` gives each version. softgfx supplies only the ANSI
+`QueryInterface` gives each version of DirectX 3 to 7. An object of
+DirectInput 8 and its devices give only the interfaces of DirectX 8,
+as in DirectX 8. softgfx supplies only the ANSI
 ("A") interfaces. `IDirectInput` is `IDirectInputA`, also when
 `UNICODE` is set.
 
@@ -35,6 +39,15 @@ All the interfaces of one object are one object in memory.
    buffered changes. To use the buffer, set `DIPROP_BUFFERSIZE` before
    `Acquire`.
 
+For DirectInput 8:
+
+1. Call `DirectInput8Create` with version 0x0800 and
+   `IID_IDirectInput8A`. `DirectInputCreate` and `DirectInputCreateEx`
+   do not accept version 0x0800.
+2. Call `CreateDevice` as for the older versions. The device is an
+   `IDirectInputDevice8A`.
+3. Use a data format, or an action map (refer to "Action mapping").
+
 ## Devices
 
 | Device | GUID | Objects |
@@ -45,6 +58,14 @@ All the interfaces of one object are one object in memory.
 
 `EnumDevices` gives the mouse, the keyboard, then the joysticks.
 `GUID_Joystick` also selects the first joystick.
+
+In DirectInput 8, `dwDevType` has the `DI8DEVTYPE_` values:
+`DI8DEVTYPE_KEYBOARD` (subtype `DI8DEVTYPEKEYBOARD_PCENH`),
+`DI8DEVTYPE_MOUSE` (subtype `DI8DEVTYPEMOUSE_TRADITIONAL`) and
+`DI8DEVTYPE_JOYSTICK` (subtype `DI8DEVTYPEJOYSTICK_STANDARD`).
+`IDirectInput8::EnumDevices` accepts a class (`DI8DEVCLASS_POINTER`,
+`DI8DEVCLASS_KEYBOARD`, `DI8DEVCLASS_GAMECTRL`) or a type. The other
+types are correct values, but no device has them.
 
 ## Data formats
 
@@ -68,6 +89,12 @@ oldest item is lost and `GetDeviceData` gives `DI_BUFFEROVERFLOW`.
 `GetDeviceData` with `DIGDD_PEEK` keeps the items in the buffer. With
 a NULL array and a count of `INFINITE`, it removes all the items.
 
+`GetDeviceData` accepts two item sizes: `DIDEVICEOBJECTDATA_DX3` (16
+bytes) and the item of DirectX 8, which also has `uAppData`. A program
+with `DIRECTINPUT_VERSION` 0x0800 or more gets the item of DirectX 8
+as `DIDEVICEOBJECTDATA`. `uAppData` is the `DIPROP_APPDATA` of the
+object, or the `uAppData` of its action.
+
 ## Properties
 
 | Property | Device | Notes |
@@ -79,8 +106,97 @@ a NULL array and a count of `INFINITE`, it removes all the items.
 | `DIPROP_DEADZONE` | Joystick | 0 to 10000. The default is 0. |
 | `DIPROP_SATURATION` | Joystick | 0 to 10000. The default is 10000. |
 | `DIPROP_CALIBRATIONMODE` | Joystick | With `DIPROPCALIBRATIONMODE_RAW`, an axis gives -32768 to 32767. |
+| `DIPROP_JOYSTICKID` | Joystick | Read only. The joystick number. |
+| `DIPROP_APPDATA` | All | For one object (`DIPROPPOINTER`). The `uAppData` of its buffered items. |
 
 The other properties give `DIERR_UNSUPPORTED`.
+
+## Action mapping
+
+A program of DirectInput 8 gives its actions in a `DIACTIONFORMAT`.
+Each action has a semantic: what the action does. `BuildActionMap`
+selects a device object for each action. `SetActionMap` then sets the
+data format of the device: action k is at offset k × 4 of the state,
+and each buffered item has the `uAppData` of its action.
+
+`BuildActionMap` selects the objects as follows:
+
+1. An action with `DIA_APPNOMAP` gets no object.
+2. An action with `DIA_APPMAPPED` keeps the object of its
+   `guidInstance` and `dwObjID` (`dwHow` is `DIAH_APPREQUESTED`).
+   `DIDBAM_INITIALIZE` removes these objects too.
+3. With `DIDBAM_PRESERVE`, each action that has an object keeps it.
+4. The device gives an object to each other action from its
+   semantic, first the priority 1 actions, then the priority 2
+   actions (`dwHow` is `DIAH_DEFAULT`). When the device has no
+   object for an action, an object of another device stays.
+
+| Semantic | Device | Object |
+| --- | --- | --- |
+| `DIKEYBOARD_` values | Keyboard | The key |
+| `DIMOUSE_` values | Mouse | The axis or the button |
+| An action of a genre (for example `DIAXIS_DRIVINGR_STEER`), or any (`DIAXIS_ANY_`, `DIBUTTON_ANY`, `DIPOV_ANY_`) | Mouse, joystick | A free object of the type (axis, button or POV). For an axis, the axis of its hint when that axis is free, else the first free axis. |
+
+The keyboard has no default keys for the actions of a genre. A
+program sets the keys with `DIKEYBOARD_` semantics or with
+`DIA_APPMAPPED`.
+
+### The genre header
+
+`include/dinputgenre.h` has the 41 genres (`DIVIRTUAL_`) and the
+names of all their actions (`DIAXIS_`, `DIBUTTON_` and
+`DIHATSWITCH_`). `dinput.h` includes it. The names and the priorities
+are from the published DirectInput reference (the "Action Mapping
+Constants" pages). The reference does not give the values. Thus
+`tools/gen-digenre.py` gives each name a value of softgfx from
+`tools/digenre.txt`.
+
+A softgfx semantic has these parts (refer to the `DISEM_` macros of
+`dinput.h`):
+
+| Bits | Part |
+| --- | --- |
+| 24 to 31 | The genre. 0x81 is a key of the keyboard, 0x82 an object of the mouse, 0xFF any object. |
+| 16 to 18 | The axis hint (`DISEM_HINT_`): the axis to select when it is free |
+| 14 | Set for a priority 2 action |
+| 9 and 10 | The type: axis, button or POV |
+| 8 | Set for an axis with relative data |
+| 0 to 7 | The number of the action in its genre, the `DIK_` code, or the `DIMOFS_` offset |
+
+The script gives the hints from the last word of an axis name. For
+example, `STEER` and `LATERAL` prefer the X axis, `MOVE` and
+`ACCELERATE` the Y axis, and `THROTTLE` the Z axis.
+
+The values of softgfx are not the values of other DirectInput
+headers. A program that is compiled with `dinput.h` of softgfx gets
+the correct values. A program that writes semantics as numbers must
+use the macros.
+
+The reference writes three actions of the hockey defense genre with
+the prefix of the hockey offense genre (`HOCKEYO_`). In softgfx they
+have the prefix `HOCKEYD_`. The reference also does not list
+`DIBUTTON_FPS_STEP_LEFT_LINK` and `DIBUTTON_FPS_STEP_RIGHT_LINK`, the
+links of `DIAXIS_FPS_SIDESTEP`. softgfx adds them.
+
+A check against the names in a vendor header found the same 1217
+names (actions, genres, `DIK_`, `DIKEYBOARD_`, `DIMOUSE_` and
+`*_ANY`). The check compared only SHA-256 hashes of the names. It did
+not copy a value or a line from that header.
+
+To change the data, edit `tools/digenre.txt` and run
+`python3 tools/gen-digenre.py`.
+
+`SetActionMap` also sets the buffer size (`dwBufferSize`) and, for a
+joystick, the range of each axis (`lAxisMin` to `lAxisMax`, not for an
+action with `DIA_NORANGE`).
+
+`EnumDevicesBySemantics` gives the joysticks, the keyboard, then the
+mouse. The flags tell which device maps priority 1 actions
+(`DIEDBS_MAPPEDPRI1`) or priority 2 actions (`DIEDBS_MAPPEDPRI2`). The
+action format does not change. The device is released when the
+callback returns: the callback calls `AddRef` to keep it.
+
+softgfx keeps no user settings: the user name is not used.
 
 ## Cooperative levels
 
@@ -137,7 +253,7 @@ DirectInput reads the back end (`sgfx_plat_input_poll`) in
 
 - No force feedback. `CreateEffect` gives `DIERR_DEVICENOTREG`.
 - No Unicode ("W") interfaces.
-- No action mapping (that is DirectX 8).
+- No user interface for `ConfigureDevices`, and no device images.
 - The mouse axes give the movement of the pointer of the system. The
   pointer stops at the edge of the screen. Exclusive mode does not
   hide or capture the pointer.

@@ -109,6 +109,10 @@ references of the program and the bindings of the device.
 `tools/gen-d3d9.py` makes `include/d3d9.h`. Refer to
 [direct3d9.md](direct3d9.md).
 
+`tools/gen-digenre.py` makes `include/dinputgenre.h`, the genres and
+the actions of DirectInput 8 action mapping. Refer to
+[directinput.md](directinput.md).
+
 ## Direct3D retained mode
 
 `src/d3drm/` implements `d3drm.h` on the public Direct3D interfaces
