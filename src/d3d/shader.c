@@ -1033,12 +1033,12 @@ static int link_glsl(link_entry *e) {
   e->link.rth = glGetUniformLocation(prog, "d3d_rth");
   e->link.nvc = e->vs ? e->vs->info.nconsts : 0;
   e->link.npc = e->ps ? e->ps->info.nconsts : 0;
-  /* The sampler s<n> reads the texture unit n. */
+  /* The sampler s<n> reads the texture unit of d3dc_shader_unit. */
   glUseProgram(prog);
   for (i = 0; e->ps && i < 16; i++)
     if (e->ps->info.samplers & (1u << i)) {
       sprintf(name, "s%d", i);
-      glUniform1i(glGetUniformLocation(prog, name), i);
+      glUniform1i(glGetUniformLocation(prog, name), d3dc_shader_unit(e->ps, i));
     }
   glUseProgram(0);
   return 1;
@@ -1099,6 +1099,31 @@ const d3dc_glsl_link *d3dc_glsl_program(d3dc_shader *vs, uint32_t vkey, d3dc_sha
   return &e->link;
 }
 
+/* Gives the number of bits of m that are 1. */
+static int bit_count(uint32_t m) {
+  int n = 0;
+  for (; m; m &= m - 1)
+    n++;
+  return n;
+}
+
+/* Gives the texture unit of the sampler n of the pixel shader ps. When
+ * the shader uses only the samplers 0 to 7, sampler n uses unit n.
+ * Otherwise the samplers that the shader uses get the units 0, 1, 2 and
+ * on, in the order of their numbers. */
+int d3dc_shader_unit(const d3dc_shader *ps, int n) {
+  uint32_t used = ps && ps->glsl ? ps->info.samplers : 0;
+  if (!(used & ~0xFFu))
+    return n;
+  return bit_count(used & ((1u << n) - 1));
+}
+
+/* Gives the samplers (bit n for the sampler n) that the GLSL pixel
+ * shader ps reads, or 0. */
+uint32_t d3dc_shader_samplers(const d3dc_shader *ps) {
+  return ps && ps->glsl ? ps->info.samplers : 0;
+}
+
 /* Gives 1 for a shader of shader model 2 or 3 (a GLSL shader). */
 int d3dc_shader_glsl(const d3dc_shader *s) {
   return s && s->glsl;
@@ -1145,6 +1170,11 @@ HRESULT d3dc_shader_create(d3dc_device *d, const DWORD *func, int pixel, d3dc_sh
   if (sm2)
     s->flags = s->info.flags;
   free(text);
+  /* softgl has D3D_GL_STAGES texture units for the samplers. */
+  if (bit_count(s->info.samplers) > D3D_GL_STAGES) {
+    d3dc_shader_free(s);
+    return D3DC_INVALIDCALL;
+  }
   *out = s;
   return D3D_OK;
 }

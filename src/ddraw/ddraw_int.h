@@ -62,6 +62,7 @@ struct dd_surface {
   DWORD ck_flags; /* DDCKEY_SRCBLT and DDCKEY_DESTBLT */
   DDCOLORKEY ck_src, ck_dst;
   int locks;
+  sgfx_bits_dc *dc;      /* GetDC: the DC on a copy of the pixels, or NULL */
   DWORD amask;           /* the alpha bits of the pixel format, or 0 */
   unsigned long serial;  /* changes after each change of the pixels */
   dd_surface *zbuffer;   /* the attached Z-buffer, or NULL */

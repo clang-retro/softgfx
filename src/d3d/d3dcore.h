@@ -121,6 +121,7 @@ struct d3dc_surf {
   void *mem;           /* the memory that the surface owns, or NULL */
   int locked;
   DWORD lock_flags;    /* the flags of the lock */
+  void *dc;            /* d3dc_surf_get_dc: the sgfx_bits_dc, or NULL */
   void *container;     /* the swap chain of a back buffer, or NULL */
   int implicit;        /* D3DC_IMPLICIT_ for a surface of the device */
   d3dc_priv *priv;
@@ -257,6 +258,13 @@ HRESULT d3dc_front_buffer(d3dc_device *d, d3dc_surf *dst);
 /* The render target and the depth stencil surface. ds can be NULL. */
 HRESULT d3dc_set_targets(d3dc_device *d, d3dc_surf *rt, d3dc_surf *ds);
 d3dc_surf *d3dc_render_target(d3dc_device *d);
+/* Direct3D 9 multiple render targets: sets the render target i (1 to
+ * 3) to rt, or removes it (NULL). A draw writes the color output i of
+ * the pixel shader (oC#) to render target i. rt must have the size of
+ * render target 0. */
+HRESULT d3dc_set_render_target(d3dc_device *d, DWORD i, d3dc_surf *rt);
+/* Gives the render target i (0 to 3, no reference), or NULL. */
+d3dc_surf *d3dc_get_render_target(d3dc_device *d, DWORD i);
 d3dc_surf *d3dc_depth_stencil(d3dc_device *d);
 
 HRESULT d3dc_begin_scene(d3dc_device *d);
@@ -412,6 +420,18 @@ typedef struct d3dc_glsl_link {
 /* Gives 1 for a shader of shader model 2 or 3. softgfx changes it into
  * a GLSL shader. */
 int d3dc_shader_glsl(const d3dc_shader *s);
+/* Gives the texture unit (0 to 7) of the sampler n (0 to 15) of the
+ * pixel shader ps. The samplers that ps reads (bit n for the sampler
+ * n) are given by d3dc_shader_samplers. When ps reads a sampler of 8 to
+ * 15, give its textures to the units with d3dc_set_unit_texture. */
+int d3dc_shader_unit(const d3dc_shader *ps, int n);
+uint32_t d3dc_shader_samplers(const d3dc_shader *ps);
+/* For the next draw only: unit u (0 to 7) reads the texture t with the
+ * stage states of unit u, changed by the n states types[i] = values[i]
+ * (texture stage state numbers of Direct3D 8). d3dc_set_shaders
+ * removes these changes. */
+void d3dc_set_unit_texture(d3dc_device *d, DWORD u, d3dc_res *t, const BYTE *types,
+                           const DWORD *values, UINT n);
 /* Gives the linked GLSL program of a vertex shader and a pixel shader
  * (either can be NULL or of shader model 1: then that stage has no GLSL
  * shader) with their keys, or NULL. */
@@ -449,6 +469,11 @@ ULONG d3dc_surf_release(d3dc_surf *s);
 HRESULT d3dc_surf_lock(d3dc_surf *s, const RECT *r, const UINT *box, DWORD flags, void **bits,
                        INT *pitch, INT *slice);
 HRESULT d3dc_surf_unlock(d3dc_surf *s);
+/* Gives a GDI DC (Win32 only) on the pixels of the 2D surface s of the
+ * format D3DFMT_R5G6B5, X1R5G5B5, R8G8B8 or X8R8G8B8. s stays locked
+ * until d3dc_surf_release_dc, which writes the pixels of the DC to s. */
+HRESULT d3dc_surf_get_dc(d3dc_surf *s, HDC *hdc);
+HRESULT d3dc_surf_release_dc(d3dc_surf *s);
 /* Gives the bytes of the surface, for the descriptions. */
 UINT d3dc_surf_size(const d3dc_surf *s);
 /* Copies the rectangles r (NULL: all of src) of src to the points p

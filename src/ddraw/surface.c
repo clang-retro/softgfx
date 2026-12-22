@@ -123,6 +123,7 @@ static void present_if_primary(dd_surface *s) {
 
 /* Frees a surface and its memory. */
 static void free_surface(dd_surface *s) {
+  sgfx_bits_dc_close(s->dc, NULL);
   while (s->priv) {
     dd_private *n = s->priv->next;
     if (s->priv->flags & DDSPD_IUNKNOWNPOINTER)
@@ -626,12 +627,25 @@ static HRESULT STDMETHODCALLTYPE surf_GetColorKey(SURF FAR *This, DWORD flags, L
   return DDERR_INVALIDPARAMS;
 }
 
-/* GDI on surfaces is not supported yet. */
+/* Gives a GDI DC on the pixels of the surface (Win32 only), until
+ * ReleaseDC. The surface is locked while the DC is open. */
 static HRESULT STDMETHODCALLTYPE surf_GetDC(SURF FAR *This, HDC FAR *hdc) {
-  (void)This;
-  if (hdc)
-    *hdc = 0;
-  return DDERR_CANTCREATEDC;
+  dd_surface *s = DD_SURF(This);
+  void *h = NULL;
+  if (!hdc)
+    return DDERR_INVALIDPARAMS;
+  *hdc = 0;
+  if (s->dc)
+    return DDERR_DCALREADYCREATED;
+  if (s->locks)
+    return DDERR_SURFACEBUSY;
+  DD_SYNC(s);
+  s->dc = sgfx_bits_dc_open(&s->bits, &h);
+  if (!s->dc)
+    return DDERR_CANTCREATEDC;
+  s->locks++;
+  *hdc = (HDC)(uintptr_t)h;
+  return DD_OK;
 }
 
 /* Gives DD_OK: flips are done at once. */
@@ -717,11 +731,17 @@ static HRESULT STDMETHODCALLTYPE surf_Lock(SURF FAR *This, LPRECT rect, LPDDSURF
   return DD_OK;
 }
 
-/* GDI on surfaces is not supported yet. */
+/* Writes the pixels of the DC of GetDC to the surface and closes it. */
 static HRESULT STDMETHODCALLTYPE surf_ReleaseDC(SURF FAR *This, HDC hdc) {
-  (void)This;
+  dd_surface *s = DD_SURF(This);
   (void)hdc;
-  return DDERR_NODC;
+  if (!s->dc)
+    return DDERR_NODC;
+  sgfx_bits_dc_close(s->dc, &s->bits);
+  s->dc = NULL;
+  s->locks--;
+  present_if_primary(s);
+  return DD_OK;
 }
 
 /* Gives DD_OK: surfaces in system memory are never lost. */

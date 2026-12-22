@@ -171,6 +171,30 @@ static void test_8bit(HWND hwnd) {
 }
 
 /* Tests a 16-bit mode, a mirrored blit and a stretch of the frame. */
+/* Tests GetDC and ReleaseDC on the 2 x 1 surface off of 16 bits (red,
+ * blue). On Win32, GDI draws black on the first pixel. The other
+ * systems have no GDI DC. */
+static void test_getdc(LPDIRECTDRAWSURFACE off) {
+  DDSURFACEDESC d;
+  HDC hdc = NULL, h2 = NULL;
+#ifdef _WIN32
+  CHECK(off->lpVtbl->GetDC(off, &hdc) == DD_OK && hdc != NULL);
+  CHECK(off->lpVtbl->GetDC(off, &h2) == DDERR_DCALREADYCREATED);
+  CHECK(PatBlt(hdc, 0, 0, 1, 1, BLACKNESS));
+  CHECK(off->lpVtbl->ReleaseDC(off, hdc) == DD_OK);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(off->lpVtbl->Lock(off, NULL, &d, 0, NULL) == DD_OK);
+  CHECK(((uint16_t *)d.lpSurface)[0] == 0 && ((uint16_t *)d.lpSurface)[1] == 0x001F);
+  CHECK(off->lpVtbl->Unlock(off, NULL) == DD_OK);
+#else
+  (void)d;
+  (void)h2;
+  CHECK(off->lpVtbl->GetDC(off, &hdc) == DDERR_CANTCREATEDC && hdc == NULL);
+#endif
+  CHECK(off->lpVtbl->ReleaseDC(off, hdc) == DDERR_NODC);
+}
+
 static void test_16bit(HWND hwnd) {
   LPDIRECTDRAW dd;
   LPDIRECTDRAWSURFACE primary, off;
@@ -206,6 +230,7 @@ static void test_16bit(HWND hwnd) {
   CHECK(primary->lpVtbl->Blt(primary, &r, off, NULL, DDBLT_DDFX, &fx) == DD_OK);
   CHECK(frame_pixel(hwnd, 10, 10) == 0x0000FF);
   CHECK(frame_pixel(hwnd, 630, 470) == 0xFF0000);
+  test_getdc(off);
   off->lpVtbl->Release(off);
   primary->lpVtbl->Release(primary);
   dd->lpVtbl->Release(dd);

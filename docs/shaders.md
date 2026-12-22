@@ -155,6 +155,15 @@ Registers and uniforms:
 | `s#` | `uniform sampler2D`, `samplerCube` or `sampler3D` `s#`, on texture unit # |
 | `vPos`, `vFace` | `gl_FragCoord` (with the render target height `d3d_rth`), `gl_FrontFacing` |
 | `oC0`, `oDepth` | `gl_FragColor`, `gl_FragDepth` |
+| `oC0` to `oC3` (multiple render targets) | `gl_FragData[0]` to `gl_FragData[3]` |
+
+softgl has 8 texture units. When a pixel shader reads only the samplers
+0 to 7, sampler n uses unit n. When it reads one of the samplers 8 to
+15, the samplers that it reads get the units 0, 1, 2 and on, in the
+order of their numbers (`d3dc_shader_unit`). For that draw, the device
+gives each unit the texture and the sampler states of its sampler
+(`d3dc_set_unit_texture`). A pixel shader that reads more than 8
+samplers gives `D3DERR_INVALIDCALL`.
 
 The vertex shader and the pixel shader connect through the semantics
 of the `dcl` instructions:
@@ -243,7 +252,7 @@ give a faster draw.
 - At the start of phase 2 of `ps_1_4`, the alpha of the registers stays.
 - `texm3x3diff` is not supported. The patches and the tessellator are
   not supported.
-- Shader models 2 and 3: a shader can use the samplers 0 to 7 only.
-  `texldd` does not use its gradients. A vertex shader cannot read a
+- Shader models 2 and 3: a pixel shader can read at most 8 different
+  samplers. `texldd` does not use its gradients. A vertex shader cannot read a
   texture. The relative addressing of the input and output registers
   (`v[aL]`, `o[aL]`) is not supported.

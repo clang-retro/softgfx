@@ -93,6 +93,7 @@ typedef struct gx {
   uint32_t in_dcl, out_written;
   int samp_type[16];  /* the texture type of each sampler, or 0 */
   int pos_used, face_used, a0_used, al_used, p0_used, depth_written;
+  int colors;         /* 1 + the last color output (oC#) that the shader writes */
   int oPts, oFog;     /* 1 when the shader writes them */
   DWORD flags;        /* D3DC_SH_ */
   uint32_t oT;        /* vs_2_x: the texture coordinates that the shader writes */
@@ -427,9 +428,11 @@ static void dst_reg(gx *x, DWORD t, char *out) {
       return;
     }
     break;
-  case RT_COLOROUT:
-    if (x->pixel && n == 0) {
-      strcpy(out, "oC0");
+  case RT_COLOROUT: /* oC0 to oC3: the render targets */
+    if (x->pixel && n < 4) {
+      if (n + 1 > x->colors)
+        x->colors = n + 1;
+      sprintf(out, "oC%d", n);
       return;
     }
     break;
@@ -1140,7 +1143,7 @@ static void declarations(gx *x, sbuf *out) {
       put(out, "vec4 vPos;\n");
     if (x->face_used)
       put(out, "vec4 vFace;\n");
-    put(out, "vec4 oC0;\nvec4 oDepth;\n");
+    put(out, "vec4 oC0, oC1, oC2, oC3;\nvec4 oDepth;\n");
   } else {
     put(out, "vec4 d3d_lit(vec4 s) {\n"
              "  float p = clamp(s.w, -127.9961, 127.9961);\n"
@@ -1238,7 +1241,7 @@ static void ps_main(gx *x, sbuf *out) {
    * softgfx. */
   if (x->face_used)
     put(out, "vFace = vec4(gl_FrontFacing ? -1.0 : 1.0);\n");
-  put(out, "oC0 = vec4(0.0);\noDepth = vec4(gl_FragCoord.z);\nd3d_main();\n");
+  put(out, "oC0 = vec4(0.0);\noC1 = oC0;\noC2 = oC0;\noC3 = oC0;\noDepth = vec4(gl_FragCoord.z);\nd3d_main();\n");
   if (f && x->major < 3) {
     static const char *const fog[4] = {
         NULL, "(gl_Fog.end - z) * gl_Fog.scale", "exp(-gl_Fog.density * z)",
@@ -1246,7 +1249,14 @@ static void ps_main(gx *x, sbuf *out) {
     put(out, "float z = gl_FogFragCoord;\nfloat f = clamp(%s, 0.0, 1.0);\n", fog[f]);
     put(out, "oC0.rgb = mix(gl_Fog.color.rgb, oC0.rgb, f);\n");
   }
-  put(out, "gl_FragColor = oC0;\n");
+  if (x->colors > 1) {
+    /* Multiple render targets: oC# goes to the color buffer #. */
+    int n;
+    for (n = 0; n < x->colors; n++)
+      put(out, "gl_FragData[%d] = oC%d;\n", n, n);
+  } else {
+    put(out, "gl_FragColor = oC0;\n");
+  }
   if (x->depth_written) {
     put(out, "gl_FragDepth = clamp(oDepth.x, 0.0, 1.0);\n");
     x->flags |= D3DC_SH_DEPTH;

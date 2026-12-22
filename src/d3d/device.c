@@ -104,13 +104,14 @@ static int is_888_32(const sgfx_format *f) {
   return f->bpp == 32 && f->rmask == 0xFF0000 && f->gmask == 0xFF00 && f->bmask == 0xFF;
 }
 
-/* Reads the pixels of the render target into the shadow buffer. */
-static void load_shadow(d3d_device *dev) {
-  const sgfx_bits *b = &dev->rt->bits;
-  uint32_t amask = dev->rt->amask;
-  int x, y, w = dev->sw, h = dev->sh;
+/* Reads the pixels of the surface rt into the shadow buffer shadow of
+ * w x h pixels. */
+static void load_pixels(const dd_surface *rt, uint32_t *shadow, int w, int h) {
+  const sgfx_bits *b = &rt->bits;
+  uint32_t amask = rt->amask;
+  int x, y;
   for (y = 0; y < h; y++) {
-    uint32_t *out = dev->shadow + (long)y * w;
+    uint32_t *out = shadow + (long)y * w;
     const uint8_t *row = b->bits + (long)y * b->pitch;
     if (is_888_32(&b->fmt)) {
       const uint32_t *in = (const uint32_t *)(const void *)row;
@@ -133,13 +134,14 @@ static void load_shadow(d3d_device *dev) {
   }
 }
 
-/* Writes the shadow buffer to the pixels of the render target. */
-static void store_shadow(d3d_device *dev) {
-  const sgfx_bits *b = &dev->rt->bits;
-  uint32_t amask = dev->rt->amask;
-  int x, y, w = dev->sw, h = dev->sh;
+/* Writes the shadow buffer shadow of w x h pixels to the pixels of the
+ * surface rt. */
+static void store_pixels(dd_surface *rt, const uint32_t *shadow, int w, int h) {
+  const sgfx_bits *b = &rt->bits;
+  uint32_t amask = rt->amask;
+  int x, y;
   for (y = 0; y < h; y++) {
-    const uint32_t *in = dev->shadow + (long)y * w;
+    const uint32_t *in = shadow + (long)y * w;
     uint8_t *row = b->bits + (long)y * b->pitch;
     if (is_888_32(&b->fmt)) {
       uint32_t *out = (uint32_t *)(void *)row;
@@ -165,10 +167,19 @@ static void store_shadow(d3d_device *dev) {
  * has new pixels. */
 void d3d_device_flush(d3d_device *dev, int present) {
   dd_surface *rt = dev->rt;
+  int i;
   if (!dev->dirty || !rt)
     return;
   if (rt->bits.width == dev->sw && rt->bits.height == dev->sh && rt->bits.bits)
-    store_shadow(dev);
+    store_pixels(rt, dev->shadow, dev->sw, dev->sh);
+  for (i = 0; i < D3D_EXTRA_RTS; i++) {
+    d3d_extra_rt *e = &dev->mrt[i];
+    if (e->s && e->in_gl) {
+      store_pixels(e->s, e->shadow, dev->sw, dev->sh);
+      e->s->serial++;
+      e->serial = e->s->serial;
+    }
+  }
   dev->dirty = 0;
   rt->serial++;
   dev->rt_serial = rt->serial;
@@ -251,8 +262,10 @@ static void bind_depth(d3d_device *dev) {
   dev->gl_depth = m;
 }
 
+static void prepare_extra_rts(d3d_device *dev);
+
 /* Makes the context of dev current and makes its shadow buffer agree
- * with the render target. */
+ * with the render target and the extra render targets. */
 int d3d_device_prepare(d3d_device *dev) {
   if (!dev->rt || !size_shadow(dev))
     return 0;
@@ -261,11 +274,71 @@ int d3d_device_prepare(d3d_device *dev) {
   if (!dev->loaded || dev->rt_serial != dev->rt->serial) {
     DD_SYNC(dev->rt);
     if (dev->rt->sync_user == dev && dev->rt->bits.bits)
-      load_shadow(dev);
+      load_pixels(dev->rt, dev->shadow, dev->sw, dev->sh);
     dev->loaded = 1;
     dev->rt_serial = dev->rt->serial;
   }
+  prepare_extra_rts(dev);
   return 1;
+}
+
+/* Gives softgl the shadow buffers of the extra render targets of dev
+ * (Direct3D 9 multiple render targets) that have the size of the
+ * render target. Reads their pixels when they changed. */
+static void prepare_extra_rts(d3d_device *dev) {
+  void *bufs[D3D_EXTRA_RTS];
+  long rows[D3D_EXTRA_RTS];
+  int i, n = 0;
+  size_t size = (size_t)dev->sw * (size_t)dev->sh;
+  for (i = 0; i < D3D_EXTRA_RTS; i++) {
+    d3d_extra_rt *e = &dev->mrt[i];
+    e->in_gl = 0;
+    if (!e->s || e->s->bits.width != dev->sw || e->s->bits.height != dev->sh || !e->s->bits.bits)
+      break; /* the targets after a missing one are not used */
+    if (e->size != size) {
+      uint32_t *p = (uint32_t *)realloc(e->shadow, size * 4);
+      if (!p)
+        break;
+      e->shadow = p;
+      e->size = size;
+      e->loaded = 0;
+    }
+    if (!e->loaded || e->serial != e->s->serial) {
+      DD_SYNC(e->s);
+      load_pixels(e->s, e->shadow, dev->sw, dev->sh);
+      e->loaded = 1;
+      e->serial = e->s->serial;
+    }
+    e->in_gl = 1;
+    bufs[n] = e->shadow;
+    rows[n++] = dev->sw;
+  }
+  sgl_set_color_buffers(dev->gl, n, bufs, rows);
+}
+
+/* Sets the extra render target i (0 to D3D_EXTRA_RTS - 1) of dev to the
+ * surface s, or removes it (NULL). */
+void d3d_device_set_extra_rt(d3d_device *dev, int i, dd_surface *s) {
+  d3d_extra_rt *e = &dev->mrt[i];
+  if (e->s == s)
+    return;
+  d3d_device_flush(dev, 0);
+  if (e->s) {
+    if (e->s->sync_user == dev) {
+      e->s->sync = NULL;
+      e->s->sync_user = NULL;
+    }
+    e->s->iface1.lpVtbl->Release(&e->s->iface1);
+  }
+  e->s = s;
+  e->loaded = 0;
+  e->in_gl = 0;
+  if (s) {
+    s->iface1.lpVtbl->AddRef(&s->iface1);
+    DD_SYNC(s); /* the pixels of an other device */
+    s->sync = rt_sync;
+    s->sync_user = dev;
+  }
 }
 
 /* Connects dev to the render target s. */
@@ -1215,7 +1288,9 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
   if (n > D3D_GL_STAGES)
     n = D3D_GL_STAGES;
   for (u = 0; u < D3D_GL_STAGES; u++) {
-    const DWORD *t = dev->tss[u];
+    int over = (dev->unit_over >> u) & 1;
+    const DWORD *t = over ? dev->unit_tss[u] : dev->tss[u];
+    d3dc_res *x = over ? dev->unit_x[u] : dev->stage_x[u];
     d3d_texture *tex = dev->stage_tex[u];
     glActiveTextureARB((GLenum)(GL_TEXTURE0_ARB + u));
     dc->unit_dim[u] = 2;
@@ -1224,9 +1299,9 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
       enable_target(0);
       continue;
     }
-    if (dev->stage_x[u]) {
-      int kind = dev->stage_x[u]->kind;
-      dc->unit_dim[u] = bind_xtex(dev->stage_x[u], t);
+    if (x) {
+      int kind = x->kind;
+      dc->unit_dim[u] = bind_xtex(x, t);
       dc->unit_kind[u] = kind == D3DC_CUBETEXTURE    ? D3DC_SH_CUBE
                          : kind == D3DC_VOLUMETEXTURE ? D3DC_SH_3D
                                                       : D3DC_SH_2D;
@@ -2276,6 +2351,10 @@ static ULONG STDMETHODCALLTYPE dev_Release(IDirect3DDevice2 FAR *This) {
   }
   while (dev->vps)
     d3d_viewport_detach(dev->vps);
+  for (i = 0; i < D3D_EXTRA_RTS; i++) {
+    d3d_device_set_extra_rt(dev, i, NULL);
+    free(dev->mrt[i].shadow);
+  }
   detach_rt(dev);
   if (sgl_get_current() == dev->gl)
     sgl_make_current(NULL);

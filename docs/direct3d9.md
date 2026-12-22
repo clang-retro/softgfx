@@ -16,7 +16,7 @@ the pixel shaders (`ps_1_1` to `ps_3_0`). It uses the core of Direct3D 8 and 9 i
 | `IDirect3DSwapChain9`, `IDirect3DSwapChain9Ex` | Implemented, with one back buffer |
 | `IDirect3DTexture9`, `IDirect3DCubeTexture9`, `IDirect3DVolumeTexture9` | Implemented, with `D3DUSAGE_AUTOGENMIPMAP` |
 | `IDirect3DVertexBuffer9`, `IDirect3DIndexBuffer9` | Implemented. The data is in system memory. |
-| `IDirect3DSurface9`, `IDirect3DVolume9` | Implemented. `GetDC` gives `D3DERR_INVALIDCALL`. |
+| `IDirect3DSurface9`, `IDirect3DVolume9` | Implemented. `GetDC` operates on Win32 only (see "GDI"). |
 | `IDirect3DVertexDeclaration9` | Implemented |
 | `IDirect3DVertexShader9`, `IDirect3DPixelShader9` | Implemented (shader models 1 to 3) |
 | `IDirect3DStateBlock9` | Implemented |
@@ -110,8 +110,9 @@ texture fetch is not available (`VertexTextureFilterCaps` is 0).
 
 - The sampler states (`SetSamplerState`) and the texture stage states
   are separate. The device has 16 samplers, the displacement map
-  sampler and 4 vertex texture samplers. The core draws with the first
-  8 samplers. It keeps the values of the other samplers.
+  sampler and 4 vertex texture samplers. The fixed function pipeline
+  and shader model 1 use the first 8 samplers. A pixel shader of shader
+  model 2 or 3 can read all 16 samplers (see "Shaders").
 - `D3DRS_SCISSORTESTENABLE` and `SetScissorRect` cut the draws and the
   clears. `SetRenderTarget` sets the scissor rectangle and the viewport
   to the full target.
@@ -183,16 +184,45 @@ the GPU thread priority, the maximum frame latency and
 screen device and no display mode for a window. Shared resources
 (`pSharedHandle` not `NULL`) give `D3DERR_INVALIDCALL`.
 
+## Multiple render targets
+
+`SetRenderTarget` accepts the render targets 0 to 3
+(`NumSimultaneousRTs` is 4).
+
+- A pixel shader writes `oC0` to `oC3` to the render targets 0 to 3.
+- Without a pixel shader, or with a shader that writes `oC0` only, the
+  render targets 1 to 3 get the color of render target 0.
+- Each render target has its own format
+  (`D3DPMISCCAPS_MRTINDEPENDENTBITDEPTHS`) and its own blend
+  (`D3DPMISCCAPS_MRTPOSTPIXELSHADERBLENDING`).
+- `Clear` clears all the render targets.
+- A render target after a missing one, or with a size that is not the
+  size of render target 0, is not used.
+- `D3DRS_COLORWRITEENABLE1` to `3` are kept, but the draw uses the mask
+  of render target 0 for all the targets.
+
+softgl draws into a 32-bit buffer for each render target
+(`sgl_set_color_buffers`). The device writes the buffers to the
+surfaces as for render target 0.
+
+## GDI
+
+`IDirect3DSurface9::GetDC` gives a GDI device context on a copy of the
+pixels of a surface of `D3DFMT_R5G6B5`, `D3DFMT_X1R5G5B5`,
+`D3DFMT_R8G8B8` or `D3DFMT_X8R8G8B8`. The surface is locked until
+`ReleaseDC`, which writes the pixels of the DC back to the surface.
+Only Win32 has device contexts for memory: on the other systems and on
+Win16, `GetDC` gives `D3DERR_INVALIDCALL`. DirectDraw surfaces use the
+same code (`src/core/bitsdc.c`).
+
 ## Limits
 
-- A shader can use the samplers 0 to 7 only.
 - `texldd` does not use its gradients. It reads the texture like
   `texld`.
-- There is one render target (`NumSimultaneousRTs` is 1).
 - There is no multisampling.
 - `DrawRectPatch`, `DrawTriPatch` and `DeletePatch` give
   `D3DERR_INVALIDCALL`. `ComposeRects` gives `D3DERR_NOTAVAILABLE`.
-- `IDirect3DSurface9::GetDC` gives `D3DERR_INVALIDCALL`.
-- The core draws with 8 samplers and 8 texture stages.
+- The fixed function pipeline draws with 8 texture stages. A pixel
+  shader can read at most 8 different samplers.
 - The limits of [direct3d8.md](direct3d8.md) for the swap chains, the
   gamma ramp, the cursor and the point sprites also apply.

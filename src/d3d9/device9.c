@@ -691,6 +691,26 @@ static int make_elems(d3d9_device *d, UINT first, UINT count, const void *up, UI
   return n;
 }
 
+/* The texture stage state of Direct3D 8 of each sampler state, or 0
+ * for a state that the core does not have. */
+static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 33, 0, 0};
+
+/* Gives the texture units to the samplers that the pixel shader ps
+ * reads, when a sampler and its unit are not the same (a shader that
+ * reads the samplers 8 to 15). */
+static void map_samplers(d3d9_device *d, const d3dc_shader *ps) {
+  uint32_t used = d3dc_shader_samplers(ps);
+  int n;
+  for (n = 0; n < D3D9_PS_SAMPLERS; n++) {
+    int u = d3dc_shader_unit(ps, n);
+    if (!(used & (1u << n)) || u == n)
+      continue;
+    d3dc_set_unit_texture(d->core, (DWORD)u,
+                          n < D3DC_STAGES ? d3dc_get_texture(d->core, (DWORD)n) : d->st.tex[n],
+                          samp_tss, d->st.samp[n], D3D9_SAMP_STATES);
+  }
+}
+
 /* Draws count vertices from vertex first, with nidx indices idx of isize
  * bytes, or without indices when idx is NULL. An indexed draw with
  * D3DSTREAMSOURCE_INDEXEDDATA in stream 0 draws the instances. */
@@ -710,6 +730,7 @@ static HRESULT draw(d3d9_device *d, D3DPRIMITIVETYPE pt, UINT first, UINT count,
     d3dc_set_shaders(d->core, vs, st->vsc[0], d3dc_shader_glsl(vs) ? D3D9_VS_CONSTS : D3DC_VS_CONSTS,
                      ps, st->psc[0], d3dc_shader_glsl(ps) ? D3D9_PS_CONSTS : D3DC_PS_CONSTS);
     d3dc_set_shader_ib(d->core, st->vsi[0], (const int *)st->vsb, st->psi[0], (const int *)st->psb);
+    map_samplers(d, ps);
   }
   for (inst = 0; inst < ninst && SUCCEEDED(hr); inst++) {
     int ne = make_elems(d, first, count, up, up_stride, inst, 1, e);
@@ -1155,8 +1176,10 @@ static HRESULT STDMETHODCALLTYPE dev9_SetRenderTarget(IDEV *This, DWORD i,
   d3d9_device *d = DEV(This);
   d3dc_surf *r = d3d9_surf(rt);
   HRESULT hr;
-  if (i || !r)
+  if (i >= D3D9_RTS || (!i && !r) || (rt && !r))
     return D3DERR_INVALIDCALL;
+  if (i)
+    return d3dc_set_render_target(d->core, i, r);
   hr = d3dc_set_targets(d->core, r, d3dc_depth_stencil(d->core));
   if (SUCCEEDED(hr))
     d3dc_get_scissor(d->core, &d->st.scissor);
@@ -1176,12 +1199,12 @@ static HRESULT give_surf(d3dc_surf *s, IDirect3DSurface9 **out) {
 
 static HRESULT STDMETHODCALLTYPE dev9_GetRenderTarget(IDEV *This, DWORD i,
                                                      IDirect3DSurface9 **out) {
-  if (i) {
+  if (i >= D3D9_RTS) {
     if (out)
       *out = NULL;
     return D3DERR_INVALIDCALL;
   }
-  return give_surf(d3dc_render_target(CORE(This)), out);
+  return give_surf(d3dc_get_render_target(CORE(This), i), out);
 }
 
 /* Sets the depth stencil surface. Direct3D 9 keeps the viewport and the
@@ -1401,10 +1424,6 @@ static HRESULT STDMETHODCALLTYPE dev9_SetTextureStageState(IDEV *This, DWORD sta
     return D3DERR_INVALIDCALL;
   return d3dc_set_tss(CORE(This), stage, (DWORD)t, v);
 }
-
-/* The texture stage state of Direct3D 8 of each sampler state, or 0
- * for a state that the core does not have. */
-static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 33, 0, 0};
 
 static HRESULT STDMETHODCALLTYPE dev9_GetSamplerState(IDEV *This, DWORD sampler,
                                                      D3DSAMPLERSTATETYPE t, DWORD *v) {

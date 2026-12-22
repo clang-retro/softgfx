@@ -211,6 +211,18 @@ const char *sgfx_plat_name(void);
 /* Gives the last frame of the window (memory back end only). */
 int sgfx_plat_frame(sgfx_hwnd w, const uint32_t **pixels, int *width, int *height);
 
+/* A GDI device context on a copy of a bitmap (src/core/bitsdc.c). */
+typedef struct sgfx_bits_dc sgfx_bits_dc;
+
+/* Opens a DC (*hdc) on a copy of the pixels of b. Gives NULL when the
+ * system has no DC for bitmaps (Win32 only) or GDI cannot show the
+ * format of b (16, 24 or 32 bits of RGB). */
+sgfx_bits_dc *sgfx_bits_dc_open(const sgfx_bits *b, void **hdc);
+
+/* Copies the pixels of the DC back to b (when b is not NULL) and
+ * closes the DC. */
+void sgfx_bits_dc_close(sgfx_bits_dc *dc, const sgfx_bits *b);
+
 /* Work while a program waits (src/core/event.c). WaitForSingleObject
  * calls each idle function while it waits, for example to mix sound on
  * a system with no threads. */

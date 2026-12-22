@@ -250,9 +250,9 @@ DirectPlay 8.
 Shader models 2 and 3 of Direct3D 9 with the GLSL of softgl.
 
 Milestone 13 is done. Refer to [shaders.md](shaders.md). These items
-stay open: vertex texture fetch, the samplers 8 to 15, the gradients
-of `texldd`, multiple render targets, `GetDC` and
-`ComposeRects`.
+stay open: vertex texture fetch, the gradients of `texldd` and
+`ComposeRects`. The samplers 8 to 15, the multiple render targets and
+`GetDC` (Win32) are done.
 
 ## Limits of milestone 1
 

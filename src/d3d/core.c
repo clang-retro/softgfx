@@ -211,6 +211,8 @@ ULONG d3dc_device_release(d3dc_device *d) {
     for (i = 0; i < D3D_NUM_STAGES; i++)
       d3d_device_set_xtex(d->dev, (DWORD)i, NULL);
     d3d_sblock_free_all(d->dev);
+    for (i = 1; i <= D3D_EXTRA_RTS; i++)
+      d3dc_set_render_target(d, (DWORD)i, NULL);
   }
   if (d->rt) {
     attach_ds(d->rt, NULL);
@@ -263,6 +265,8 @@ HRESULT d3dc_device_reset(d3dc_device *d, const d3dc_present *pp) {
   for (i = 0; i < D3D_NUM_STAGES; i++)
     d3d_device_set_xtex(d->dev, (DWORD)i, NULL);
   d3d_sblock_free_all(d->dev);
+  for (i = 1; i <= D3D_EXTRA_RTS; i++)
+    d3dc_set_render_target(d, (DWORD)i, NULL);
   hr = d3dc_set_targets(d, d->swap.back, NULL);
   swap_free(&old);
   core_surf_destroy(d->auto_ds);
@@ -422,6 +426,28 @@ HRESULT d3dc_set_targets(d3dc_device *d, d3dc_surf *rt, d3dc_surf *ds) {
   return D3D_OK;
 }
 
+/* Sets the render target i (1 to 3) to rt, or removes it (NULL). rt has
+ * the size of render target 0 when a draw uses it. */
+HRESULT d3dc_set_render_target(d3dc_device *d, DWORD i, d3dc_surf *rt) {
+  if (i < 1 || i > D3D_EXTRA_RTS ||
+      (rt && (!rt->dds || !(rt->usage & D3DC_USAGE_RENDERTARGET))))
+    return D3DC_INVALIDCALL;
+  if (rt == d->mrt[i - 1])
+    return D3D_OK;
+  d3d_device_set_extra_rt(d->dev, (int)i - 1, rt ? CORE_DDS(rt) : NULL);
+  core_hold(rt, 1);
+  core_hold(d->mrt[i - 1], 0);
+  d->mrt[i - 1] = rt;
+  return D3D_OK;
+}
+
+/* Gives the render target i (0 to 3, no reference), or NULL. */
+d3dc_surf *d3dc_get_render_target(d3dc_device *d, DWORD i) {
+  if (i == 0)
+    return d->rt;
+  return i <= D3D_EXTRA_RTS ? d->mrt[i - 1] : NULL;
+}
+
 /* Gives the render target (no reference). */
 d3dc_surf *d3dc_render_target(d3dc_device *d) {
   return d->rt;
@@ -476,10 +502,32 @@ HRESULT d3dc_get_rs(d3dc_device *d, DWORD t, DWORD *v) {
 
 /* Changes a texture stage state. MIPFILTER of Direct3D 8 and 9 (none 0,
  * point 1, linear 2) is one less than D3DTFP of DirectX 7. */
-HRESULT d3dc_set_tss(d3dc_device *d, DWORD stage, DWORD t, DWORD v) {
+/* Gives the value of the core for the value v of the texture stage
+ * state t of Direct3D 8 and 9. */
+static DWORD tss_value(DWORD t, DWORD v) {
   if (t == D3DTSS_MIPFILTER)
     v = v > 2 ? D3DTFP_LINEAR : v + 1;
-  return xerr(d3d_device_set_tss_rec(d->dev, stage, t, v));
+  return v;
+}
+
+HRESULT d3dc_set_tss(d3dc_device *d, DWORD stage, DWORD t, DWORD v) {
+  return xerr(d3d_device_set_tss_rec(d->dev, stage, t, tss_value(t, v)));
+}
+
+/* For the next draw only: unit u reads the texture t with the states of
+ * unit u, changed by the n states types[i] = values[i]. */
+void d3dc_set_unit_texture(d3dc_device *d, DWORD u, d3dc_res *t, const BYTE *types,
+                           const DWORD *values, UINT n) {
+  d3d_device *dev = d->dev;
+  UINT i;
+  if (u >= D3D_GL_STAGES)
+    return;
+  memcpy(dev->unit_tss[u], dev->tss[u], sizeof(dev->unit_tss[u]));
+  for (i = 0; i < n; i++)
+    if (types[i] && types[i] < D3D_NUM_TSS)
+      dev->unit_tss[u][types[i]] = tss_value(types[i], values[i]);
+  dev->unit_x[u] = t;
+  dev->unit_over |= 1u << u;
 }
 
 /* Sets the scissor rectangle. */
@@ -980,6 +1028,7 @@ void d3dc_set_shaders(d3dc_device *d, d3dc_shader *vs, const float *vsc, UINT nv
   dev->psc = psc;
   dev->npsc = psc ? npsc : 0;
   dev->vsi = dev->vsb = dev->psi = dev->psb = NULL;
+  dev->unit_over = 0;
 }
 
 /* Sets the integer constants (4 for each register) and the boolean

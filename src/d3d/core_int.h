@@ -31,6 +31,7 @@ struct d3dc_device {
   HWND focus;
   d3dc_swap swap;             /* the implicit swap chain */
   d3dc_surf *rt, *ds;         /* the targets, one reference each */
+  d3dc_surf *mrt[D3D_EXTRA_RTS]; /* the render targets 1 to 3, one reference each */
   int in_scene;
   core_pal *pals;             /* the texture palettes */
   UINT npals, cur_pal;

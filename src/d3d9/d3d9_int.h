@@ -39,6 +39,8 @@
 /* The samplers: 0 to 15 for the pixel shader, then the displacement map
  * sampler and the 4 vertex texture samplers (D3DDMAPSAMPLER and up). */
 #define D3D9_PS_SAMPLERS 16
+/* The render targets (NumSimultaneousRTs). */
+#define D3D9_RTS 4
 #define D3D9_SAMPLERS (D3D9_PS_SAMPLERS + 5)
 /* The number of sampler states (D3DSAMP_DMAPOFFSET + 1). */
 #define D3D9_SAMP_STATES 14
