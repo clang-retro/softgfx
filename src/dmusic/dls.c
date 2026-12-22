@@ -299,7 +299,7 @@ static HRESULT read_wave(dm_synth *s, const dl_reader *r, const DMUS_DOWNLOADINF
   }
   /* The synthesizer keeps 16-bit samples. */
   for (i = 0; i < n; i++)
-    dw->pcm[i] = f->wBitsPerSample == 8 ? (short)(((int)d->byData[i] - 128) << 8)
+    dw->pcm[i] = f->wBitsPerSample == 8 ? (short)(((int)d->byData[i] - 128) * 256)
                                         : (short)(d->byData[2 * i] | (d->byData[2 * i + 1] << 8));
   dw->id = info->dwDLId;
   dw->len = n;

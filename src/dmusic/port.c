@@ -256,6 +256,7 @@ static ULONG STDMETHODCALLTYPE port_Release(IDirectMusicPort FAR *This) {
     d->loaded = 0;
     IDirectMusicDownload_Release(&d->iface);
   }
+  dm_port_free_waves(p);
   if (p->dsb)
     IDirectSoundBuffer_Release(p->dsb);
   if (p->ds)
@@ -324,17 +325,12 @@ static HRESULT STDMETHODCALLTYPE port_Read(IDirectMusicPort FAR *This, LPDIRECTM
 static HRESULT STDMETHODCALLTYPE port_DownloadInstrument(
     IDirectMusicPort FAR *This, IDirectMusicInstrument FAR *inst,
     IDirectMusicDownloadedInstrument FAR *FAR *out, DMUS_NOTERANGE FAR *ranges, DWORD n) {
-  (void)This, (void)ranges, (void)n;
-  if (!inst || !out)
-    return E_POINTER;
-  *out = NULL;
-  return E_NOTIMPL; /* the collections come with the loader */
+  return dm_port_download_instrument(PORT(This), inst, out, ranges, n);
 }
 
 static HRESULT STDMETHODCALLTYPE port_UnloadInstrument(IDirectMusicPort FAR *This,
                                                        IDirectMusicDownloadedInstrument FAR *inst) {
-  (void)This;
-  return inst ? DMUS_E_NOT_DOWNLOADED_TO_PORT : E_POINTER;
+  return dm_port_unload_instrument(PORT(This), inst);
 }
 
 static HRESULT STDMETHODCALLTYPE port_GetLatencyClock(IDirectMusicPort FAR *This,

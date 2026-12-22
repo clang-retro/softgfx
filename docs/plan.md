@@ -282,9 +282,11 @@ synthesizer port, the buffers, the clocks, the DLS downloads and the
 built-in General MIDI instruments. Part 1 is done. Refer to
 [directmusic.md](directmusic.md).
 
-Part 2: the performance layer (`dmusici.h`): the loader, the
-collections (DLS files), `DownloadInstrument`, the performance, MIDI
-segments and the tracks.
+Part 2: the DLS collections (`IDirectMusicCollection`) and
+`DownloadInstrument`. Part 2 is done.
+
+Part 3: the performance layer (`dmusici.h`): the loader, the
+performance, MIDI segments and the tracks.
 
 ## Limits of milestone 1
 

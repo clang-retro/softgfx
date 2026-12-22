@@ -89,7 +89,8 @@ DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddra
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/action.c src/dinput/formats.c src/dinput/guids.c
 DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/fxdsp.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
 DMUSIC_SRCS := src/dmusic/dmusic.c src/dmusic/port.c src/dmusic/buffer.c src/dmusic/clock.c \
-  src/dmusic/synth.c src/dmusic/dls.c src/dmusic/gmset.c src/dmusic/tables.c src/dmusic/guids.c
+  src/dmusic/synth.c src/dmusic/dls.c src/dmusic/gmset.c src/dmusic/tables.c src/dmusic/guids.c \
+  src/dmusic/riff.c src/dmusic/collection.c src/dmusic/instdl.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c src/d3d/shader.c src/d3d/glsl.c
 D3D8_SRCS := src/d3d8/d3d8.c src/d3d8/device8.c src/d3d8/res8.c

@@ -21,6 +21,15 @@
 
 #include "../../include/dls2.h"
 #include "../../include/dmusicc.h"
+#ifdef SGFX_WINDOWS
+#ifdef _WIN32
+#include <objbase.h>
+#else
+#include <ole2.h>
+#endif
+#else
+#include "../../include/sgfx_objidl.h"
+#endif
 #include "../sgfx_int.h"
 
 /* Gives the object that holds the interface member m at the pointer p. */
@@ -273,6 +282,16 @@ typedef struct dm_download {
 } dm_download;
 
 /* A port: the software synthesizer of softgfx. */
+/* A wave of a collection that a port downloaded. The instruments that
+ * use it share it. */
+typedef struct dm_pwave {
+  struct dm_pwave *next;
+  DWORD serial; /* the collection */
+  ULONG pool;   /* the index in the pool table */
+  DWORD id;     /* the download ID */
+  int refs;
+} dm_pwave;
+
 struct dm_port {
   IDirectMusicPort iface;
   IDirectMusicPortDownload idl;
@@ -293,6 +312,7 @@ struct dm_port {
   REFERENCE_TIME anchor_time;
   dm_event *events; /* in time order */
   dm_download *downloads;
+  dm_pwave *waves;
   DWORD next_id;
   dm_clock *latency;
   struct dm_port *next_port;
@@ -307,6 +327,75 @@ REFERENCE_TIME dm_port_latency(dm_port *p);
 HRESULT dm_port_create(dm_object *dm, const DMUS_PORTPARAMS8 *params, DWORD params_size,
                        dm_port **out);
 
+/* An instrument of a collection. */
+typedef struct dm_cinst {
+  DWORD patch;
+  const BYTE *data; /* the ins list in the file */
+  DWORD size;
+  char name[64];
+} dm_cinst;
+
+/* A DLS collection (IDirectMusicCollection, IPersistStream). */
+typedef struct dm_collection {
+  IDirectMusicCollection iface;
+  IPersistStream ipersist;
+  ULONG ref;
+  DWORD serial; /* changes at each load */
+  BYTE *file;
+  dm_cinst *insts;
+  int ninsts;
+  const BYTE *pool; /* the data of the wvpl list */
+  DWORD pool_size;
+  const BYTE *cues; /* the offsets of the pool table */
+  DWORD ncues;
+} dm_collection;
+
+/* An instrument (IDirectMusicInstrument). */
+typedef struct dm_instrument {
+  IDirectMusicInstrument iface;
+  ULONG ref;
+  dm_collection *coll;
+  int index;
+  DWORD patch;
+} dm_instrument;
+
+/* An instrument that a port downloaded
+ * (IDirectMusicDownloadedInstrument). */
+typedef struct dm_dlinst {
+  IDirectMusicDownloadedInstrument iface;
+  ULONG ref;
+  dm_port *port;
+  DWORD id;
+  int loaded;
+  dm_pwave **waves;
+  int nwaves;
+} dm_dlinst;
+
+HRESULT dm_collection_create(dm_collection **out);
+/* Loads a collection from a copy of a DLS file in memory. */
+HRESULT dm_collection_load(dm_collection *c, const void *data, DWORD size);
+/* Gives the instrument of softgfx of an interface, or NULL. */
+dm_instrument *dm_instrument_of(IDirectMusicInstrument FAR *i);
+/* Makes the download of an instrument with the download ID id.
+ * wave_id gives the download ID of the wave at a pool index, or 0 when
+ * the wave cannot be downloaded. Only the regions that meet a note range
+ * are in the download (all the regions when nranges is 0). */
+HRESULT dm_collection_build_inst(dm_collection *c, int index, DWORD patch,
+                                 const DMUS_NOTERANGE *ranges, DWORD nranges,
+                                 DWORD (*wave_id)(void *ctx, ULONG pool), void *ctx, DWORD id,
+                                 void **out, DWORD *size);
+/* Makes the download of the wave at a pool index. */
+HRESULT dm_collection_build_wave(dm_collection *c, ULONG pool, DWORD id, void **out,
+                                 DWORD *size);
+
+/* Downloads an instrument of a collection to a port, and unloads it. */
+HRESULT dm_port_download_instrument(dm_port *p, IDirectMusicInstrument FAR *inst,
+                                    IDirectMusicDownloadedInstrument FAR *FAR *out,
+                                    const DMUS_NOTERANGE *ranges, DWORD nranges);
+HRESULT dm_port_unload_instrument(dm_port *p, IDirectMusicDownloadedInstrument FAR *inst);
+/* Frees the waves of a port. */
+void dm_port_free_waves(dm_port *p);
+
 /* Makes a buffer. */
 HRESULT dm_buffer_create(const DMUS_BUFFERDESC *desc, IDirectMusicBuffer **out);
 /* Gives the bytes, the size and the start time of a buffer of
@@ -319,6 +408,60 @@ void dm_port_caps(DMUS_PORTCAPS *caps);
 /* Locks the state (Win32) and unlocks it. */
 void dm_enter(void);
 HRESULT dm_leave(HRESULT hr);
+
+/* ---- RIFF files and downloads (riff.c) ---- */
+
+#define DM_FOURCC_RIFF mmioFOURCC('R', 'I', 'F', 'F')
+#define DM_FOURCC_LIST mmioFOURCC('L', 'I', 'S', 'T')
+#define DM_FOURCC_FMT mmioFOURCC('f', 'm', 't', ' ')
+#define DM_FOURCC_DATA mmioFOURCC('d', 'a', 't', 'a')
+#define DM_FOURCC_INFO mmioFOURCC('I', 'N', 'F', 'O')
+#define DM_FOURCC_INAM mmioFOURCC('I', 'N', 'A', 'M')
+
+/* Reads a little-endian value. */
+WORD dm_rd16(const BYTE *p);
+DWORD dm_rd32(const BYTE *p);
+
+/* A cursor on the chunks of a RIFF list. */
+typedef struct dm_riff {
+  const BYTE *p;
+  DWORD left;
+} dm_riff;
+
+/* A chunk. For a RIFF or LIST chunk, type is the list type and data
+ * starts after it. */
+typedef struct dm_chunk {
+  FOURCC id;
+  FOURCC type;
+  const BYTE *data;
+  DWORD size;
+} dm_chunk;
+
+/* Puts a cursor on the chunks in size bytes at data. */
+void dm_riff_open(dm_riff *r, const BYTE *data, DWORD size);
+/* Reads the next chunk. Gives 0 at the end or at a bad chunk. */
+int dm_riff_next(dm_riff *r, dm_chunk *c);
+/* Finds the first child of parent with the ID id and, when type is not
+ * 0, the list type type. */
+int dm_riff_find(const dm_chunk *parent, FOURCC id, FOURCC type, dm_chunk *out);
+
+/* A download that is being built. */
+typedef struct dm_build {
+  BYTE *data;
+  DWORD len, cap;
+  ULONG *table;
+  DWORD n, ncap;
+  int failed;
+} dm_build;
+
+void dm_build_init(dm_build *b);
+void dm_build_free(dm_build *b);
+/* Adds a part of size bytes, set to zero, and gives its index. A part
+ * moves when the next part is added: use dm_build_ptr again. */
+ULONG dm_build_part(dm_build *b, DWORD size);
+void *dm_build_ptr(dm_build *b, ULONG i);
+/* Makes the download (free it with free) and frees nothing. */
+HRESULT dm_build_finish(dm_build *b, DWORD type, DWORD id, void **out, DWORD *size);
 
 /* Gives 1 when two GUIDs are equal. */
 int dm_guid_equal(const GUID *a, const GUID *b);

@@ -17,7 +17,8 @@ softgfx. The bitmaps that it makes go into Direct2D through
 | `include/wincodec.h` | The interfaces, the enumerations, the GUIDs, the error codes and `SgfxWICCreateImagingFactory` |
 
 The header is clean-room. The script `tools/gen-d2d1.py` makes the
-interface part of `wincodec.h` and the method tables of `src/wic/`. Do
+interface parts of `wincodec.h` and `sgfx_objidl.h`, and the method
+tables of `src/wic/`. Do
 not edit the generated parts by hand. Change the script and run it:
 
 ```sh
@@ -25,8 +26,9 @@ python3 tools/gen-d2d1.py
 ```
 
 On Windows, `wincodec.h` includes `objbase.h` for `IStream`. On the
-other systems, it declares `IStream`, `ISequentialStream`, `STATSTG`
-and the other COM types that WIC uses.
+other systems, it includes `sgfx_objidl.h`, which declares `IStream`,
+`ISequentialStream`, `IPersist`, `IPersistStream`, `STATSTG` and the
+other COM types that WIC and DirectMusic use.
 
 C programs define `COBJMACROS` before they include `wincodec.h`. In
 C++, the classes have the usual form.
