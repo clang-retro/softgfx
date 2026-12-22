@@ -18,6 +18,8 @@
 
 #include "d3d9_int.h"
 
+D3D9_METHODS_BEGIN
+
 /* The IID of IUnknown. */
 static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 
@@ -764,3 +766,5 @@ d3dc_surf *d3d9_surf(const void *p) {
     return (d3dc_surf *)p;
   return NULL;
 }
+
+D3D9_METHODS_END

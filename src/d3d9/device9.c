@@ -23,6 +23,8 @@
 
 #include "d3d9_int.h"
 
+D3D9_METHODS_BEGIN
+
 /* The IID of IUnknown. */
 static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 
@@ -2195,3 +2197,5 @@ HRESULT d3d9_device_create(IDirect3D9Ex *d3d, D3DDEVTYPE type, HWND focus, DWORD
   *out = (IDirect3DDevice9Ex *)d;
   return D3D_OK;
 }
+
+D3D9_METHODS_END

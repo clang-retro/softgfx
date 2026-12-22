@@ -21,6 +21,21 @@
 #include "../../include/d3d9.h"
 #include "../d3d/d3dcore.h"
 
+/* A program calls a method of Direct3D 9 through the vtable of an
+ * interface or of its base interface (IDirect3D9 or IDirect3D9Ex,
+ * IDirect3DResource9 or IDirect3DTexture9). The type of the call is then
+ * not the type of the function, and the clang function sanitizer stops
+ * the program. Each source file puts its methods between
+ * D3D9_METHODS_BEGIN and D3D9_METHODS_END to remove that check. */
+#if defined(__clang__)
+#define D3D9_METHODS_BEGIN                                                                         \
+  _Pragma("clang attribute push(__attribute__((no_sanitize(\"function\"))), apply_to = function)")
+#define D3D9_METHODS_END _Pragma("clang attribute pop")
+#else
+#define D3D9_METHODS_BEGIN
+#define D3D9_METHODS_END
+#endif
+
 /* The samplers: 0 to 15 for the pixel shader, then the displacement map
  * sampler and the 4 vertex texture samplers (D3DDMAPSAMPLER and up). */
 #define D3D9_PS_SAMPLERS 16

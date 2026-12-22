@@ -27,6 +27,8 @@
 /* The first include of d3d9.h, so its GUIDs are definitions here. */
 #include "d3d9_int.h"
 
+D3D9_METHODS_BEGIN
+
 /* The IID of IUnknown. */
 static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 
@@ -558,3 +560,5 @@ int d3d9_present_params(d3dc_present *out, const D3DPRESENT_PARAMETERS *pp, int 
   }
   return 1;
 }
+
+D3D9_METHODS_END
