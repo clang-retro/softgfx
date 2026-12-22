@@ -707,14 +707,15 @@ const DSFXI3DL2Reverb ds_fx_presets[DS_FX_PRESETS] = {
 /* Gives 1 when the I3DL2 parameters are in range. */
 static int i3dl2_valid(const void *v) {
   const DSFXI3DL2Reverb *p = (const DSFXI3DL2Reverb *)v;
-#define IN(x, n) ((x) >= DSFX_I3DL2REVERB_##n##_MIN && (x) <= DSFX_I3DL2REVERB_##n##_MAX)
-  return IN(p->lRoom, ROOM) && IN(p->lRoomHF, ROOMHF) &&
-         IN(p->flRoomRolloffFactor, ROOMROLLOFFFACTOR) && IN(p->flDecayTime, DECAYTIME) &&
-         IN(p->flDecayHFRatio, DECAYHFRATIO) && IN(p->lReflections, REFLECTIONS) &&
-         IN(p->flReflectionsDelay, REFLECTIONSDELAY) && IN(p->lReverb, REVERB) &&
-         IN(p->flReverbDelay, REVERBDELAY) && IN(p->flDiffusion, DIFFUSION) &&
-         IN(p->flDensity, DENSITY) && IN(p->flHFReference, HFREFERENCE);
-#undef IN
+#define RANGE_OK(x, n) ((x) >= DSFX_I3DL2REVERB_##n##_MIN && (x) <= DSFX_I3DL2REVERB_##n##_MAX)
+  return RANGE_OK(p->lRoom, ROOM) && RANGE_OK(p->lRoomHF, ROOMHF) &&
+         RANGE_OK(p->flRoomRolloffFactor, ROOMROLLOFFFACTOR) &&
+         RANGE_OK(p->flDecayTime, DECAYTIME) && RANGE_OK(p->flDecayHFRatio, DECAYHFRATIO) &&
+         RANGE_OK(p->lReflections, REFLECTIONS) &&
+         RANGE_OK(p->flReflectionsDelay, REFLECTIONSDELAY) && RANGE_OK(p->lReverb, REVERB) &&
+         RANGE_OK(p->flReverbDelay, REVERBDELAY) && RANGE_OK(p->flDiffusion, DIFFUSION) &&
+         RANGE_OK(p->flDensity, DENSITY) && RANGE_OK(p->flHFReference, HFREFERENCE);
+#undef RANGE_OK
 }
 
 /* Calculates the reverb from the I3DL2 parameters. The gains are in
@@ -743,10 +744,10 @@ static void i3dl2_update(ds_fx *fx) {
 /* Gives 1 when the Waves reverb parameters are in range. */
 static int waves_valid(const void *v) {
   const DSFXWavesReverb *p = (const DSFXWavesReverb *)v;
-#define IN(x, n) ((x) >= DSFX_WAVESREVERB_##n##_MIN && (x) <= DSFX_WAVESREVERB_##n##_MAX)
-  return IN(p->fInGain, INGAIN) && IN(p->fReverbMix, REVERBMIX) &&
-         IN(p->fReverbTime, REVERBTIME) && IN(p->fHighFreqRTRatio, HIGHFREQRTRATIO);
-#undef IN
+#define RANGE_OK(x, n) ((x) >= DSFX_WAVESREVERB_##n##_MIN && (x) <= DSFX_WAVESREVERB_##n##_MAX)
+  return RANGE_OK(p->fInGain, INGAIN) && RANGE_OK(p->fReverbMix, REVERBMIX) &&
+         RANGE_OK(p->fReverbTime, REVERBTIME) && RANGE_OK(p->fHighFreqRTRatio, HIGHFREQRTRATIO);
+#undef RANGE_OK
 }
 
 /* Calculates the reverb from the Waves parameters: an input gain, a
