@@ -377,3 +377,25 @@ void sgfx_plat_audio_write(const void *data, long frames) {
 const char *sgfx_plat_audio_name(void) {
   return name[0] ? name : "Sound Blaster";
 }
+
+/* This back end has no input device. */
+int sgfx_plat_capture_open(sgfx_audio_fmt *f) {
+  (void)f;
+  return 0;
+}
+
+/* This back end has no input device. */
+void sgfx_plat_capture_close(void) {
+}
+
+/* This back end has no input device. */
+long sgfx_plat_capture_read(void *data, long max) {
+  (void)data;
+  (void)max;
+  return 0;
+}
+
+/* This back end has no input device. */
+const char *sgfx_plat_capture_name(void) {
+  return NULL;
+}

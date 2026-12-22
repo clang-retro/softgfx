@@ -98,7 +98,8 @@ static void test_create(void) {
   CHECK(DirectSoundEnumerate(count_devices, &n) == DS_OK);
   CHECK(n == 2);
   CHECK(DirectSoundCreate(&bad, &ds, NULL) == DSERR_NODRIVER);
-  CHECK(DirectSoundCaptureCreate(NULL, &cap, NULL) == DSERR_NODRIVER && cap == NULL);
+  sgfx_mem_capture_config(1);
+  CHECK(DirectSoundCaptureCreate(&bad, &cap, NULL) == DSERR_NODRIVER && cap == NULL);
   CHECK(DirectSoundCreate(NULL, &ds, NULL) == DS_OK);
   memset(&caps, 0, sizeof(caps));
   CHECK(IDirectSound_GetCaps(ds, &caps) == DSERR_INVALIDPARAM);
@@ -444,8 +445,8 @@ static void test_ds8(void) {
   LPVOID obj;
   long l, r;
 
+  CHECK(GetDeviceID(&DSDEVID_DefaultCapture, &id) == DS_OK);
   CHECK(GetDeviceID(&DSDEVID_DefaultPlayback, &id) == DS_OK);
-  CHECK(GetDeviceID(&DSDEVID_DefaultCapture, &id) == DSERR_NODRIVER);
   CHECK(DirectSoundCreate8(&DSDEVID_DefaultCapture, &ds8, NULL) == DSERR_NODRIVER);
   CHECK(DirectSoundCreate8(&id, &ds8, NULL) == DS_OK);
   CHECK(IDirectSound8_VerifyCertification(ds8, &cert) == DS_OK && cert == DS_UNCERTIFIED);
@@ -605,16 +606,17 @@ static void test_fx(void) {
   CHECK(IDirectSoundBuffer8_SetFX(b, 3, e, res) == DS_OK);
   CHECK(res[0] == DSFXR_LOCSOFTWARE && res[1] == DSFXR_LOCSOFTWARE && res[2] == DSFXR_LOCSOFTWARE);
   /* GetObjectInPath counts the effects of the class, or all. */
-  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 1,
-                                            &IID_IDirectSoundFXEcho, &obj) == DS_OK);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 1, &IID_IDirectSoundFXEcho,
+                                            &obj) == DS_OK);
   IDirectSoundFXEcho_Release((LPDIRECTSOUNDFXECHO)obj);
-  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 2,
-                                            &IID_IDirectSoundFXEcho, &obj) == DSERR_OBJECTNOTFOUND);
+  CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_DSFX_STANDARD_ECHO, 2, &IID_IDirectSoundFXEcho,
+                                            &obj) == DSERR_OBJECTNOTFOUND);
   CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_All_Objects, 1, &IID_IDirectSoundFXParamEq,
                                             &obj) == DS_OK);
   eq = (LPDIRECTSOUNDFXPARAMEQ)obj;
   CHECK(IDirectSoundBuffer8_GetObjectInPath(b, &GUID_All_Objects, 1, &IID_IDirectSoundFXEcho,
-                                            &obj) == E_NOINTERFACE && obj == NULL);
+                                            &obj) == E_NOINTERFACE &&
+        obj == NULL);
   /* The effect stays after SetFX removes it, until its last Release. */
   CHECK(IDirectSoundBuffer8_SetFX(b, 0, NULL, NULL) == DS_OK);
   CHECK(IDirectSoundFXParamEq_Release(eq) == 0);
@@ -625,8 +627,8 @@ static void test_fx(void) {
   IDirectSoundBuffer8_Stop(b);
 
   /* Gargle: a square wave stops the sound for half of each period. */
-  gargle = (LPDIRECTSOUNDFXGARGLE)set_one_fx(b, &GUID_DSFX_STANDARD_GARGLE,
-                                             &IID_IDirectSoundFXGargle);
+  gargle =
+      (LPDIRECTSOUNDFXGARGLE)set_one_fx(b, &GUID_DSFX_STANDARD_GARGLE, &IID_IDirectSoundFXGargle);
   CHECK(IDirectSoundFXGargle_GetAllParameters(gargle, &gp) == S_OK);
   CHECK(gp.dwRateHz == 20 && gp.dwWaveShape == DSFXGARGLE_WAVE_TRIANGLE);
   gp.dwRateHz = 0;
@@ -645,8 +647,8 @@ static void test_fx(void) {
 
   /* Chorus: a constant value comes out as x (1 + wet fb / (1 - fb)):
    * 8000 * (1 + 0.5 * 0.25 / 0.75) = 9333. */
-  chorus = (LPDIRECTSOUNDFXCHORUS)set_one_fx(b, &GUID_DSFX_STANDARD_CHORUS,
-                                             &IID_IDirectSoundFXChorus);
+  chorus =
+      (LPDIRECTSOUNDFXCHORUS)set_one_fx(b, &GUID_DSFX_STANDARD_CHORUS, &IID_IDirectSoundFXChorus);
   play_settled(b7);
   frame_at(500, &l, &r);
   CHECK(l > 9200 && l < 9450 && r > 9200 && r < 9450);
@@ -765,6 +767,143 @@ static void test_fx(void) {
   CHECK(IDirectSound8_Release(ds8) == 0);
 }
 
+/* Counts the capture devices. */
+static BOOL CALLBACK count_capture(LPGUID guid, LPCSTR desc, LPCSTR module, LPVOID ctx) {
+  (void)guid, (void)desc, (void)module;
+  ++*(int *)ctx;
+  return TRUE;
+}
+
+/* Gives 16-bit mono frames to the test input device: sample i is
+ * base + i. */
+static void feed(int base, int frames) {
+  short s[600];
+  int i;
+  for (i = 0; i < frames; i++)
+    s[i] = (short)(base + i);
+  sgfx_mem_capture_feed(s, frames);
+}
+
+/* Tests DirectSoundCapture with the test input device, and full duplex. */
+static void test_capture(void) {
+  LPDIRECTSOUNDCAPTURE dsc = NULL;
+  LPDIRECTSOUNDCAPTUREBUFFER cb = NULL, cb2 = NULL;
+  LPDIRECTSOUNDCAPTUREBUFFER8 cb8 = NULL;
+  LPDIRECTSOUNDNOTIFY n = NULL;
+  LPDIRECTSOUNDFULLDUPLEX fd = NULL;
+  LPDIRECTSOUNDBUFFER8 sb8 = NULL;
+  DSCBUFFERDESC d;
+  DSBUFFERDESC bd;
+  DSCCAPS caps;
+  DSBPOSITIONNOTIFY pos[2];
+  WAVEFORMATEX f, got;
+  HANDLE e1 = CreateEvent(NULL, FALSE, FALSE, NULL), e2 = CreateEvent(NULL, FALSE, FALSE, NULL);
+  DWORD st, cpos, rpos, n1, n2;
+  LPVOID p1, p2;
+  GUID id;
+  int count = 0;
+
+  sgfx_mem_capture_config(0);
+  CHECK(DirectSoundCaptureEnumerate(count_capture, &count) == DS_OK && count == 2);
+  CHECK(GetDeviceID(&DSDEVID_DefaultVoiceCapture, &id) == DS_OK);
+  CHECK(DirectSoundCaptureCreate8(&id, &dsc, NULL) == DS_OK);
+  if (!dsc)
+    return;
+  memset(&caps, 0, sizeof(caps));
+  caps.dwSize = sizeof(caps);
+  CHECK(IDirectSoundCapture_GetCaps(dsc, &caps) == DS_OK && caps.dwChannels == 2);
+  CHECK(IDirectSoundCapture_Initialize(dsc, NULL) == DSERR_ALREADYINITIALIZED);
+
+  memset(&f, 0, sizeof(f));
+  f.wFormatTag = WAVE_FORMAT_PCM;
+  f.nChannels = 1;
+  f.nSamplesPerSec = 8000;
+  f.wBitsPerSample = 16;
+  f.nBlockAlign = 2;
+  f.nAvgBytesPerSec = 16000;
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(DSCBUFFERDESC1);
+  d.dwBufferBytes = 2000;
+  d.lpwfxFormat = &f;
+  f.nBlockAlign = 3;
+  CHECK(IDirectSoundCapture_CreateCaptureBuffer(dsc, &d, &cb, NULL) == DSERR_BADFORMAT);
+  f.nBlockAlign = 2;
+  CHECK(IDirectSoundCapture_CreateCaptureBuffer(dsc, &d, &cb, NULL) == DS_OK);
+  CHECK(IDirectSoundCapture_CreateCaptureBuffer(dsc, &d, &cb2, NULL) == DSERR_ALLOCATED);
+  if (!cb) {
+    IDirectSoundCapture_Release(dsc);
+    return;
+  }
+  CHECK(IDirectSoundCaptureBuffer_GetFormat(cb, &got, sizeof(got), NULL) == DS_OK &&
+        got.nSamplesPerSec == 8000 && got.wBitsPerSample == 16);
+  CHECK(IDirectSoundCaptureBuffer_QueryInterface(cb, &IID_IDirectSoundCaptureBuffer8,
+                                                 (LPVOID *)&cb8) == DS_OK);
+  CHECK(IDirectSoundCaptureBuffer_QueryInterface(cb, &IID_IDirectSoundNotify, (LPVOID *)&n) ==
+        DS_OK);
+  if (!cb8 || !n)
+    return;
+  pos[0].dwOffset = 999;
+  pos[0].hEventNotify = e1;
+  pos[1].dwOffset = DSBPN_OFFSETSTOP;
+  pos[1].hEventNotify = e2;
+  CHECK(IDirectSoundNotify_SetNotificationPositions(n, 2, pos) == DS_OK);
+
+  /* Frames before Start are not in the buffer. */
+  feed(-1000, 100);
+  CHECK(IDirectSoundCaptureBuffer8_Start(cb8, 0) == DS_OK);
+  CHECK(IDirectSoundCaptureBuffer8_GetStatus(cb8, &st) == DS_OK && st == DSCBSTATUS_CAPTURING);
+  feed(0, 400);
+  CHECK(IDirectSoundCaptureBuffer8_GetCurrentPosition(cb8, &cpos, &rpos) == DS_OK && cpos == 800);
+  CHECK(WaitForSingleObject(e1, 0) == WAIT_TIMEOUT);
+  feed(400, 400);
+  CHECK(IDirectSoundCaptureBuffer8_GetCurrentPosition(cb8, &cpos, &rpos) == DS_OK && cpos == 1600);
+  CHECK(WaitForSingleObject(e1, 0) == WAIT_OBJECT_0);
+  /* Without DSCBSTART_LOOPING the buffer stops when it is full. */
+  feed(800, 500);
+  CHECK(IDirectSoundCaptureBuffer8_GetStatus(cb8, &st) == DS_OK && st == 0);
+  CHECK(WaitForSingleObject(e2, 0) == WAIT_OBJECT_0);
+  CHECK(IDirectSoundCaptureBuffer8_Lock(cb8, 1900, 200, &p1, &n1, &p2, &n2, 0) == DS_OK);
+  CHECK(n1 == 100 && n2 == 100 && ((short *)p1)[0] == 950 && ((short *)p2)[0] == 0);
+  CHECK(IDirectSoundCaptureBuffer8_Unlock(cb8, p1, n1, p2, n2) == DS_OK);
+
+  /* With DSCBSTART_LOOPING it goes on at the start. */
+  CHECK(IDirectSoundCaptureBuffer8_Start(cb8, DSCBSTART_LOOPING) == DS_OK);
+  CHECK(IDirectSoundCaptureBuffer8_GetStatus(cb8, &st) == DS_OK &&
+        st == (DSCBSTATUS_CAPTURING | DSCBSTATUS_LOOPING));
+  feed(5000, 600);
+  feed(5600, 500);
+  CHECK(IDirectSoundCaptureBuffer8_GetCurrentPosition(cb8, &cpos, NULL) == DS_OK && cpos == 200);
+  CHECK(IDirectSoundCaptureBuffer8_Lock(cb8, 0, 0, &p1, &n1, NULL, NULL, DSCBLOCK_ENTIREBUFFER) ==
+        DS_OK);
+  CHECK(n1 == 2000 && ((short *)p1)[0] == 6000 && ((short *)p1)[100] == 5100);
+  CHECK(IDirectSoundCaptureBuffer8_Unlock(cb8, p1, n1, NULL, 0) == DS_OK);
+  CHECK(IDirectSoundCaptureBuffer8_GetFXStatus(cb8, 0, NULL) == DS_OK);
+  CHECK(IDirectSoundCaptureBuffer8_Stop(cb8) == DS_OK);
+  IDirectSoundNotify_Release(n);
+  IDirectSoundCaptureBuffer8_Release(cb8);
+  CHECK(IDirectSoundCaptureBuffer_Release(cb) == 0);
+
+  /* Full duplex: a capture buffer and a sound buffer. */
+  d.dwSize = sizeof(d);
+  memset(&bd, 0, sizeof(bd));
+  bd.dwSize = sizeof(bd);
+  bd.dwBufferBytes = 4000;
+  bd.lpwfxFormat = &f;
+  CHECK(DirectSoundFullDuplexCreate(NULL, NULL, &d, &bd, NULL, DSSCL_PRIORITY, &fd, &cb8, &sb8,
+                                    NULL) == DS_OK);
+  if (fd && cb8 && sb8) {
+    CHECK(IDirectSoundCaptureBuffer8_Start(cb8, DSCBSTART_LOOPING) == DS_OK);
+    feed(7, 10);
+    CHECK(IDirectSoundCaptureBuffer8_GetCurrentPosition(cb8, &cpos, NULL) == DS_OK && cpos == 20);
+    CHECK(IDirectSoundCaptureBuffer8_Release(cb8) == 0);
+    CHECK(IDirectSoundBuffer8_Release(sb8) == 0);
+    CHECK(IDirectSoundFullDuplex_Release(fd) == 0);
+  }
+  CHECK(IDirectSoundCapture_Release(dsc) == 0);
+  CloseHandle(e1);
+  CloseHandle(e2);
+}
+
 int main(void) {
   LPDIRECTSOUND ds;
   sgfx_mem_audio_config(1024, 0);
@@ -780,5 +919,6 @@ int main(void) {
   test_null();
   test_ds8();
   test_fx();
+  test_capture();
   return DONE("dsound");
 }

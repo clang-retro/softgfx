@@ -178,6 +178,13 @@ int ds_guid_equal(const GUID *a, const GUID *b);
 /* The interface ID of IUnknown. */
 extern const GUID ds_iid_unknown;
 
+/* Copies the frames that the input device recorded to the capture
+ * buffer (capture.c). ds_enter calls it. */
+void ds_capture_poll(void);
+/* Sets *dst to the capture device GUID when src is a capture GUID, and
+ * gives 1; else gives 0. */
+int ds_capture_device_id(LPCGUID src, LPGUID dst);
+
 /* Signals an event of a notification (not on Win16). */
 void ds_signal(HANDLE event);
 

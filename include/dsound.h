@@ -93,7 +93,12 @@ DEFINE_GUID(IID_IDirectSoundBuffer8, 0x6825A449, 0x7524, 0x4D82, 0x92, 0x0F, 0x5
 #define IID_IDirectSound3DBuffer8 IID_IDirectSound3DBuffer
 #define IID_IDirectSoundNotify8 IID_IDirectSoundNotify
 #define IID_IDirectSoundCapture8 IID_IDirectSoundCapture
-#define IID_IDirectSoundCaptureBuffer8 IID_IDirectSoundCaptureBuffer
+DEFINE_GUID(IID_IDirectSoundCaptureBuffer8, 0x00990DF4, 0x0DBB, 0x4872, 0x83, 0x3E, 0x6D, 0x30, 0x3E,
+            0x80, 0xAE, 0xB6);
+DEFINE_GUID(IID_IDirectSoundFullDuplex, 0xEDCB4C7A, 0xDAAB, 0x4216, 0xA4, 0x2E, 0x6C, 0x50, 0x59, 0x6D,
+            0xDC, 0x1D);
+DEFINE_GUID(CLSID_DirectSoundFullDuplex, 0xFEA4300C, 0x7959, 0x4147, 0xB2, 0x6A, 0x23, 0x77, 0xB9,
+            0xE7, 0xA9, 0x1D);
 
 /* The default devices of DirectX 8, for DirectSoundCreate8 and
  * GetDeviceID. */
@@ -185,7 +190,8 @@ typedef LPDIRECTSOUND3DLISTENER LPDIRECTSOUND3DLISTENER8;
 typedef LPDIRECTSOUND3DBUFFER LPDIRECTSOUND3DBUFFER8;
 typedef LPDIRECTSOUNDNOTIFY LPDIRECTSOUNDNOTIFY8;
 typedef LPDIRECTSOUNDCAPTURE LPDIRECTSOUNDCAPTURE8;
-typedef LPDIRECTSOUNDCAPTUREBUFFER LPDIRECTSOUNDCAPTUREBUFFER8;
+typedef struct IDirectSoundCaptureBuffer8 *LPDIRECTSOUNDCAPTUREBUFFER8;
+typedef struct IDirectSoundFullDuplex *LPDIRECTSOUNDFULLDUPLEX;
 
 /* The result codes. */
 #define _FACDS 0x878
@@ -453,12 +459,36 @@ typedef struct _DSCCAPS {
 } DSCCAPS, FAR *LPDSCCAPS;
 typedef const DSCCAPS FAR *LPCDSCCAPS;
 
+/* A capture effect of DirectX 8 (acoustic echo cancellation or noise
+ * suppression). */
+typedef struct _DSCEFFECTDESC {
+  DWORD dwSize;
+  DWORD dwFlags;
+  GUID guidDSCFXClass;
+  GUID guidDSCFXInstance;
+  DWORD dwReserved1;
+  DWORD dwReserved2;
+} DSCEFFECTDESC, FAR *LPDSCEFFECTDESC;
+typedef const DSCEFFECTDESC FAR *LPCDSCEFFECTDESC;
+
+/* The capture buffer description of DirectX 5 to 7. */
+typedef struct _DSCBUFFERDESC1 {
+  DWORD dwSize;
+  DWORD dwFlags;
+  DWORD dwBufferBytes;
+  DWORD dwReserved;
+  LPWAVEFORMATEX lpwfxFormat;
+} DSCBUFFERDESC1, FAR *LPDSCBUFFERDESC1;
+
+/* The capture buffer description of DirectX 8, with the effects. */
 typedef struct _DSCBUFFERDESC {
   DWORD dwSize;
   DWORD dwFlags;
   DWORD dwBufferBytes;
   DWORD dwReserved;
   LPWAVEFORMATEX lpwfxFormat;
+  DWORD dwFXCount;
+  LPDSCEFFECTDESC lpDSCFXDesc;
 } DSCBUFFERDESC, FAR *LPDSCBUFFERDESC;
 typedef const DSCBUFFERDESC FAR *LPCDSCBUFFERDESC;
 
@@ -472,6 +502,7 @@ typedef const DSCBCAPS FAR *LPCDSCBCAPS;
 
 #define DSCCAPS_EMULDRIVER 0x00000020
 #define DSCBCAPS_WAVEMAPPED 0x80000000
+#define DSCBCAPS_CTRLFX 0x00000200
 #define DSCBLOCK_ENTIREBUFFER 0x00000001
 #define DSCBSTATUS_CAPTURING 0x00000001
 #define DSCBSTATUS_LOOPING 0x00000002
@@ -618,6 +649,35 @@ DECLARE_INTERFACE_(IDirectSoundCaptureBuffer, IUnknown) {
   STDMETHOD(Start)(THIS_ DWORD) PURE;
   STDMETHOD(Stop)(THIS) PURE;
   STDMETHOD(Unlock)(THIS_ LPVOID, DWORD, LPVOID, DWORD) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundCaptureBuffer8
+DECLARE_INTERFACE_(IDirectSoundCaptureBuffer8, IDirectSoundCaptureBuffer) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(GetCaps)(THIS_ LPDSCBCAPS) PURE;
+  STDMETHOD(GetCurrentPosition)(THIS_ LPDWORD, LPDWORD) PURE;
+  STDMETHOD(GetFormat)(THIS_ LPWAVEFORMATEX, DWORD, LPDWORD) PURE;
+  STDMETHOD(GetStatus)(THIS_ LPDWORD) PURE;
+  STDMETHOD(Initialize)(THIS_ LPDIRECTSOUNDCAPTURE, LPCDSCBUFFERDESC) PURE;
+  STDMETHOD(Lock)(THIS_ DWORD, DWORD, LPVOID FAR *, LPDWORD, LPVOID FAR *, LPDWORD, DWORD) PURE;
+  STDMETHOD(Start)(THIS_ DWORD) PURE;
+  STDMETHOD(Stop)(THIS) PURE;
+  STDMETHOD(Unlock)(THIS_ LPVOID, DWORD, LPVOID, DWORD) PURE;
+  STDMETHOD(GetObjectInPath)(THIS_ REFGUID, DWORD, REFGUID, LPVOID FAR *) PURE;
+  STDMETHOD(GetFXStatus)(THIS_ DWORD, LPDWORD) PURE;
+};
+
+#undef INTERFACE
+#define INTERFACE IDirectSoundFullDuplex
+DECLARE_INTERFACE_(IDirectSoundFullDuplex, IUnknown) {
+  STDMETHOD(QueryInterface)(THIS_ REFIID riid, LPVOID FAR * ppvObj) PURE;
+  STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+  STDMETHOD_(ULONG, Release)(THIS) PURE;
+  STDMETHOD(Initialize)(THIS_ LPCGUID, LPCGUID, LPCDSCBUFFERDESC, LPCDSBUFFERDESC, HWND, DWORD,
+                        LPDIRECTSOUNDCAPTUREBUFFER8 FAR *, LPDIRECTSOUNDBUFFER8 FAR *) PURE;
 };
 
 #undef INTERFACE
@@ -779,6 +839,27 @@ DECLARE_INTERFACE_(IDirectSoundBuffer8, IUnknown) {
 #define IDirectSoundCaptureBuffer_Start(p, a) (p)->lpVtbl->Start(p, a)
 #define IDirectSoundCaptureBuffer_Stop(p) (p)->lpVtbl->Stop(p)
 #define IDirectSoundCaptureBuffer_Unlock(p, a, b, c, d) (p)->lpVtbl->Unlock(p, a, b, c, d)
+#define IDirectSoundCaptureBuffer8_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundCaptureBuffer8_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundCaptureBuffer8_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundCaptureBuffer8_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectSoundCaptureBuffer8_GetCurrentPosition(p, a, b) (p)->lpVtbl->GetCurrentPosition(p, a, b)
+#define IDirectSoundCaptureBuffer8_GetFormat(p, a, b, c) (p)->lpVtbl->GetFormat(p, a, b, c)
+#define IDirectSoundCaptureBuffer8_GetStatus(p, a) (p)->lpVtbl->GetStatus(p, a)
+#define IDirectSoundCaptureBuffer8_Initialize(p, a, b) (p)->lpVtbl->Initialize(p, a, b)
+#define IDirectSoundCaptureBuffer8_Lock(p, a, b, c, d, e, f, g)                                    \
+  (p)->lpVtbl->Lock(p, a, b, c, d, e, f, g)
+#define IDirectSoundCaptureBuffer8_Start(p, a) (p)->lpVtbl->Start(p, a)
+#define IDirectSoundCaptureBuffer8_Stop(p) (p)->lpVtbl->Stop(p)
+#define IDirectSoundCaptureBuffer8_Unlock(p, a, b, c, d) (p)->lpVtbl->Unlock(p, a, b, c, d)
+#define IDirectSoundCaptureBuffer8_GetObjectInPath(p, a, b, c, d)                                  \
+  (p)->lpVtbl->GetObjectInPath(p, a, b, c, d)
+#define IDirectSoundCaptureBuffer8_GetFXStatus(p, a, b) (p)->lpVtbl->GetFXStatus(p, a, b)
+#define IDirectSoundFullDuplex_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
+#define IDirectSoundFullDuplex_AddRef(p) (p)->lpVtbl->AddRef(p)
+#define IDirectSoundFullDuplex_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectSoundFullDuplex_Initialize(p, a, b, c, d, e, f, g, h)                               \
+  (p)->lpVtbl->Initialize(p, a, b, c, d, e, f, g, h)
 #define IKsPropertySet_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
 #define IKsPropertySet_AddRef(p) (p)->lpVtbl->AddRef(p)
 #define IKsPropertySet_Release(p) (p)->lpVtbl->Release(p)
@@ -1314,21 +1395,27 @@ HRESULT WINAPI DirectSoundCreate(LPCGUID guid, LPDIRECTSOUND FAR *out, LPUNKNOWN
 /* Calls cb for each sound device. */
 HRESULT WINAPI DirectSoundEnumerateA(LPDSENUMCALLBACKA cb, LPVOID ctx);
 #define DirectSoundEnumerate DirectSoundEnumerateA
-/* Makes a capture object. softgfx has no capture devices: it gives
- * DSERR_NODRIVER. */
+/* Makes a capture object for the capture device guid (NULL for the
+ * default device). Without an input device it gives DSERR_NODRIVER. */
 HRESULT WINAPI DirectSoundCaptureCreate(LPCGUID guid, LPDIRECTSOUNDCAPTURE FAR *out,
                                         LPUNKNOWN outer);
-/* Calls cb for each capture device. softgfx has none. */
+/* Calls cb for each capture device. */
 HRESULT WINAPI DirectSoundCaptureEnumerateA(LPDSENUMCALLBACKA cb, LPVOID ctx);
 #define DirectSoundCaptureEnumerate DirectSoundCaptureEnumerateA
 /* Makes a DirectSound 8 object for the device guid (NULL,
  * DSDEVID_DefaultPlayback, DSDEVID_DefaultVoicePlayback or a device
  * GUID). */
 HRESULT WINAPI DirectSoundCreate8(LPCGUID guid, LPDIRECTSOUND8 FAR *out, LPUNKNOWN outer);
-/* Makes a capture object. softgfx has no capture devices: it gives
- * DSERR_NODRIVER. */
+/* Makes a capture object (NULL, DSDEVID_DefaultCapture,
+ * DSDEVID_DefaultVoiceCapture or the capture device GUID). */
 HRESULT WINAPI DirectSoundCaptureCreate8(LPCGUID guid, LPDIRECTSOUNDCAPTURE8 FAR *out,
                                          LPUNKNOWN outer);
+/* Makes a capture buffer and a sound buffer on one full duplex object. */
+HRESULT WINAPI DirectSoundFullDuplexCreate(LPCGUID capture, LPCGUID render,
+                                           LPCDSCBUFFERDESC cdesc, LPCDSBUFFERDESC desc,
+                                           HWND hwnd, DWORD level, LPDIRECTSOUNDFULLDUPLEX FAR *fd,
+                                           LPDIRECTSOUNDCAPTUREBUFFER8 FAR *cbuf,
+                                           LPDIRECTSOUNDBUFFER8 FAR *buf, LPUNKNOWN outer);
 /* Gives in *dst the device GUID of src: a DSDEVID_ GUID or a device
  * GUID. */
 HRESULT WINAPI GetDeviceID(LPCGUID src, LPGUID dst);

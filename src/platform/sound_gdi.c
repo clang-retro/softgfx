@@ -174,3 +174,103 @@ void sgfx_plat_audio_write(const void *data, long frames) {
 const char *sgfx_plat_audio_name(void) {
   return "waveOut";
 }
+
+/* ---- The input device: the waveIn functions ---- */
+
+#define IN_BLOCKS 8
+#define IN_BLOCK_FRAMES 512
+
+static HWAVEIN wave_in;
+static HGLOBAL in_mem;
+static WAVEHDR FAR *in_hdr;
+static int in_cur;          /* the oldest block that Windows has */
+static DWORD in_used;       /* the bytes of in_cur that were read */
+static long in_frame_bytes;
+
+/* Opens the input device with the format f. Gives 1 on success. */
+static int try_open_in(const sgfx_audio_fmt *f) {
+  PCMWAVEFORMAT pcm;
+  memset(&pcm, 0, sizeof(pcm));
+  pcm.wf.wFormatTag = WAVE_FORMAT_PCM;
+  pcm.wf.nChannels = (WORD)f->channels;
+  pcm.wf.nSamplesPerSec = (DWORD)f->rate;
+  pcm.wf.nBlockAlign = (WORD)(f->channels * f->bits / 8);
+  pcm.wf.nAvgBytesPerSec = pcm.wf.nSamplesPerSec * pcm.wf.nBlockAlign;
+  pcm.wBitsPerSample = (WORD)f->bits;
+  return waveInOpen(&wave_in, WAVE_MAPPER, (void FAR *)&pcm, 0, 0, CALLBACK_NULL) == 0;
+}
+
+/* Opens the input device, gives it all the blocks and starts it. The
+ * wave mapper converts the format when the device does not support it. */
+int sgfx_plat_capture_open(sgfx_audio_fmt *f) {
+  long block_bytes;
+  int i;
+  if (in_hdr || waveInGetNumDevs() == 0 || !try_open_in(f))
+    return 0;
+  in_frame_bytes = (long)(f->bits / 8) * f->channels;
+  block_bytes = IN_BLOCK_FRAMES * in_frame_bytes;
+  in_mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_SHARE | GMEM_ZEROINIT,
+                       (DWORD)(sizeof(WAVEHDR) * IN_BLOCKS + block_bytes * IN_BLOCKS));
+  in_hdr = in_mem ? (WAVEHDR FAR *)GlobalLock(in_mem) : NULL;
+  if (!in_hdr) {
+    if (in_mem)
+      GlobalFree(in_mem);
+    in_mem = 0;
+    waveInClose(wave_in);
+    return 0;
+  }
+  for (i = 0; i < IN_BLOCKS; i++) {
+    in_hdr[i].lpData = (char FAR *)(in_hdr + IN_BLOCKS) + (long)i * block_bytes;
+    in_hdr[i].dwBufferLength = (DWORD)block_bytes;
+    waveInPrepareHeader(wave_in, &in_hdr[i], sizeof(WAVEHDR));
+    waveInAddBuffer(wave_in, &in_hdr[i], sizeof(WAVEHDR));
+  }
+  in_cur = 0;
+  in_used = 0;
+  waveInStart(wave_in);
+  return 1;
+}
+
+/* Stops and closes the input device. */
+void sgfx_plat_capture_close(void) {
+  int i;
+  if (!in_hdr)
+    return;
+  waveInReset(wave_in);
+  for (i = 0; i < IN_BLOCKS; i++)
+    waveInUnprepareHeader(wave_in, &in_hdr[i], sizeof(WAVEHDR));
+  waveInClose(wave_in);
+  GlobalUnlock(in_mem);
+  GlobalFree(in_mem);
+  in_mem = 0;
+  in_hdr = NULL;
+}
+
+/* Copies the recorded bytes of the full blocks, and gives each block
+ * back to Windows when all its bytes were read. */
+long sgfx_plat_capture_read(void *data, long max) {
+  char *dst = (char *)data;
+  long n = 0;
+  if (!in_hdr)
+    return 0;
+  while (n < max && (in_hdr[in_cur].dwFlags & WHDR_DONE)) {
+    WAVEHDR FAR *h = &in_hdr[in_cur];
+    long have = (long)((h->dwBytesRecorded - in_used) / (DWORD)in_frame_bytes);
+    long k = have < max - n ? have : max - n;
+    memcpy(dst + n * in_frame_bytes, h->lpData + in_used, (size_t)(k * in_frame_bytes));
+    n += k;
+    in_used += (DWORD)(k * in_frame_bytes);
+    if (k == have) {
+      h->dwFlags &= ~(DWORD)WHDR_DONE;
+      waveInAddBuffer(wave_in, h, sizeof(WAVEHDR));
+      in_cur = (in_cur + 1) % IN_BLOCKS;
+      in_used = 0;
+    }
+  }
+  return n;
+}
+
+/* Gives "waveIn", or NULL when Windows has no input device. */
+const char *sgfx_plat_capture_name(void) {
+  return waveInGetNumDevs() ? "waveIn" : NULL;
+}

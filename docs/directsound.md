@@ -13,7 +13,10 @@ the sound through the sound device of each back end.
 | `IDirectSound3DListener` | DirectX 3 | On a primary buffer with `DSBCAPS_CTRL3D`. |
 | `IDirectSound3DBuffer` | DirectX 3 | On a secondary buffer with `DSBCAPS_CTRL3D`. |
 | `IDirectSoundNotify` | DirectX 5 | On a secondary buffer. |
-| `IDirectSoundCapture` | DirectX 5 | Declared only. `DirectSoundCaptureCreate` gives `DSERR_NODRIVER`. |
+| `IDirectSoundCapture` | DirectX 5 | `DirectSoundCaptureCreate` gives it. Refer to [Capture](#capture). |
+| `IDirectSoundCaptureBuffer` | DirectX 5 | From `CreateCaptureBuffer`. Also `IDirectSoundNotify`. |
+| `IDirectSoundCaptureBuffer8` | DirectX 8 | On a capture buffer. There are no capture effects. |
+| `IDirectSoundFullDuplex` | DirectX 8 | `DirectSoundFullDuplexCreate` gives it. |
 | `IKsPropertySet` | DirectX 5 | Declared only. `QueryInterface` gives `E_NOINTERFACE`. |
 | `IDirectSound8` | DirectX 8 | `DirectSoundCreate8` gives it. `VerifyCertification` gives `DS_UNCERTIFIED`. |
 | `IDirectSoundBuffer8` | DirectX 8 | On a secondary buffer of an `IDirectSound8` object. |
@@ -40,7 +43,7 @@ all the values of `guid3DAlgorithm`.
 `DirectSoundCreate8` accepts NULL, `DSDEVID_DefaultPlayback`,
 `DSDEVID_DefaultVoicePlayback` and the device GUID of
 `DirectSoundEnumerate`. `GetDeviceID` gives the device GUID of a
-playback GUID. The capture GUIDs give `DSERR_NODRIVER`.
+playback GUID, and the capture device GUID of a capture GUID.
 
 An object of `DirectSoundCreate8` also gives `IDirectSound`. Its
 secondary buffers give `IDirectSoundBuffer8`. An object of
@@ -281,9 +284,45 @@ to find the play position, and writes silence over the played part. A
 small interrupt handler acknowledges the interrupt of the card. At the
 end of the program, softgfx stops the card and removes the handler.
 
+## Capture
+
+DirectSoundCapture records sound from the input device of the back end.
+
+1. Call `DirectSoundCaptureCreate` (or `DirectSoundCaptureCreate8`) with
+   NULL, `DSDEVID_DefaultCapture`, `DSDEVID_DefaultVoiceCapture` or the
+   GUID of `DirectSoundCaptureEnumerate`.
+2. Call `CreateCaptureBuffer` with a PCM format (8 or 16 bits, 1 or 2
+   channels). `DSCBUFFERDESC` can have the size of DirectX 5
+   (`DSCBUFFERDESC1`) or of DirectX 8. A description with effects gives
+   `DSERR_FXUNAVAILABLE`.
+3. Call `Start`. With `DSCBSTART_LOOPING`, the buffer records again at
+   its start when it is full. Without it, the buffer stops when it is
+   full.
+4. Call `GetCurrentPosition`, then `Lock` and `Unlock` to read the
+   frames.
+
+The input device records from the call of `Start`. Each DirectSound
+call copies the recorded frames into the buffer, so the capture cursor
+and the read cursor are the same. The notifications of the buffer
+signal their events when the capture cursor passes them, and the stop
+positions when the buffer stops.
+
+There is one input device, so there is one capture buffer at a time. A
+second capture buffer gives `DSERR_ALLOCATED`. The device opens with
+the format of the buffer; when the device cannot record that format,
+`CreateCaptureBuffer` gives `DSERR_BADFORMAT`. On Windows the wave
+mapper converts the format.
+
+`DirectSoundFullDuplexCreate` makes a capture buffer and a sound buffer
+(`IDirectSoundBuffer8`) with one call.
+
 ## Limits
 
-- No capture.
+- One capture buffer at a time, PCM only. No capture effects (acoustic
+  echo cancellation and noise suppression).
+- Capture needs an input device: waveIn on Windows (Win16 and Win32)
+  and the test device of the memory back end. DOS, X11 and Mac OS have
+  no input device: `DirectSoundCaptureCreate` gives `DSERR_NODRIVER`.
 - No effects in hardware.
 - No hardware buffers. `DSBCAPS_LOCHARDWARE` gives `DSERR_INVALIDCALL`.
 - The mixer always makes stereo. `SetSpeakerConfig` keeps the value
