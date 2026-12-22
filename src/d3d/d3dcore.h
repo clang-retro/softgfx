@@ -151,6 +151,10 @@ struct d3dc_res {
   unsigned long gl_serial; /* the serial of the texels of gl */
   int gl_valid;
   DWORD lod, priority;
+  /* Direct3D 9: the texture makes its levels from level 0
+   * (D3DUSAGE_AUTOGENMIPMAP), with the filter autogen_filter. */
+  int autogen;
+  DWORD autogen_filter;
   /* A buffer. */
   uint8_t *data;
   UINT size;
@@ -171,8 +175,9 @@ struct d3dc_swap {
 
 /* One value of the vertices of a draw: its address, its stride, its
  * type (D3DDECLTYPE: 0 to 3 are 1 to 4 floats, 4 is D3DCOLOR, 5 is
- * UBYTE4, 6 and 7 are SHORT2 and SHORT4), its usage (D3DDECLUSAGE) and
- * its usage index. */
+ * UBYTE4, 6 and 7 are SHORT2 and SHORT4; a vertex shader also reads the
+ * types 8 to 16 of Direct3D 9), its usage (D3DDECLUSAGE) and its usage
+ * index. */
 typedef struct d3dc_elem {
   const uint8_t *data;
   UINT stride;
@@ -284,6 +289,17 @@ HRESULT d3dc_get_clip_status(d3dc_device *d, DWORD *uni, DWORD *inter);
 /* The texture of a stage (NULL for none). get gives no reference. */
 HRESULT d3dc_set_texture(d3dc_device *d, DWORD stage, d3dc_res *t);
 d3dc_res *d3dc_get_texture(d3dc_device *d, DWORD stage);
+/* The scissor rectangle of Direct3D 9. SetRenderTarget makes it the
+ * full render target. */
+HRESULT d3dc_set_scissor(d3dc_device *d, const RECT *r);
+HRESULT d3dc_get_scissor(d3dc_device *d, RECT *r);
+/* The occlusion queries of Direct3D 9: a query counts the samples that
+ * the draws write between its begin and its end. create gives 0 on
+ * failure. */
+unsigned d3dc_query_create(d3dc_device *d);
+void d3dc_query_free(d3dc_device *d, unsigned q);
+HRESULT d3dc_query_mark(d3dc_device *d, unsigned q, int begin);
+HRESULT d3dc_query_result(d3dc_device *d, unsigned q, DWORD *samples);
 /* Gives D3D_OK and 1 pass when softgfx can draw with the stages. */
 HRESULT d3dc_validate(d3dc_device *d, DWORD *passes);
 
@@ -374,6 +390,10 @@ unsigned d3dc_shader_program(d3dc_shader *s, uint32_t key);
 /* Gives the softgl attribute of the input register reg of a vertex
  * shader, or -1 when the shader does not read it. */
 int d3dc_shader_input(const d3dc_shader *s, int reg);
+/* Gives the input register of a vertex shader that a dcl instruction
+ * (Direct3D 9) declares with the usage (D3DDECLUSAGE) and the usage
+ * index, or -1. */
+int d3dc_shader_dcl(const d3dc_shader *s, int usage, int index);
 /* Writes the ARB program of a shader for a key to a new text that the
  * caller frees. Gives NULL when there is no memory. */
 char *d3dc_shader_text(const d3dc_shader *s, uint32_t key);

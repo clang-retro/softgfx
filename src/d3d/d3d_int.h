@@ -90,14 +90,17 @@ typedef struct d3d_sblock d3d_sblock;
 #define SGFX_RS_POSITIONORDER 172
 #define SGFX_RS_NORMALORDER 173
 #define SGFX_RS_SCISSORTESTENABLE 174
+#define SGFX_RS_SLOPESCALEDEPTHBIAS 175
 #define SGFX_RS_MINTESSELLATIONLEVEL 178
 #define SGFX_RS_MAXTESSELLATIONLEVEL 179
+#define SGFX_RS_TWOSIDEDSTENCILMODE 185
 #define SGFX_RS_CCW_STENCILFAIL 186
 #define SGFX_RS_CCW_STENCILZFAIL 187
 #define SGFX_RS_CCW_STENCILPASS 188
 #define SGFX_RS_CCW_STENCILFUNC 189
 #define SGFX_RS_COLORWRITEENABLE1 190
 #define SGFX_RS_BLENDFACTOR 193
+#define SGFX_RS_DEPTHBIAS 195
 #define SGFX_RS_SEPARATEALPHABLENDENABLE 206
 #define SGFX_RS_SRCBLENDALPHA 207
 #define SGFX_RS_DESTBLENDALPHA 208
@@ -106,6 +109,8 @@ typedef struct d3d_sblock d3d_sblock;
 #define SGFX_TSS_COLORARG0 26
 #define SGFX_TSS_ALPHAARG0 27
 #define SGFX_TSS_RESULTARG 28
+#define SGFX_TSS_CONSTANT 32
+#define SGFX_TA_CONSTANT 6
 #define SGFX_TOP_MULTIPLYADD 25
 #define SGFX_TOP_LERP 26
 #define SGFX_TADDRESS_MIRRORONCE 5
@@ -197,6 +202,8 @@ struct d3d_device {
   /* The textures of Direct3D 8 and 9 (d3dcore.h), one reference each.
    * A stage uses stage_x when it is not NULL, else stage_tex. */
   d3dc_res *stage_x[D3D_NUM_STAGES];
+  /* The scissor rectangle of Direct3D 9 (left, top, right, bottom). */
+  long scissor[4];
   /* DirectX 7: the device keeps the viewport, the material and the
    * lights. dx7 is 1 for a device of IDirect3D7. */
   int dx7;

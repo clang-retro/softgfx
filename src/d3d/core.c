@@ -101,6 +101,20 @@ static void attach_ds(d3dc_surf *rt, d3dc_surf *ds) {
   r->zbuffer = z;
 }
 
+/* Makes the viewport the full render target. */
+static void full_viewport(d3dc_device *d) {
+  D3DVIEWPORT7 vp;
+  memset(&vp, 0, sizeof(vp));
+  vp.dwWidth = d->rt->width;
+  vp.dwHeight = d->rt->height;
+  vp.dvMaxZ = 1.0f;
+  d->dev->vp7 = vp;
+  /* Direct3D 9: the scissor rectangle is the full render target too. */
+  d->dev->scissor[0] = d->dev->scissor[1] = 0;
+  d->dev->scissor[2] = (long)d->rt->width;
+  d->dev->scissor[3] = (long)d->rt->height;
+}
+
 /* Sets the states of Direct3D 8 and 9 that differ from the defaults of
  * the DirectX 7 device. */
 static void default_states(d3dc_device *d) {
@@ -115,16 +129,7 @@ static void default_states(d3dc_device *d) {
     t[SGFX_TSS_COLORARG0] = t[SGFX_TSS_ALPHAARG0] = t[SGFX_TSS_RESULTARG] = D3DTA_CURRENT;
     t[D3DTSS_MAXANISOTROPY] = 1;
   }
-}
-
-/* Makes the viewport the full render target. */
-static void full_viewport(d3dc_device *d) {
-  D3DVIEWPORT7 vp;
-  memset(&vp, 0, sizeof(vp));
-  vp.dwWidth = d->rt->width;
-  vp.dwHeight = d->rt->height;
-  vp.dvMaxZ = 1.0f;
-  d->dev->vp7 = vp;
+  full_viewport(d);
 }
 
 /* Makes a device for the focus window. */
@@ -475,6 +480,68 @@ HRESULT d3dc_set_tss(d3dc_device *d, DWORD stage, DWORD t, DWORD v) {
   if (t == D3DTSS_MIPFILTER)
     v = v > 2 ? D3DTFP_LINEAR : v + 1;
   return xerr(d3d_device_set_tss_rec(d->dev, stage, t, v));
+}
+
+/* Sets the scissor rectangle. */
+HRESULT d3dc_set_scissor(d3dc_device *d, const RECT *r) {
+  if (!r || r->left > r->right || r->top > r->bottom)
+    return D3DC_INVALIDCALL;
+  d->dev->scissor[0] = r->left;
+  d->dev->scissor[1] = r->top;
+  d->dev->scissor[2] = r->right;
+  d->dev->scissor[3] = r->bottom;
+  return D3D_OK;
+}
+
+/* Gives the scissor rectangle. */
+HRESULT d3dc_get_scissor(d3dc_device *d, RECT *r) {
+  if (!r)
+    return D3DC_INVALIDCALL;
+  r->left = d->dev->scissor[0];
+  r->top = d->dev->scissor[1];
+  r->right = d->dev->scissor[2];
+  r->bottom = d->dev->scissor[3];
+  return D3D_OK;
+}
+
+/* ---- Occlusion queries ---- */
+
+/* Makes a query of softgl. Gives 0 on failure. */
+unsigned d3dc_query_create(d3dc_device *d) {
+  GLuint q = 0;
+  if (!d3d_device_prepare(d->dev))
+    return 0;
+  glGenQueries(1, &q);
+  return q;
+}
+
+/* Frees a query. */
+void d3dc_query_free(d3dc_device *d, unsigned q) {
+  GLuint id = q;
+  if (q && d3d_device_prepare(d->dev))
+    glDeleteQueries(1, &id);
+}
+
+/* Starts (begin 1) or stops (begin 0) the count of the samples that
+ * the draws write. */
+HRESULT d3dc_query_mark(d3dc_device *d, unsigned q, int begin) {
+  if (!q || !d3d_device_prepare(d->dev))
+    return D3DC_INVALIDCALL;
+  if (begin)
+    glBeginQuery(GL_SAMPLES_PASSED, q);
+  else
+    glEndQuery(GL_SAMPLES_PASSED);
+  return D3D_OK;
+}
+
+/* Gives the number of samples of a stopped query. */
+HRESULT d3dc_query_result(d3dc_device *d, unsigned q, DWORD *samples) {
+  GLuint n = 0;
+  if (!q || !samples || !d3d_device_prepare(d->dev))
+    return D3DC_INVALIDCALL;
+  glGetQueryObjectuiv(q, GL_QUERY_RESULT, &n);
+  *samples = n;
+  return D3D_OK;
 }
 
 /* Gives a texture stage state. */
@@ -880,7 +947,7 @@ HRESULT d3dc_draw(d3dc_device *d, int pt, const d3dc_elem *e, int ne, UINT nvert
       return D3DC_INVALIDCALL;
     for (i = 0; i < ne; i++) {
       int a = d3dc_shader_input(d->dev->vs, e[i].index);
-      if (e[i].usage != D3DC_USAGE_REGISTER || e[i].type < 0 || e[i].type > 12)
+      if (e[i].usage != D3DC_USAGE_REGISTER || e[i].type < 0 || e[i].type > 16)
         return D3DC_INVALIDCALL;
       if (a < 0)
         continue;

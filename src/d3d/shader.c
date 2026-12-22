@@ -1054,3 +1054,31 @@ char *d3dc_shader_text(const d3dc_shader *s, uint32_t key) {
 int d3dc_shader_input(const d3dc_shader *s, int reg) {
   return reg >= 0 && reg < 16 && !s->pixel ? s->slot[reg] : -1;
 }
+
+/* Gives the input register of a vertex shader that a dcl instruction
+ * (Direct3D 9) gives the usage and the usage index, or -1. */
+int d3dc_shader_dcl(const d3dc_shader *s, int usage, int index) {
+  UINT i = 1;
+  if (s->pixel)
+    return -1;
+  while (i < s->ntok) {
+    DWORD inst = s->tok[i++];
+    int op = (int)(inst & 0xFFFF), np;
+    if (op == SH_END)
+      break;
+    if (op == SH_COMMENT) {
+      i += (inst >> 16) & 0x7FFF;
+      continue;
+    }
+    np = op_params(op, 0, 0);
+    if (np < 0)
+      break;
+    /* dcl: the usage token (usage in bits 0 to 3, index in bits 16 to
+     * 19), then the input register. */
+    if (op == SH_DCL && reg_type(s->tok[i + 1]) == RT_INPUT &&
+        (int)(s->tok[i] & 0xF) == usage && (int)((s->tok[i] >> 16) & 0xF) == index)
+      return reg_num(s->tok[i + 1]);
+    i += (UINT)np;
+  }
+  return -1;
+}

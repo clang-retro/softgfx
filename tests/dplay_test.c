@@ -514,7 +514,10 @@ static void test_session(const GUID *sp, LPVOID conn, int loss) {
     CHECK(id != 0);
     CHECK(recv_sys(cli, cp, buf, sizeof(buf)) == DPSYS_SENDCOMPLETE);
     CHECK(((DPMSG_SENDCOMPLETE *)buf)->dwMsgID == id);
-    drain(host);
+    /* Wait for the message itself, because it can arrive late. */
+    size = sizeof(buf);
+    CHECK(recv_wait(host, hp, &from, buf, &size) == DP_OK);
+    CHECK(size == 2 && buf[0] == 'x');
   }
   /* The session is full at 3 players. */
   cp2 = make_player(cli, "second", 0, 0);

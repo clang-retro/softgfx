@@ -32,7 +32,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
 | Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (parts 1 and 2 done) |
 | Direct3D 8 | `d3d8.h`, `d3d8types.h`, `d3d8caps.h` | `libsgfx-d3d8.a` | Milestone 8 (fixed function done) |
-| Direct3D 9 | - | - | Milestone 10 |
+| Direct3D 9 | `d3d9.h`, `d3d9types.h`, `d3d9caps.h` | `libsgfx-d3d9.a` | Milestone 10 (part 1 done) |
 
 ## Layers
 
@@ -223,9 +223,16 @@ Milestone 9 is done. Refer to [shaders.md](shaders.md).
 
 ## Milestone 10
 
-Direct3D 9 and Direct3D 9Ex (`d3d9.h`) on the core layer: vertex
-declarations, queries, `StretchRect`, `ColorFill`, the sampler states
-and shader model 2.
+Direct3D 9 and Direct3D 9Ex (`d3d9.h`) on the core layer.
+
+Part 1: the interfaces, vertex declarations, instancing, queries,
+`StretchRect`, `ColorFill`, the sampler states, the scissor test, the
+two-sided stencil, the depth bias, automatic mipmaps and shader model 1.
+
+Part 1 is done. Refer to [direct3d9.md](direct3d9.md).
+
+Part 2: shader model 2 (`vs_2_0` and `ps_2_0`) with the ARB programs of
+softgl.
 
 ## Milestone 11
 
