@@ -14,6 +14,8 @@
 #   DDRAW=0   does not build libsgfx-ddraw.a
 #   DINPUT=0  does not build libsgfx-dinput.a (DirectInput)
 #   DSOUND=0  does not build libsgfx-dsound.a (DirectSound)
+#   DMUSIC=0  does not build libsgfx-dmusic.a (DirectMusic). The default
+#             is the value of DSOUND: DirectMusic plays through it.
 #   D3D=0     does not build libsgfx-d3d.a (Direct3D). D3D=1 is the
 #             default when $(SOFTGL)/include/softgl.h is present.
 #   GLIDE=0   does not build libsgfx-glide.a (Glide 2.x). The default is
@@ -43,6 +45,7 @@ WING ?= 1
 DDRAW ?= 1
 DINPUT ?= 1
 DSOUND ?= 1
+DMUSIC ?= $(DSOUND)
 DPLAY ?= 1
 D2D ?= 1
 SOFTGL ?= ../softgl
@@ -85,6 +88,8 @@ WING_SRCS := src/wing/wing.c $(GDI_SRC)
 DDRAW_SRCS := src/ddraw/ddraw.c src/ddraw/surface.c src/ddraw/palette.c src/ddraw/guids.c
 DINPUT_SRCS := src/dinput/dinput.c src/dinput/device.c src/dinput/action.c src/dinput/formats.c src/dinput/guids.c
 DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/fx.c src/dsound/fxdsp.c src/dsound/ds3d.c src/dsound/mix.c src/dsound/guids.c
+DMUSIC_SRCS := src/dmusic/dmusic.c src/dmusic/port.c src/dmusic/buffer.c src/dmusic/clock.c \
+  src/dmusic/synth.c src/dmusic/dls.c src/dmusic/gmset.c src/dmusic/tables.c src/dmusic/guids.c
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c src/d3d/shader.c src/d3d/glsl.c
 D3D8_SRCS := src/d3d8/d3d8.c src/d3d8/device8.c src/d3d8/res8.c
@@ -142,6 +147,9 @@ LIBS += $(OUT)/libsgfx-dinput.a
 endif
 ifeq ($(DSOUND),1)
 LIBS += $(OUT)/libsgfx-dsound.a
+endif
+ifeq ($(DMUSIC),1)
+LIBS += $(OUT)/libsgfx-dmusic.a
 endif
 ifeq ($(D3D),1)
 LIBS += $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d8.a $(OUT)/libsgfx-d3d9.a
@@ -212,6 +220,10 @@ $(OUT)/libsgfx-dinput.a: $(call obj,$(DINPUT_SRCS))
 	$(AR) rcs $@ $^
 
 $(OUT)/libsgfx-dsound.a: $(call obj,$(DSOUND_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/libsgfx-dmusic.a: $(call obj,$(DMUSIC_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
@@ -311,6 +323,9 @@ endif
 ifeq ($(DSOUND),1)
 TESTS += dsound_test
 endif
+ifeq ($(DMUSIC),1)
+TESTS += dmusic_test
+endif
 ifeq ($(D3D),1)
 TESTS += d3d_test d3drm_test d3d8_test d3d9_test
 endif
@@ -326,7 +341,7 @@ endif
 
 check:
 	$(MAKE) BACKEND=memory OUT=$(OUT)/test CC="$(CC)" AR="$(AR)" CFLAGS="$(CFLAGS)" EXE= D3D=$(D3D) GLIDE=$(GLIDE) \
-	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) DPLAY=$(DPLAY) D2D=$(D2D) tests
+	  DINPUT=$(DINPUT) DSOUND=$(DSOUND) DMUSIC=$(DMUSIC) DPLAY=$(DPLAY) D2D=$(D2D) tests
 	@set -e; for t in $(TESTS); do $(OUT)/test/tests/$$t; done
 
 tests: $(addprefix $(OUT)/tests/,$(addsuffix $(EXE),$(TESTS)))
@@ -393,6 +408,10 @@ $(OUT)/tests/dinput8_test$(EXE): tests/dinput8_test.c tests/harness.h $(OUT)/lib
 $(OUT)/tests/dsound_test$(EXE): tests/dsound_test.c tests/harness.h $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a $(LDFLAGS) -o $@
+
+$(OUT)/tests/dmusic_test$(EXE): tests/dmusic_test.c tests/harness.h $(OUT)/libsgfx-dmusic.a $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dmusic.a $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a $(LDFLAGS) $(BACKEND_LIBS) $(LDLIBS) -o $@
 
 $(OUT)/tests/%$(EXE): tests/%.c tests/harness.h $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx-wing.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
