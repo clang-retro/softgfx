@@ -587,8 +587,75 @@ typedef BOOL(FAR PASCAL *LPDPENUMCONNECTIONSCALLBACK)(LPCGUID lpguidSP, LPVOID l
                                                       DWORD dwConnectionSize, LPCDPNAME lpName,
                                                       DWORD dwFlags, LPVOID lpContext);
 
-/* The interface of DirectPlay 1. softgfx gives only QueryInterface,
- * AddRef and Release: get IDirectPlay2A or a later interface. */
+/* The types of the interface of DirectPlay 1 (DirectX 1 and 2). */
+#define DPSESSIONNAMELEN 32
+#define DPPASSWORDLEN 16
+#define DPUSERRESERVED 16
+#define DPLONGNAMELEN 52
+#define DPSHORTNAMELEN 20
+/* IDirectPlay::Open: the dwFlags of the DPSESSIONDESC. */
+#define DPOPEN_OPENSESSION DPOPEN_JOIN
+#define DPOPEN_CREATESESSION DPOPEN_CREATE
+/* IDirectPlay::EnumSessions and EnumPlayers: the list of the last
+ * enumeration. */
+#define DPENUMSESSIONS_PREVIOUS 0x00000004
+#define DPENUMPLAYERS_PREVIOUS 0x00000004
+/* The system messages of IDirectPlay. */
+#define DPSYS_ADDPLAYER 0x0003
+#define DPSYS_DELETEPLAYER 0x0005
+#define DPSYS_DELETEPLAYERFROMGRP DPSYS_DELETEPLAYERFROMGROUP
+
+/* The session description of IDirectPlay. guidSession is the GUID of
+ * the application. dwSession identifies the session. */
+typedef struct {
+  DWORD dwSize;
+  GUID guidSession;
+  DWORD dwSession;
+  DWORD dwMaxPlayers;
+  DWORD dwCurrentPlayers;
+  DWORD dwFlags;
+  char szSessionName[DPSESSIONNAMELEN];
+  char szUserField[DPUSERRESERVED];
+  DWORD dwReserved1;
+  char szPassword[DPPASSWORDLEN];
+  DWORD dwReserved2;
+  DWORD dwUser1;
+  DWORD dwUser2;
+  DWORD dwUser3;
+  DWORD dwUser4;
+} DPSESSIONDESC, FAR *LPDPSESSIONDESC;
+
+typedef struct {
+  DWORD dwType;
+  DWORD dwPlayerType;
+  DPID dpId;
+  char szLongName[DPLONGNAMELEN];
+  char szShortName[DPSHORTNAMELEN];
+  DWORD dwCurrentPlayers;
+} DPMSG_ADDPLAYER, FAR *LPDPMSG_ADDPLAYER;
+
+typedef struct {
+  DWORD dwType;
+  DPID dpId;
+} DPMSG_DELETEPLAYER, FAR *LPDPMSG_DELETEPLAYER;
+
+typedef struct {
+  DWORD dwType;
+  DPID dpIdGroup;
+  DPID dpIdPlayer;
+} DPMSG_GROUPADD, DPMSG_GROUPDELETE, FAR *LPDPMSG_GROUPADD, FAR *LPDPMSG_GROUPDELETE;
+
+/* IDirectPlay::EnumSessions: one call for each session. */
+typedef BOOL(FAR PASCAL *LPDPENUMSESSIONSCALLBACK)(LPDPSESSIONDESC lpDPSessionDesc,
+                                                   LPVOID lpContext, LPDWORD lpdwTimeOut,
+                                                   DWORD dwFlags);
+/* IDirectPlay::EnumPlayers, EnumGroups and EnumGroupPlayers. */
+typedef BOOL(FAR PASCAL *LPDPENUMPLAYERSCALLBACK)(DPID dpId, LPSTR lpFriendlyName,
+                                                  LPSTR lpFormalName, DWORD dwFlags,
+                                                  LPVOID lpContext);
+
+/* The interface of DirectPlay 1. It operates on the same object as the
+ * later interfaces. */
 #undef INTERFACE
 #define INTERFACE IDirectPlay
 DECLARE_INTERFACE_(IDirectPlay, IUnknown) {
@@ -721,6 +788,28 @@ typedef struct IDirectPlay4Vtbl IDirectPlay2Vtbl, IDirectPlay3Vtbl;
 #define IDirectPlay_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
 #define IDirectPlay_AddRef(p) (p)->lpVtbl->AddRef(p)
 #define IDirectPlay_Release(p) (p)->lpVtbl->Release(p)
+#define IDirectPlay_AddPlayerToGroup(p, a, b) (p)->lpVtbl->AddPlayerToGroup(p, a, b)
+#define IDirectPlay_Close(p) (p)->lpVtbl->Close(p)
+#define IDirectPlay_CreatePlayer(p, a, b, c, d) (p)->lpVtbl->CreatePlayer(p, a, b, c, d)
+#define IDirectPlay_CreateGroup(p, a, b, c) (p)->lpVtbl->CreateGroup(p, a, b, c)
+#define IDirectPlay_DeletePlayerFromGroup(p, a, b) (p)->lpVtbl->DeletePlayerFromGroup(p, a, b)
+#define IDirectPlay_DestroyPlayer(p, a) (p)->lpVtbl->DestroyPlayer(p, a)
+#define IDirectPlay_DestroyGroup(p, a) (p)->lpVtbl->DestroyGroup(p, a)
+#define IDirectPlay_EnableNewPlayers(p, a) (p)->lpVtbl->EnableNewPlayers(p, a)
+#define IDirectPlay_EnumGroupPlayers(p, a, b, c, d) (p)->lpVtbl->EnumGroupPlayers(p, a, b, c, d)
+#define IDirectPlay_EnumGroups(p, a, b, c, d) (p)->lpVtbl->EnumGroups(p, a, b, c, d)
+#define IDirectPlay_EnumPlayers(p, a, b, c, d) (p)->lpVtbl->EnumPlayers(p, a, b, c, d)
+#define IDirectPlay_EnumSessions(p, a, b, c, d, e) (p)->lpVtbl->EnumSessions(p, a, b, c, d, e)
+#define IDirectPlay_GetCaps(p, a) (p)->lpVtbl->GetCaps(p, a)
+#define IDirectPlay_GetMessageCount(p, a, b) (p)->lpVtbl->GetMessageCount(p, a, b)
+#define IDirectPlay_GetPlayerCaps(p, a, b) (p)->lpVtbl->GetPlayerCaps(p, a, b)
+#define IDirectPlay_GetPlayerName(p, a, b, c, d, e) (p)->lpVtbl->GetPlayerName(p, a, b, c, d, e)
+#define IDirectPlay_Initialize(p, a) (p)->lpVtbl->Initialize(p, a)
+#define IDirectPlay_Open(p, a) (p)->lpVtbl->Open(p, a)
+#define IDirectPlay_Receive(p, a, b, c, d, e) (p)->lpVtbl->Receive(p, a, b, c, d, e)
+#define IDirectPlay_SaveSession(p, a) (p)->lpVtbl->SaveSession(p, a)
+#define IDirectPlay_Send(p, a, b, c, d, e) (p)->lpVtbl->Send(p, a, b, c, d, e)
+#define IDirectPlay_SetPlayerName(p, a, b, c) (p)->lpVtbl->SetPlayerName(p, a, b, c)
 
 #define IDirectPlay2_QueryInterface(p, a, b) (p)->lpVtbl->QueryInterface(p, a, b)
 #define IDirectPlay2_AddRef(p) (p)->lpVtbl->AddRef(p)

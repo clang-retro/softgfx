@@ -642,6 +642,126 @@ static int ent_pass(dp_object *dp, const dp_ent *e, DWORD flags) {
   return 1;
 }
 
+/* Calls an enumeration callback with a DPNAME made from sname and
+ * lname. */
+BOOL dp_enum_call(LPDPENUMPLAYERSCALLBACK2 cb, DPID id, DWORD type, const char *sname,
+                  const char *lname, DWORD flags, int wide, LPVOID ctx) {
+  unsigned char *buf, *p;
+  DPNAME *dpn;
+  BOOL go;
+  buf = (unsigned char *)malloc(sizeof(DPNAME) + (size_t)dp_strsize(sname, wide) +
+                                (size_t)dp_strsize(lname, wide));
+  if (!buf)
+    return FALSE;
+  dpn = (DPNAME *)buf;
+  memset(dpn, 0, sizeof(*dpn));
+  dpn->dwSize = sizeof(*dpn);
+  p = buf + sizeof(DPNAME);
+  if (sname) {
+    dpn->SGFX_U1 lpszShortNameA = (LPSTR)p;
+    p = dp_strout(p, sname, wide);
+  }
+  if (lname) {
+    dpn->SGFX_U2 lpszLongNameA = (LPSTR)p;
+    p = dp_strout(p, lname, wide);
+  }
+  go = cb(id, type, dpn, flags, ctx);
+  free(buf);
+  return go;
+}
+
+/* Gives 1 when an entry of a remote list passes the filter flags. All
+ * entries of a remote list are remote. */
+static int ritem_pass(const dp_ritem *it, int group, DWORD flags) {
+  if (flags & DPENUMPLAYERS_LOCAL)
+    return 0;
+  if (!group) {
+    if ((flags & DPENUMPLAYERS_SERVERPLAYER) && !(it->flags & DPPLAYER_SERVERPLAYER))
+      return 0;
+    if ((flags & DPENUMPLAYERS_SPECTATOR) && !(it->flags & DPPLAYER_SPECTATOR))
+      return 0;
+  } else if ((flags & DPENUMGROUPS_STAGINGAREA) && !(it->flags & DPGROUP_STAGINGAREA)) {
+    return 0;
+  }
+  return 1;
+}
+
+/* Gives the entry of the player or group id in a remote list of n
+ * entries, or NULL. */
+static const dp_ritem *ritem_find_in(const dp_ritem *list, DWORD n, DPID id, int group) {
+  DWORD i;
+  for (i = 0; i < n; i++)
+    if (list[i].kind == (group ? DP_R_GROUP : DP_R_PLAYER) && list[i].id == id)
+      return &list[i];
+  return NULL;
+}
+
+/* The enumerations of a remote session (DPENUMPLAYERS_SESSION). what is
+ * as for dpm_enum. The callbacks get a copy of the list, because they
+ * can call other methods. */
+static HRESULT enum_remote(dp_object *dp, int wide, int what, DPID group, LPGUID instance,
+                           LPDPENUMPLAYERSCALLBACK2 cb, LPVOID ctx, DWORD flags) {
+  const DWORD rflags = DPENUMPLAYERS_REMOTE;
+  dp_ritem *list;
+  DWORD n, i;
+  HRESULT hr;
+  if (!cb || !instance)
+    return DPERR_INVALIDPARAMS;
+  hr = dp_list_fetch(dp, instance);
+  if (FAILED(hr))
+    return hr;
+  /* Take the list from the object. */
+  list = dp->list;
+  n = dp->list_n;
+  dp->list = NULL;
+  dp->list_n = dp->list_total = 0;
+  if ((what == 2 || what == 3) && !ritem_find_in(list, n, group, 1))
+    hr = DPERR_INVALIDGROUP;
+  flags &= ~(DWORD)DPENUMPLAYERS_SESSION;
+  for (i = 0; i < n && SUCCEEDED(hr); i++) {
+    const dp_ritem *it = &list[i], *m;
+    BOOL go = TRUE;
+    switch (what) {
+    case 0: /* players, and top-level groups with DPENUMPLAYERS_GROUP */
+      if (it->kind == DP_R_PLAYER && ritem_pass(it, 0, flags))
+        go = dp_enum_call(cb, it->id, DPPLAYERTYPE_PLAYER, it->sname, it->lname,
+                          it->flags | rflags, wide, ctx);
+      else if (it->kind == DP_R_GROUP && !it->parent && (flags & DPENUMPLAYERS_GROUP) &&
+               ritem_pass(it, 1, flags))
+        go = dp_enum_call(cb, it->id, DPPLAYERTYPE_GROUP, it->sname, it->lname,
+                          it->flags | rflags, wide, ctx);
+      break;
+    case 1: /* top-level groups */
+      if (it->kind == DP_R_GROUP && !it->parent && ritem_pass(it, 1, flags))
+        go = dp_enum_call(cb, it->id, DPPLAYERTYPE_GROUP, it->sname, it->lname,
+                          it->flags | rflags, wide, ctx);
+      break;
+    case 2: /* the players of a group */
+      if (it->kind == DP_R_LINK && it->id == group && !it->flags &&
+          (m = ritem_find_in(list, n, it->id2, 0)) != NULL && ritem_pass(m, 0, flags))
+        go = dp_enum_call(cb, m->id, DPPLAYERTYPE_PLAYER, m->sname, m->lname, m->flags | rflags,
+                          wide, ctx);
+      break;
+    default: /* the groups in a group, then the shortcuts */
+      if (it->kind == DP_R_GROUP && it->parent == group && !(flags & DPENUMGROUPS_SHORTCUT) &&
+          ritem_pass(it, 1, flags))
+        go = dp_enum_call(cb, it->id, DPPLAYERTYPE_GROUP, it->sname, it->lname,
+                          it->flags | rflags, wide, ctx);
+      else if (it->kind == DP_R_LINK && it->id == group && it->flags &&
+               (m = ritem_find_in(list, n, it->id2, 1)) != NULL && ritem_pass(m, 1, flags))
+        go = dp_enum_call(cb, m->id, DPPLAYERTYPE_GROUP, m->sname, m->lname,
+                          m->flags | rflags | DPENUMGROUPS_SHORTCUT, wide, ctx);
+      break;
+    }
+    if (!go)
+      break;
+  }
+  dp->list = list;
+  dp->list_n = n;
+  dp_list_free(dp);
+  return hr;
+}
+
 /* The enumerations: what is 0 for EnumPlayers, 1 for EnumGroups, 2 for
  * EnumGroupPlayers and 3 for EnumGroupsInGroup. */
 HRESULT dpm_enum(dp_object *dp, int wide, int what, DPID group, LPGUID instance,
@@ -651,9 +771,8 @@ HRESULT dpm_enum(dp_object *dp, int wide, int what, DPID group, LPGUID instance,
   dp_ent *e;
   dp_lnk *l;
   int n = 0, cap = 1, i;
-  (void)instance;
   if (flags & DPENUMPLAYERS_SESSION)
-    return DPERR_UNSUPPORTED;
+    return enum_remote(dp, wide, what, group, instance, cb, ctx, flags);
   hr = in_session(dp);
   if (FAILED(hr))
     return hr;
@@ -722,32 +841,11 @@ HRESULT dpm_enum(dp_object *dp, int wide, int what, DPID group, LPGUID instance,
     }
   }
   for (i = 0; i < n; i++) {
-    unsigned char *buf;
-    DPNAME *dpn;
-    unsigned char *p;
-    BOOL go;
     e = dp_ent_find(dp, items[i].id);
     if (!e)
       continue;
-    buf = (unsigned char *)malloc(sizeof(DPNAME) + (size_t)dp_strsize(e->sname, wide) +
-                                  (size_t)dp_strsize(e->lname, wide));
-    if (!buf)
-      break;
-    dpn = (DPNAME *)buf;
-    memset(dpn, 0, sizeof(*dpn));
-    dpn->dwSize = sizeof(*dpn);
-    p = buf + sizeof(DPNAME);
-    if (e->sname) {
-      dpn->SGFX_U1 lpszShortNameA = (LPSTR)p;
-      p = dp_strout(p, e->sname, wide);
-    }
-    if (e->lname) {
-      dpn->SGFX_U2 lpszLongNameA = (LPSTR)p;
-      p = dp_strout(p, e->lname, wide);
-    }
-    go = cb(items[i].id, items[i].type, dpn, items[i].flags, ctx);
-    free(buf);
-    if (!go)
+    if (!dp_enum_call(cb, items[i].id, items[i].type, e->sname, e->lname, items[i].flags, wide,
+                      ctx))
       break;
   }
   free(items);
