@@ -245,7 +245,7 @@ Part 1: `IDirectInput8`, `IDirectInputDevice8` and action mapping;
 `IDirectSound8` and `IDirectSoundBuffer8`. Part 1 is done. Refer to
 [directinput.md](directinput.md) and [directsound.md](directsound.md).
 
-Part 2: the effects of DirectSound 8 (`SetFX`).
+Part 2: the effects of DirectSound 8 (`SetFX`). Part 2 is done.
 
 ## Milestone 12
 

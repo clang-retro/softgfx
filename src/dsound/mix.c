@@ -7,6 +7,8 @@
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
+#include <string.h>
+
 #include "dsound_int.h"
 
 /* 2^(-i/64) for i = 0 to 63, as gains. */
@@ -132,14 +134,14 @@ static void gains(const ds_buffer *b, long *gl, long *gr, int *mono) {
   *gr = (r * v) >> 15;
 }
 
-/* Mixes n device frames of b into acc. */
-void ds_mix_buffer(ds_buffer *b, long *acc, long n, unsigned long start) {
+/* Mixes n device frames of b into acc with the gains gl and gr. */
+static void mix_into(ds_buffer *b, long *acc, long n, unsigned long start, long gl, long gr,
+                     int mono) {
   const unsigned char *p = b->data->bytes;
   const short *q = (const short *)(const void *)p;
   DWORD pos = b->pos, frac = b->frac, frames = b->frames, step = ds_step(b);
-  int looping = b->looping, mono;
-  long i, gl, gr;
-  gains(b, &gl, &gr, &mono);
+  int looping = b->looping;
+  long i;
   if (b->fmt.wBitsPerSample == 8) {
     if (b->fmt.nChannels == 1) {
       MIX_LOOP(GET_U8_MONO)
@@ -163,5 +165,26 @@ void ds_mix_buffer(ds_buffer *b, long *acc, long n, unsigned long start) {
     b->frac = 0;
     b->draining = 1;
     b->end_mark = start + (unsigned long)i;
+  }
+}
+
+/* Mixes n device frames of b into acc. A buffer with effects is mixed
+ * at full gain into its own block, processed, and then added with its
+ * gains. */
+void ds_mix_buffer(ds_buffer *b, long *acc, long n, unsigned long start) {
+  static long fx_acc[2 * DS_CHUNK];
+  long i, gl, gr;
+  int mono;
+  gains(b, &gl, &gr, &mono);
+  if (!b->nfx) {
+    mix_into(b, acc, n, start, gl, gr, mono);
+    return;
+  }
+  memset(fx_acc, 0, sizeof(fx_acc[0]) * 2 * (size_t)n);
+  mix_into(b, fx_acc, n, start, 32768L, 32768L, mono);
+  ds_fx_process(b, fx_acc, n);
+  for (i = 0; i < n; i++) {
+    acc[2 * i] += (fx_acc[2 * i] * gl) >> 15;
+    acc[2 * i + 1] += (fx_acc[2 * i + 1] * gr) >> 15;
   }
 }

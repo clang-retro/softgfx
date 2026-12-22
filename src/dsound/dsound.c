@@ -25,7 +25,7 @@ int ds_guid_equal(const GUID *a, const GUID *b) {
 }
 
 /* The frames of one mixing step. */
-#define CHUNK 256
+#define CHUNK DS_CHUNK
 static long mix_acc[2 * CHUNK];
 static short mix_out[2 * CHUNK];
 
