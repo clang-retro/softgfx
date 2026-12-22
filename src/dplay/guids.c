@@ -1,7 +1,8 @@
-/* guids.c - defines the GUIDs that dplay.h and dplobby.h declare.
+/* guids.c - defines the GUIDs that dplay.h, dplobby.h, dpaddr.h and
+ * dplay8.h declare.
  *
  * The system headers are included first, so that only the GUIDs of
- * dplay.h and dplobby.h are defined here.
+ * these headers are defined here.
  *
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -25,3 +26,5 @@
   SGFX_GUID_EXTERN SGFX_GUID_WEAK const GUID FAR name = {l, w1, w2, {b1, b2, b3, b4, b5, b6, b7, b8}}
 
 #include "../../include/dplobby.h"
+#include "../../include/dpaddr.h"
+#include "../../include/dplay8.h"

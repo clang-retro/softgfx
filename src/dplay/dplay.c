@@ -18,7 +18,7 @@ dp_object *dp_objects;
 
 const GUID dp_guid_null = {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}};
 /* IUnknown. */
-static const GUID dp_iid_unknown = {0x00000000, 0x0000, 0x0000, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+const GUID dp_iid_unknown = {0x00000000, 0x0000, 0x0000, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
 
 /* Gives 1 when the two GUIDs are equal. */
 int dp_guid_equal(const GUID *a, const GUID *b) {
@@ -1289,9 +1289,6 @@ static BOOL FAR PASCAL dp_conn_elem(REFGUID type, DWORD size, LPCVOID data, LPVO
   }
   return TRUE;
 }
-
-/* The EnumAddress of the lobby. */
-HRESULT dpl_enum_address(LPDPENUMADDRESSCALLBACK cb, LPCVOID addr, DWORD size, LPVOID ctx);
 
 /* InitializeConnection: selects the service provider of a DirectPlay
  * address (from EnumConnections or CreateAddress). */

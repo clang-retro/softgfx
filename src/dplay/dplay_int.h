@@ -403,7 +403,11 @@ DWORD dp_strsize(const char *s, int wide);
 /* Writes a string in the form of the caller at p. Gives the next byte. */
 unsigned char *dp_strout(unsigned char *p, const char *s, int wide);
 int dp_guid_equal(const GUID *a, const GUID *b);
+/* The EnumAddress of the lobby. */
+HRESULT dpl_enum_address(LPDPENUMADDRESSCALLBACK cb, LPCVOID addr, DWORD size, LPVOID ctx);
 extern const GUID dp_guid_null;
+/* IID_IUnknown. */
+extern const GUID dp_iid_unknown;
 void dp_desc_free(dp_desc *d);
 /* Copies a session description of the caller. */
 void dp_desc_in(dp_desc *d, const DPSESSIONDESC2 *sd, int wide);
