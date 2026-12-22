@@ -1,8 +1,8 @@
 # DirectPlay 8
 
 softgfx has the DirectPlay 8 interfaces of DirectX 8 and DirectX 9:
-addresses, peer-to-peer sessions, and client and server sessions. The
-headers are `dplay8.h` and `dpaddr.h`. Link with `libsgfx-dplay.a`, as
+addresses, peer-to-peer sessions, client and server sessions, and the
+lobby. The headers are `dplay8.h`, `dpaddr.h` and `dplobby8.h`. Link with `libsgfx-dplay.a`, as
 for DirectPlay 4. Refer to [directplay.md](directplay.md) for the
 service providers and the network engine.
 
@@ -12,14 +12,17 @@ service providers and the network engine.
 | --- | --- | --- |
 | `IDirectPlay8Address` | `DirectPlay8AddressCreate` | All methods |
 | `IDirectPlay8AddressIP` | `QueryInterface` of an address | IPv4 only |
-| `IDirectPlay8Peer` | `DirectPlay8Create(&IID_IDirectPlay8Peer, ...)` | All methods. `RegisterLobby` gives `DPNERR_UNSUPPORTED`. |
-| `IDirectPlay8Client` | `DirectPlay8Create(&IID_IDirectPlay8Client, ...)` | All methods. `RegisterLobby` gives `DPNERR_UNSUPPORTED`. |
-| `IDirectPlay8Server` | `DirectPlay8Create(&IID_IDirectPlay8Server, ...)` | All methods. `RegisterLobby` gives `DPNERR_UNSUPPORTED`. |
+| `IDirectPlay8Peer` | `DirectPlay8Create(&IID_IDirectPlay8Peer, ...)` | All methods |
+| `IDirectPlay8Client` | `DirectPlay8Create(&IID_IDirectPlay8Client, ...)` | All methods |
+| `IDirectPlay8Server` | `DirectPlay8Create(&IID_IDirectPlay8Server, ...)` | All methods |
 | `IDirectPlay8ThreadPool` | `DirectPlay8Create(&IID_IDirectPlay8ThreadPool, ...)` | `DoWork` gives the messages. |
+| `IDirectPlay8LobbyClient` | `DirectPlay8LobbyCreate(&IID_IDirectPlay8LobbyClient, ...)` | In the same process only. Refer to [Lobby](#lobby). |
+| `IDirectPlay8LobbiedApplication` | `DirectPlay8LobbyCreate(&IID_IDirectPlay8LobbiedApplication, ...)` | In the same process only |
 
 `DirectPlay8Create` takes the interface ID, not the class ID. Each
 object has one interface: a peer gives `E_NOINTERFACE` for
-`IID_IDirectPlay8Client`.
+`IID_IDirectPlay8Client`. `DirectPlay8Create` also makes an address for
+`IID_IDirectPlay8Address` and `IID_IDirectPlay8AddressIP`.
 
 ## Addresses
 
@@ -133,6 +136,53 @@ The engine has these extensions for DirectPlay 8:
 The engine keeps the strings of DirectPlay 8 in UTF-8, so Unicode names
 come back unchanged.
 
+## Lobby
+
+A lobby client starts a game, gives it the settings of the session and
+receives the status of the session. The game is a lobbied application.
+softgfx does not start programs. The lobby client and the lobbied
+application must be in the same process.
+
+1. The game calls `Initialize` of `IDirectPlay8LobbiedApplication`. The
+   connection handle is 0, because no lobby started the program.
+2. The game calls `RegisterProgram`. The list of the programs is in
+   the memory of the process. The last program that an object
+   registered is the program of that object.
+3. The game calls `SetAppAvailable(TRUE)`.
+4. The lobby client calls `ConnectApplication` with the GUID of the
+   program. The game receives `DPL_MSGID_CONNECT` before the call
+   returns. The game can set `pvConnectionContext`. The game is then
+   not available, unless it set `DPLAVAILABLE_ALLOWMULTIPLECONNECT`.
+5. The two sides use `Send`, `GetConnectionSettings` and
+   `SetConnectionSettings`. Each message goes to the handler of the
+   other side before the call returns.
+6. The game calls `RegisterLobby(handle, lobby, DPNLOBBY_REGISTER)` on
+   its peer, client or server. The object then sends the status of the
+   session to the lobby client:
+
+| Event | Status |
+| --- | --- |
+| `Host` succeeds | `DPLSESSION_CONNECTED` |
+| `Host` fails | `DPLSESSION_COULDNOTCONNECT` |
+| `DPN_MSGID_CONNECT_COMPLETE` with success | `DPLSESSION_CONNECTED` |
+| `DPN_MSGID_CONNECT_COMPLETE` with an error | `DPLSESSION_COULDNOTCONNECT` |
+| `DPN_MSGID_TERMINATE_SESSION` | `DPLSESSION_TERMINATED` |
+| `Close` in a session | `DPLSESSION_DISCONNECTED` |
+
+7. `ReleaseApplication` or `Close` ends the connection. The other side
+   receives `DPL_MSGID_DISCONNECT`.
+
+`GetConnectionSettings` writes one block: the structure, the strings,
+the data and the address pointers. The addresses are copies. The caller
+must release them.
+
+`ConnectApplication` gives these errors:
+
+| Error | Cause |
+| --- | --- |
+| `DPNERR_CANTLAUNCHAPPLICATION` | The program is registered, but no object of it is available, or `DPLCONNECT_LAUNCHNEW` is set. |
+| `DPNERR_INVALIDAPPLICATION` | The program is not registered and no object of it is available. |
+
 ## Cost
 
 A peer sent 20000 messages of 64 bytes to the host on the loopback
@@ -157,8 +207,13 @@ The cost is the engine of DirectPlay 4 and one copy of each message.
   goes only to the local handler.
 - No security (`DPN_SECURITY_DESC` is ignored) and no signed sessions.
 - No NAT traversal and no DPNSVR: `DPNSESSION_NODPNSVR` has no effect.
-- No lobby: `dplobby8.h`, `IDirectPlay8LobbiedApplication` and
-  `IDirectPlay8LobbyClient` are not available.
+- The lobby works only in one process. softgfx does not start
+  programs, and the list of the programs is not kept after the process
+  stops. `DPL_PROGRAM_DESC` keeps only the GUID and the name.
+- `ConnectApplication` ignores its time-out. Lobby messages are not
+  queued: they go to the handler during the call.
+- No `DPLSESSION_HOSTMIGRATED` status, because there is no host
+  migration.
 - No DirectPlay Voice (`dvoice.h`).
 - `GetConnectionInfo` gives only the round trip time.
 - `GetLocalHostAddresses` gives one address: the provider and the port.
@@ -166,5 +221,5 @@ The cost is the engine of DirectPlay 4 and one copy of each message.
 
 ## Headers
 
-The GUIDs of `dplay8.h` and `dpaddr.h` come from the published API
+The GUIDs of `dplay8.h`, `dpaddr.h` and `dplobby8.h` come from the published API
 reference. No vendor header was available to check them.

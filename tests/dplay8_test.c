@@ -10,6 +10,7 @@
 #include "../include/dplay.h"
 #include "../include/dplay8.h"
 #include "../include/dplobby.h"
+#include "../include/dplobby8.h"
 #include "dplay/dplay_int.h"
 #include "harness.h"
 
@@ -716,9 +717,230 @@ static void test_tcpip(void) {
   IDirectPlay8Peer_Release(b);
 }
 
+/* What the handler of a lobby object saw. */
+typedef struct lrec {
+  int n[8]; /* the number of each message (by its low bits) */
+  DPNHANDLE conn;
+  PVOID conn_ctx; /* the context of the last message */
+  PVOID give_ctx; /* the context for DPL_MSGID_CONNECT */
+  char recv[32], data[32], player[32];
+  DWORD status;
+  int host_port;
+} lrec;
+
+#define LCOUNT(r, id) ((r)->n[(id) & 7])
+
+/* Copies the name of the player and the port of the host in settings. */
+static void note_settings(lrec *r, const DPL_CONNECTION_SETTINGS *s) {
+  DWORD port = 0, size = sizeof(port), type;
+  int i;
+  for (i = 0; s->pwszPlayerName && s->pwszPlayerName[i] && i < 31; i++)
+    r->player[i] = (char)s->pwszPlayerName[i];
+  r->player[i] = 0;
+  if (s->pdp8HostAddress &&
+      IDirectPlay8Address_GetComponentByName(s->pdp8HostAddress, W(DPNA_KEY_PORT_A), &port, &size,
+                                             &type) == DPN_OK)
+    r->host_port = (int)port;
+}
+
+/* The message handler of the lobby objects. */
+static HRESULT FAR PASCAL lobby_handler(PVOID ctx, DWORD id, PVOID msg) {
+  lrec *r = (lrec *)ctx;
+  r->n[id & 7]++;
+  switch (id) {
+  case DPL_MSGID_CONNECT: {
+    DPL_MESSAGE_CONNECT *m = (DPL_MESSAGE_CONNECT *)msg;
+    r->conn = m->hConnectId;
+    copy_text(r->data, sizeof(r->data), m->pvLobbyConnectData, m->dwLobbyConnectDataSize);
+    if (m->pdplConnectionSettings)
+      note_settings(r, m->pdplConnectionSettings);
+    m->pvConnectionContext = r->give_ctx;
+    break;
+  }
+  case DPL_MSGID_RECEIVE: {
+    DPL_MESSAGE_RECEIVE *m = (DPL_MESSAGE_RECEIVE *)msg;
+    copy_text(r->recv, sizeof(r->recv), m->pBuffer, m->dwBufferSize);
+    r->conn_ctx = m->pvConnectionContext;
+    break;
+  }
+  case DPL_MSGID_SESSION_STATUS:
+    r->status = ((DPL_MESSAGE_SESSION_STATUS *)msg)->dwStatus;
+    break;
+  case DPL_MSGID_CONNECTION_SETTINGS:
+    note_settings(r, ((DPL_MESSAGE_CONNECTION_SETTINGS *)msg)->pdplConnectionSettings);
+    break;
+  case DPL_MSGID_DISCONNECT:
+    r->conn_ctx = ((DPL_MESSAGE_DISCONNECT *)msg)->pvConnectionContext;
+    break;
+  default:
+    break;
+  }
+  return DPN_OK;
+}
+
+/* Fills connection settings: a host address with a port and a name. */
+static void fill_settings(DPL_CONNECTION_SETTINGS *s, IDirectPlay8Address *host, const char *name) {
+  memset(s, 0, sizeof(*s));
+  s->dwSize = sizeof(*s);
+  app_desc(&s->dpnAppDesc, 0, 4);
+  s->pdp8HostAddress = host;
+  s->pwszPlayerName = W(name);
+}
+
+/* Tests the lobby: programs, connections, messages, settings, the
+ * status of a session that a peer registered, and the end. */
+static void test_lobby(void) {
+  IDirectPlay8LobbyClient *lc = NULL;
+  IDirectPlay8LobbiedApplication *la = NULL;
+  IDirectPlay8Peer *p;
+  IDirectPlay8Address *host = loop_addr(), *dev = loop_addr();
+  DPL_PROGRAM_DESC prog;
+  DPL_CONNECT_INFO ci;
+  DPL_CONNECTION_SETTINGS s;
+  DPN_APPLICATION_DESC d;
+  DPL_APPLICATION_INFO *info;
+  BYTE buf[512];
+  DWORD size, n, port = 2302;
+  DPNHANDLE h = 0, mine = 1;
+  lrec rc, ra;
+  rec rp;
+  int ctx_c, ctx_a;
+  memset(&rc, 0, sizeof(rc));
+  memset(&ra, 0, sizeof(ra));
+  CHECK(DirectPlay8LobbyCreate(&IID_IDirectPlay8Peer, (void **)&lc, NULL) == DPNERR_NOINTERFACE);
+  CHECK(DirectPlay8LobbyCreate(&IID_IDirectPlay8LobbyClient, (void **)&lc, NULL) == DPN_OK);
+  CHECK(DirectPlay8LobbyCreate(&IID_IDirectPlay8LobbiedApplication, (void **)&la, NULL) == DPN_OK);
+  if (!lc || !la || !host || !dev)
+    return;
+  CHECK(IDirectPlay8Address_AddComponent(host, W(DPNA_KEY_PORT_A), &port, sizeof(port),
+                                         DPNA_DATATYPE_DWORD) == DPN_OK);
+  CHECK(IDirectPlay8LobbyClient_Send(lc, 1, (BYTE *)"x", 1, 0) == DPNERR_UNINITIALIZED);
+  CHECK(IDirectPlay8LobbyClient_Initialize(lc, &rc, lobby_handler, 0) == DPN_OK);
+  CHECK(IDirectPlay8LobbyClient_Initialize(lc, &rc, lobby_handler, 0) == DPNERR_ALREADYINITIALIZED);
+  CHECK(IDirectPlay8LobbiedApplication_Initialize(la, &ra, lobby_handler, &mine, 0) == DPN_OK);
+  CHECK(mine == 0); /* no lobby started this program */
+
+  /* Register the program. */
+  memset(&prog, 0, sizeof(prog));
+  prog.dwSize = sizeof(prog);
+  prog.guidApplication = test_app;
+  prog.pwszApplicationName = W("Test game");
+  prog.pwszExecutableFilename = W("game.exe");
+  CHECK(IDirectPlay8LobbiedApplication_SetAppAvailable(la, TRUE, 0) == DPNERR_INVALIDAPPLICATION);
+  CHECK(IDirectPlay8LobbiedApplication_RegisterProgram(la, &prog, 0) == DPN_OK);
+  size = 0;
+  CHECK(IDirectPlay8LobbyClient_EnumLocalPrograms(lc, NULL, NULL, &size, &n, 0) ==
+        DPNERR_BUFFERTOOSMALL);
+  CHECK(n == 1 && size <= sizeof(buf));
+  CHECK(IDirectPlay8LobbyClient_EnumLocalPrograms(lc, NULL, buf, &size, &n, 0) == DPN_OK);
+  info = (DPL_APPLICATION_INFO *)(void *)buf;
+  CHECK(same_guid(&info->guidApplication, &test_app) &&
+        weq(info->pwszApplicationName, "Test game"));
+  CHECK(info->dwNumRunning == 1 && info->dwNumWaiting == 0);
+
+  /* Connect: the application must be available, and nothing is started. */
+  memset(&ci, 0, sizeof(ci));
+  ci.dwSize = sizeof(ci);
+  ci.guidApplication = test_app;
+  fill_settings(&s, host, "Alice");
+  ci.pdplConnectionSettings = &s;
+  ci.pvLobbyConnectData = "lobby";
+  ci.dwLobbyConnectDataSize = 5;
+  CHECK(IDirectPlay8LobbyClient_ConnectApplication(lc, &ci, &ctx_c, &h, 0, 0) ==
+        DPNERR_CANTLAUNCHAPPLICATION);
+  CHECK(IDirectPlay8LobbiedApplication_SetAppAvailable(la, TRUE, 0) == DPN_OK);
+  ra.give_ctx = &ctx_a;
+  CHECK(IDirectPlay8LobbyClient_ConnectApplication(lc, &ci, &ctx_c, &h, 0, 0) == DPN_OK);
+  CHECK(h != 0 && ra.conn == h && LCOUNT(&ra, DPL_MSGID_CONNECT) == 1);
+  CHECK(!strcmp(ra.data, "lobby") && !strcmp(ra.player, "Alice") && ra.host_port == 2302);
+  /* The application is not available a second time. */
+  CHECK(IDirectPlay8LobbyClient_ConnectApplication(lc, &ci, NULL, &mine, 0, 0) ==
+        DPNERR_CANTLAUNCHAPPLICATION);
+
+  /* Messages in the two directions, with the context of each side. */
+  CHECK(IDirectPlay8LobbyClient_Send(lc, h, (BYTE *)"hi app", 6, 0) == DPN_OK);
+  CHECK(!strcmp(ra.recv, "hi app") && ra.conn_ctx == &ctx_a);
+  CHECK(IDirectPlay8LobbiedApplication_Send(la, DPLHANDLE_ALLCONNECTIONS, (BYTE *)"hi lobby", 8,
+                                            0) == DPN_OK);
+  CHECK(!strcmp(rc.recv, "hi lobby") && rc.conn_ctx == &ctx_c);
+  CHECK(IDirectPlay8LobbyClient_Send(lc, h + 1, (BYTE *)"x", 1, 0) == DPNERR_INVALIDHANDLE);
+
+  /* Settings: a copy that the caller owns, and a change. */
+  size = 0;
+  CHECK(IDirectPlay8LobbiedApplication_GetConnectionSettings(la, h, NULL, &size, 0) ==
+        DPNERR_BUFFERTOOSMALL);
+  CHECK(size <= sizeof(buf));
+  CHECK(IDirectPlay8LobbiedApplication_GetConnectionSettings(
+            la, h, (DPL_CONNECTION_SETTINGS *)(void *)buf, &size, 0) == DPN_OK);
+  {
+    DPL_CONNECTION_SETTINGS *got = (DPL_CONNECTION_SETTINGS *)(void *)buf;
+    CHECK(weq(got->pwszPlayerName, "Alice") &&
+          weq(got->dpnAppDesc.pwszSessionName, "Test session"));
+    CHECK(got->pdp8HostAddress && got->pdp8HostAddress != host);
+    CHECK(IDirectPlay8Address_IsEqual(got->pdp8HostAddress, host) == DPNSUCCESS_EQUAL);
+    IDirectPlay8Address_Release(got->pdp8HostAddress);
+  }
+  fill_settings(&s, NULL, "Bob");
+  CHECK(IDirectPlay8LobbyClient_SetConnectionSettings(lc, h, &s, 0) == DPN_OK);
+  CHECK(LCOUNT(&ra, DPL_MSGID_CONNECTION_SETTINGS) == 1 && !strcmp(ra.player, "Bob"));
+
+  /* A peer that the lobby started reports the status of its session. */
+  p = new_peer(&rp);
+  if (p) {
+    CHECK(IDirectPlay8Peer_RegisterLobby(p, h, la, 0) == DPNERR_INVALIDFLAGS);
+    CHECK(IDirectPlay8Peer_RegisterLobby(p, h, la, DPNLOBBY_REGISTER) == DPN_OK);
+    CHECK(IDirectPlay8Peer_RegisterLobby(p, h, la, DPNLOBBY_REGISTER) == DPNERR_ALREADYREGISTERED);
+    app_desc(&d, 0, 4);
+    CHECK(IDirectPlay8Peer_Host(p, &d, &dev, 1, NULL, NULL, NULL, 0) == DPN_OK);
+    CHECK(rc.status == DPLSESSION_CONNECTED);
+    CHECK(IDirectPlay8Peer_TerminateSession(p, NULL, 0, 0) == DPN_OK);
+    pump(0);
+    CHECK(rc.status == DPLSESSION_TERMINATED);
+    CHECK(IDirectPlay8Peer_Close(p, 0) == DPN_OK);
+    CHECK(IDirectPlay8Peer_Release(p) == 0);
+  }
+  CHECK(IDirectPlay8LobbiedApplication_UpdateStatus(la, h, 9, 0) == DPNERR_INVALIDPARAM);
+
+  /* Release: the application receives the end of the connection. */
+  ra.conn_ctx = NULL;
+  CHECK(IDirectPlay8LobbyClient_ReleaseApplication(lc, h, 0) == DPN_OK);
+  CHECK(LCOUNT(&ra, DPL_MSGID_DISCONNECT) == 1 && ra.conn_ctx == &ctx_a);
+  CHECK(IDirectPlay8LobbyClient_ReleaseApplication(lc, h, 0) == DPNERR_INVALIDHANDLE);
+
+  /* A second connection with no settings, ended by the application. */
+  CHECK(IDirectPlay8LobbiedApplication_SetAppAvailable(la, TRUE, 0) == DPN_OK);
+  ci.pdplConnectionSettings = NULL;
+  CHECK(IDirectPlay8LobbyClient_ConnectApplication(lc, &ci, NULL, &h, 0, 0) == DPN_OK);
+  size = sizeof(buf);
+  CHECK(IDirectPlay8LobbyClient_GetConnectionSettings(lc, h, (DPL_CONNECTION_SETTINGS *)(void *)buf,
+                                                      &size, 0) == DPNERR_DOESNOTEXIST);
+  CHECK(IDirectPlay8LobbiedApplication_Close(la, 0) == DPN_OK);
+  CHECK(LCOUNT(&rc, DPL_MSGID_DISCONNECT) == 1);
+  CHECK(IDirectPlay8LobbiedApplication_UnRegisterProgram(la, (GUID *)&test_app, 0) ==
+        DPNERR_UNINITIALIZED);
+  CHECK(IDirectPlay8LobbiedApplication_Initialize(la, &ra, lobby_handler, NULL, 0) == DPN_OK);
+  CHECK(IDirectPlay8LobbiedApplication_UnRegisterProgram(la, (GUID *)&test_app, 0) == DPN_OK);
+  CHECK(IDirectPlay8LobbiedApplication_UnRegisterProgram(la, (GUID *)&test_app, 0) ==
+        DPNERR_DOESNOTEXIST);
+  CHECK(IDirectPlay8LobbyClient_ConnectApplication(lc, &ci, NULL, &h, 0, 0) ==
+        DPNERR_INVALIDAPPLICATION);
+
+  CHECK(IDirectPlay8LobbyClient_Close(lc, 0) == DPN_OK);
+  CHECK(IDirectPlay8LobbyClient_Release(lc) == 0);
+  CHECK(IDirectPlay8LobbiedApplication_Release(la) == 0);
+  IDirectPlay8Address_Release(host);
+  IDirectPlay8Address_Release(dev);
+}
+
 int main(void) {
   test_address();
   test_dp4_address();
+  {
+    IDirectPlay8AddressIP *ip = NULL;
+    CHECK(DirectPlay8Create(&IID_IDirectPlay8AddressIP, (void **)&ip, NULL) == DPN_OK);
+    if (ip)
+      CHECK(IDirectPlay8AddressIP_Release(ip) == 0);
+  }
   CHECK(DirectPlay8Create(&IID_IDirectPlay8ThreadPool, (void **)&pool, NULL) == DPN_OK);
   if (pool) {
     CHECK(IDirectPlay8ThreadPool_Initialize(pool, NULL, handler, 0) == DPN_OK);
@@ -726,6 +948,7 @@ int main(void) {
     test_refuse();
     test_client_server();
     test_tcpip();
+    test_lobby();
     CHECK(IDirectPlay8ThreadPool_Close(pool, 0) == DPN_OK);
     CHECK(IDirectPlay8ThreadPool_Release(pool) == 0);
   }
