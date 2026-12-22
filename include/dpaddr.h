@@ -42,8 +42,10 @@ DEFINE_GUID(CLSID_DP8SP_SERIAL, 0x743B5D60, 0x628D, 0x11D2, 0xAE, 0x0F, 0x00, 0x
  * one process. It is the same provider as DPSPGUID_SGFXLOOPBACK. */
 #define CLSID_DP8SP_SGFXLOOPBACK DPSPGUID_SGFXLOOPBACK
 
-typedef struct IDirectPlay8Address FAR *LPDIRECTPLAY8ADDRESS, FAR *PDIRECTPLAY8ADDRESS;
-typedef struct IDirectPlay8AddressIP FAR *LPDIRECTPLAY8ADDRESSIP, FAR *PDIRECTPLAY8ADDRESSIP;
+typedef struct IDirectPlay8Address FAR *LPDIRECTPLAY8ADDRESS;
+typedef struct IDirectPlay8Address FAR *PDIRECTPLAY8ADDRESS;
+typedef struct IDirectPlay8AddressIP FAR *LPDIRECTPLAY8ADDRESSIP;
+typedef struct IDirectPlay8AddressIP FAR *PDIRECTPLAY8ADDRESSIP;
 
 /* A WCHAR string constant. WCHAR has 16 bits. Where the wide strings
  * of the compiler have 32 bits, the constants are u"" strings. Compile

@@ -133,6 +133,18 @@ The engine has these extensions for DirectPlay 8:
 The engine keeps the strings of DirectPlay 8 in UTF-8, so Unicode names
 come back unchanged.
 
+## Cost
+
+A peer sent 20000 messages of 64 bytes to the host on the loopback
+provider, in one process (gcc -O2, one core of a server):
+
+| Messages | Messages each second |
+| --- | --- |
+| Not guaranteed | about 975000 |
+| `DPNSEND_GUARANTEED` | about 700000 |
+
+The cost is the engine of DirectPlay 4 and one copy of each message.
+
 ## Limits
 
 - The host connects to each peer, and the peers connect only to the

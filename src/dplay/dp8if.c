@@ -466,7 +466,7 @@ HRESULT WINAPI DirectPlay8Create(const GUID FAR *iid, LPVOID FAR *out, LPUNKNOWN
     tp_obj *t = (tp_obj *)calloc(1, sizeof(*t));
     if (!t)
       return DPNERR_OUTOFMEMORY;
-    t->iface.lpVtbl = &tp_vtbl;
+    t->iface.lpVtbl = (void *)&tp_vtbl;
     t->ref = 1;
 #if defined(_WIN32)
     t->threads = 1;
@@ -483,11 +483,11 @@ HRESULT WINAPI DirectPlay8Create(const GUID FAR *iid, LPVOID FAR *out, LPUNKNOWN
   if (!o)
     return DPNERR_OUTOFMEMORY;
   if (kind == DP8_PEER)
-    o->iface.peer.lpVtbl = &peer_vtbl;
+    o->iface.peer.lpVtbl = (void *)&peer_vtbl;
   else if (kind == DP8_CLIENT)
-    o->iface.client.lpVtbl = &client_vtbl;
+    o->iface.client.lpVtbl = (void *)&client_vtbl;
   else
-    o->iface.server.lpVtbl = &server_vtbl;
+    o->iface.server.lpVtbl = (void *)&server_vtbl;
   *out = o;
   return DPN_OK;
 }

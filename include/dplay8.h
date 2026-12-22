@@ -42,10 +42,14 @@ DEFINE_GUID(IID_IDirectPlay8Peer, 0x5102DACF, 0x241B, 0x11D3, 0xAE, 0xA7, 0x00, 
 DEFINE_GUID(IID_IDirectPlay8ThreadPool, 0x0D22EE73, 0x4A46, 0x4A0D, 0x89, 0xB2, 0x04, 0x5B, 0x4D,
             0x66, 0x64, 0x25);
 
-typedef struct IDirectPlay8Peer FAR *LPDIRECTPLAY8PEER, FAR *PDIRECTPLAY8PEER;
-typedef struct IDirectPlay8Client FAR *LPDIRECTPLAY8CLIENT, FAR *PDIRECTPLAY8CLIENT;
-typedef struct IDirectPlay8Server FAR *LPDIRECTPLAY8SERVER, FAR *PDIRECTPLAY8SERVER;
-typedef struct IDirectPlay8ThreadPool FAR *LPDIRECTPLAY8THREADPOOL, FAR *PDIRECTPLAY8THREADPOOL;
+typedef struct IDirectPlay8Peer FAR *LPDIRECTPLAY8PEER;
+typedef struct IDirectPlay8Peer FAR *PDIRECTPLAY8PEER;
+typedef struct IDirectPlay8Client FAR *LPDIRECTPLAY8CLIENT;
+typedef struct IDirectPlay8Client FAR *PDIRECTPLAY8CLIENT;
+typedef struct IDirectPlay8Server FAR *LPDIRECTPLAY8SERVER;
+typedef struct IDirectPlay8Server FAR *PDIRECTPLAY8SERVER;
+typedef struct IDirectPlay8ThreadPool FAR *LPDIRECTPLAY8THREADPOOL;
+typedef struct IDirectPlay8ThreadPool FAR *PDIRECTPLAY8THREADPOOL;
 struct IDirectPlay8LobbiedApplication;
 
 /* Win32 headers have PVOID. */

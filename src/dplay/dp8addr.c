@@ -33,7 +33,7 @@ typedef struct dp8_comp {
 } dp8_comp;
 
 /* An address object. */
-typedef struct dp8_addr {
+struct dp8_addr {
   IDirectPlay8Address iface;
   IDirectPlay8AddressIP iface_ip;
   ULONG ref;
@@ -41,7 +41,7 @@ typedef struct dp8_addr {
   DWORD ncomps;
   unsigned char *user;
   DWORD nuser;
-} dp8_addr;
+};
 
 static const IDirectPlay8AddressVtbl addr_vtbl;
 static const IDirectPlay8AddressIPVtbl addr_ip_vtbl;
@@ -490,8 +490,8 @@ static dp8_addr *addr_new(void) {
   dp8_addr *a = (dp8_addr *)calloc(1, sizeof(*a));
   if (!a)
     return NULL;
-  a->iface.lpVtbl = &addr_vtbl;
-  a->iface_ip.lpVtbl = &addr_ip_vtbl;
+  a->iface.lpVtbl = (void *)&addr_vtbl;       /* const in some headers only */
+  a->iface_ip.lpVtbl = (void *)&addr_ip_vtbl; /* const in some headers only */
   a->ref = 1;
   return a;
 }
