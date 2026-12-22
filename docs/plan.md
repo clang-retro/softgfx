@@ -219,6 +219,8 @@ The fixed function pipeline is done. Refer to
 The vertex shaders (`vs_1_1`) and the pixel shaders (`ps_1_1` to
 `ps_1_4`) of Direct3D 8, with the programs of softgl.
 
+Milestone 9 is done. Refer to [shaders.md](shaders.md).
+
 ## Milestone 10
 
 Direct3D 9 and Direct3D 9Ex (`d3d9.h`) on the core layer: vertex

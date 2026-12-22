@@ -367,10 +367,10 @@ void d3d8_caps(D3DCAPS8 *c, D3DDEVTYPE type) {
   c->MaxVertexIndex = 0xFFFFFF;
   c->MaxStreams = D3DC_STREAMS;
   c->MaxStreamStride = 255;
-  c->VertexShaderVersion = 0;
-  c->MaxVertexShaderConst = 0;
-  c->PixelShaderVersion = 0;
-  c->MaxPixelShaderValue = 1.0f;
+  c->VertexShaderVersion = D3DVS_VERSION(1, 1);
+  c->MaxVertexShaderConst = D3D8_VS_CONSTS;
+  c->PixelShaderVersion = D3DPS_VERSION(1, 4);
+  c->MaxPixelShaderValue = 8.0f;
 }
 
 /* Fills the presentation parameters of the core. */
