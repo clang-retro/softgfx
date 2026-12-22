@@ -140,8 +140,17 @@ static void free_surface(dd_surface *s) {
     s->pal->iface.lpVtbl->Release(&s->pal->iface);
   if (s->clipper)
     s->clipper->iface.lpVtbl->Release(&s->clipper->iface);
-  if (s->dd && s->dd->primary == s)
-    s->dd->primary = NULL;
+  if (s->dup_of)
+    s->dup_of->iface3.lpVtbl->Release(&s->dup_of->iface3);
+  if (s->dd) {
+    dd_surface **pp = &s->dd->surfaces;
+    while (*pp && *pp != s)
+      pp = &(*pp)->all_next;
+    if (*pp)
+      *pp = s->all_next;
+    if (s->dd->primary == s)
+      s->dd->primary = NULL;
+  }
   sgfx_big_free(s->mem);
   free(s);
 }
@@ -243,13 +252,64 @@ static int rect_of(const dd_surface *s, const RECT *r, sgfx_irect *out) {
   return 1;
 }
 
-/* Copies, stretches or fills. */
+/* Reads a color key range to lo and hi. A high value below the low
+ * value is the low value. */
+static void key_range(const DDCOLORKEY *k, uint32_t *lo, uint32_t *hi) {
+  *lo = k->dwColorSpaceLowValue;
+  *hi = k->dwColorSpaceHighValue;
+  if (*hi < *lo)
+    *hi = *lo;
+}
+
+/* Sets the source and destination color keys of fx from the blit flags.
+ * ovr_src and ovr_dst are the keys of DDBLT_KEYSRCOVERRIDE and
+ * DDBLT_KEYDESTOVERRIDE (NULL when there is no DDBLTFX). Gives DD_OK or
+ * an error. */
+static HRESULT blit_keys(const dd_surface *d, const dd_surface *s, int src_key, int dst_key,
+                         const DDCOLORKEY *ovr_src, const DDCOLORKEY *ovr_dst, sgfx_blit_fx *fx) {
+  if (src_key == 2) {
+    if (!ovr_src)
+      return DDERR_INVALIDPARAMS;
+    key_range(ovr_src, &fx->src_lo, &fx->src_hi);
+    fx->src_key = 1;
+  } else if (src_key) {
+    if (!(s->ck_flags & DDCKEY_SRCBLT))
+      return DDERR_COLORKEYNOTSET;
+    key_range(&s->ck_src, &fx->src_lo, &fx->src_hi);
+    fx->src_key = 1;
+  }
+  if (dst_key == 2) {
+    if (!ovr_dst)
+      return DDERR_INVALIDPARAMS;
+    key_range(ovr_dst, &fx->dst_lo, &fx->dst_hi);
+    fx->dst_key = 1;
+  } else if (dst_key) {
+    if (!(d->ck_flags & DDCKEY_DESTBLT))
+      return DDERR_COLORKEYNOTSET;
+    key_range(&d->ck_dst, &fx->dst_lo, &fx->dst_hi);
+    fx->dst_key = 1;
+  }
+  return DD_OK;
+}
+
+/* Gives DD_OK when softgfx can copy the pixels of s to d: two color
+ * surfaces, or two Z-buffers of the same format. */
+static HRESULT blit_formats(const dd_surface *d, const dd_surface *s) {
+  if ((d->caps ^ s->caps) & DDSCAPS_ZBUFFER)
+    return DDERR_INVALIDPIXELFORMAT;
+  if ((d->caps & DDSCAPS_ZBUFFER) && !sgfx_format_equal(&d->bits.fmt, &s->bits.fmt))
+    return DDERR_INVALIDPIXELFORMAT;
+  return DD_OK;
+}
+
+/* Copies, stretches or fills. A copy can change the pixel format and
+ * can use a source color key, a destination color key, or both. */
 static HRESULT STDMETHODCALLTYPE surf_Blt(SURF FAR *This, LPRECT dst_rect, LPDIRECTDRAWSURFACE3 src_if,
                                           LPRECT src_rect, DWORD flags, LPDDBLTFX fx) {
   dd_surface *d = DD_SURF(This), *s = DD_SURF(src_if);
   sgfx_irect dr, sr;
-  int keyed = 0, mirror = 0;
-  uint32_t klo = 0, khi = 0;
+  sgfx_blit_fx bf;
+  HRESULT hr;
   DD_SYNC(d);
   if (s)
     DD_SYNC(s);
@@ -257,8 +317,8 @@ static HRESULT STDMETHODCALLTYPE surf_Blt(SURF FAR *This, LPRECT dst_rect, LPDIR
     return DDERR_INVALIDRECT;
   if (d->locks)
     return DDERR_SURFACEBUSY;
-  if (flags & (DDBLT_KEYDEST | DDBLT_KEYDESTOVERRIDE | DDBLT_ROTATIONANGLE | DDBLT_ZBUFFER |
-               DDBLT_ALPHADEST | DDBLT_ALPHASRC))
+  /* The emulation layer of DirectX also does not do these. */
+  if (flags & (DDBLT_ROTATIONANGLE | DDBLT_ZBUFFER | DDBLT_ALPHADEST | DDBLT_ALPHASRC))
     return DDERR_UNSUPPORTED;
   if (flags & (DDBLT_COLORFILL | DDBLT_DEPTHFILL)) {
     if (!fx)
@@ -286,35 +346,26 @@ static HRESULT STDMETHODCALLTYPE surf_Blt(SURF FAR *This, LPRECT dst_rect, LPDIR
     return DDERR_SURFACEBUSY;
   if (sr.x < 0 || sr.y < 0 || sr.x + sr.w > s->bits.width || sr.y + sr.h > s->bits.height)
     return DDERR_INVALIDRECT;
-  if (!sgfx_format_equal(&d->bits.fmt, &s->bits.fmt))
-    return DDERR_INVALIDPIXELFORMAT;
-  if (flags & DDBLT_KEYSRCOVERRIDE) {
-    if (!fx)
-      return DDERR_INVALIDPARAMS;
-    keyed = 1;
-    klo = fx->ddckSrcColorkey.dwColorSpaceLowValue;
-    khi = fx->ddckSrcColorkey.dwColorSpaceHighValue;
-  } else if (flags & DDBLT_KEYSRC) {
-    if (!(s->ck_flags & DDCKEY_SRCBLT))
-      return DDERR_COLORKEYNOTSET;
-    keyed = 1;
-    klo = s->ck_src.dwColorSpaceLowValue;
-    khi = s->ck_src.dwColorSpaceHighValue;
-  }
-  if (keyed && khi < klo)
-    khi = klo;
+  hr = blit_formats(d, s);
+  if (FAILED(hr))
+    return hr;
+  memset(&bf, 0, sizeof(bf));
+  hr = blit_keys(d, s, flags & DDBLT_KEYSRCOVERRIDE ? 2 : (flags & DDBLT_KEYSRC) != 0,
+                 flags & DDBLT_KEYDESTOVERRIDE ? 2 : (flags & DDBLT_KEYDEST) != 0,
+                 fx ? &fx->ddckSrcColorkey : NULL, fx ? &fx->ddckDestColorkey : NULL, &bf);
+  if (FAILED(hr))
+    return hr;
   if ((flags & DDBLT_DDFX) && fx) {
     if (fx->dwDDFX & DDBLTFX_MIRRORLEFTRIGHT)
-      mirror |= 1;
+      bf.mirror |= 1;
     if (fx->dwDDFX & DDBLTFX_MIRRORUPDOWN)
-      mirror |= 2;
+      bf.mirror |= 2;
     if (fx->dwDDFX & DDBLTFX_ROTATE180)
-      mirror ^= 3;
+      bf.mirror ^= 3;
   }
-  if (dr.w == sr.w && dr.h == sr.h && !mirror)
-    sgfx_copy(&d->bits, dr.x, dr.y, &s->bits, &sr, keyed, klo, khi);
-  else
-    sgfx_stretch(&d->bits, &dr, &s->bits, &sr, mirror, keyed, klo, khi);
+  bf.src_amask = s->amask;
+  bf.dst_amask = d->amask;
+  sgfx_blit(&d->bits, &dr, &s->bits, &sr, &bf);
   present_if_primary(d);
   return DD_OK;
 }
@@ -335,14 +386,15 @@ static HRESULT STDMETHODCALLTYPE surf_BltBatch(SURF FAR *This, LPDDBLTBATCH batc
   return DD_OK;
 }
 
-/* Copies without a change of size, with an optional source color key. */
+/* Copies without a change of size, with an optional source or
+ * destination color key. The copy can change the pixel format. */
 static HRESULT STDMETHODCALLTYPE surf_BltFast(SURF FAR *This, DWORD x, DWORD y,
                                               LPDIRECTDRAWSURFACE3 src_if, LPRECT src_rect,
                                               DWORD trans) {
   dd_surface *d = DD_SURF(This), *s = DD_SURF(src_if);
-  sgfx_irect sr;
-  int keyed = 0;
-  uint32_t klo = 0, khi = 0;
+  sgfx_irect sr, dr;
+  sgfx_blit_fx bf;
+  HRESULT hr;
   DD_SYNC(d);
   if (s)
     DD_SYNC(s);
@@ -350,23 +402,27 @@ static HRESULT STDMETHODCALLTYPE surf_BltFast(SURF FAR *This, DWORD x, DWORD y,
     return DDERR_INVALIDPARAMS;
   if (d->locks || s->locks)
     return DDERR_SURFACEBUSY;
-  if (trans & DDBLTFAST_DESTCOLORKEY)
-    return DDERR_UNSUPPORTED;
-  if (!sgfx_format_equal(&d->bits.fmt, &s->bits.fmt))
-    return DDERR_INVALIDPIXELFORMAT;
+  /* BltFast takes one of the two keys. */
+  if ((trans & DDBLTFAST_SRCCOLORKEY) && (trans & DDBLTFAST_DESTCOLORKEY))
+    return DDERR_INVALIDPARAMS;
+  hr = blit_formats(d, s);
+  if (FAILED(hr))
+    return hr;
   if ((long)x + sr.w > d->bits.width || (long)y + sr.h > d->bits.height || sr.x < 0 || sr.y < 0 ||
       sr.x + sr.w > s->bits.width || sr.y + sr.h > s->bits.height)
     return DDERR_INVALIDRECT;
-  if (trans & DDBLTFAST_SRCCOLORKEY) {
-    if (!(s->ck_flags & DDCKEY_SRCBLT))
-      return DDERR_COLORKEYNOTSET;
-    keyed = 1;
-    klo = s->ck_src.dwColorSpaceLowValue;
-    khi = s->ck_src.dwColorSpaceHighValue;
-    if (khi < klo)
-      khi = klo;
-  }
-  sgfx_copy(&d->bits, (int)x, (int)y, &s->bits, &sr, keyed, klo, khi);
+  memset(&bf, 0, sizeof(bf));
+  hr = blit_keys(d, s, (trans & DDBLTFAST_SRCCOLORKEY) != 0, (trans & DDBLTFAST_DESTCOLORKEY) != 0,
+                 NULL, NULL, &bf);
+  if (FAILED(hr))
+    return hr;
+  bf.src_amask = s->amask;
+  bf.dst_amask = d->amask;
+  dr.x = (int)x;
+  dr.y = (int)y;
+  dr.w = sr.w;
+  dr.h = sr.h;
+  sgfx_blit(&d->bits, &dr, &s->bits, &sr, &bf);
   present_if_primary(d);
   return DD_OK;
 }
@@ -1493,6 +1549,10 @@ static dd_surface *new_surface(dd_object *dd, int width, int height, const sgfx_
   s->bits.height = height;
   s->bits.fmt = *f;
   s->bits.pal = f->bpp == 8 && dd ? dd->default_pal : NULL;
+  if (dd) {
+    s->all_next = dd->surfaces;
+    dd->surfaces = s;
+  }
   *hr = DD_OK;
   return s;
 }
@@ -1596,5 +1656,150 @@ HRESULT dd_surface_create(dd_object *dd, const DDSURFACEDESC *desc, LPDIRECTDRAW
     s->ck_flags |= DDCKEY_DESTBLT;
   }
   *out = &s->iface1;
+  return DD_OK;
+}
+
+/* The object dd is freed: its surfaces forget it. */
+void dd_surfaces_orphan(dd_object *dd) {
+  dd_surface *s = dd->surfaces;
+  while (s) {
+    dd_surface *n = s->all_next;
+    s->dd = NULL;
+    s->all_next = NULL;
+    s = n;
+  }
+  dd->surfaces = NULL;
+}
+
+/* Gives 1 when the pixel formats a and b are the same. */
+static int pf_equal(const DDPIXELFORMAT *a, const DDPIXELFORMAT *b) {
+  const DWORD kinds = DDPF_RGB | DDPF_PALETTEINDEXED8 | DDPF_ZBUFFER | DDPF_ALPHAPIXELS;
+  if ((a->dwFlags & kinds) != (b->dwFlags & kinds) || a->dwRGBBitCount != b->dwRGBBitCount)
+    return 0;
+  if (a->dwFlags & DDPF_PALETTEINDEXED8)
+    return 1;
+  return a->dwRBitMask == b->dwRBitMask && a->dwGBitMask == b->dwGBitMask &&
+         a->dwBBitMask == b->dwBBitMask && a->dwRGBAlphaBitMask == b->dwRGBAlphaBitMask;
+}
+
+/* Gives 1 when the two color keys are the same. */
+static int key_equal(const DDCOLORKEY *a, const DDCOLORKEY *b) {
+  return a->dwColorSpaceLowValue == b->dwColorSpaceLowValue &&
+         a->dwColorSpaceHighValue == b->dwColorSpaceHighValue;
+}
+
+/* Gives 1 when the description d of a surface agrees with each field of
+ * the filter f that f->dwFlags names. The caps of f must all be in d. */
+static int desc_matches(const DDSURFACEDESC2 *d, const DDSURFACEDESC2 *f) {
+  DWORD w = f->dwFlags;
+  if ((w & ~d->dwFlags) & (DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_CKSRCBLT |
+                           DDSD_CKDESTBLT | DDSD_BACKBUFFERCOUNT))
+    return 0;
+  if ((w & DDSD_WIDTH) && f->dwWidth != d->dwWidth)
+    return 0;
+  if ((w & DDSD_HEIGHT) && f->dwHeight != d->dwHeight)
+    return 0;
+  if ((w & DDSD_CAPS) && ((f->ddsCaps.dwCaps & ~d->ddsCaps.dwCaps) ||
+                          (f->ddsCaps.dwCaps2 & ~d->ddsCaps.dwCaps2)))
+    return 0;
+  if ((w & DDSD_PIXELFORMAT) && !pf_equal(&f->ddpfPixelFormat, &d->ddpfPixelFormat))
+    return 0;
+  if ((w & DDSD_CKSRCBLT) && !key_equal(&f->ddckCKSrcBlt, &d->ddckCKSrcBlt))
+    return 0;
+  if ((w & DDSD_CKDESTBLT) && !key_equal(&f->ddckCKDestBlt, &d->ddckCKDestBlt))
+    return 0;
+  if ((w & DDSD_BACKBUFFERCOUNT) && f->dwBackBufferCount != d->dwBackBufferCount)
+    return 0;
+  return 1;
+}
+
+/* Lists the surfaces of dd, or makes a surface from the filter. With
+ * DDENUMSURFACES_DOESEXIST, each callback gets a surface that exists
+ * and that agrees (MATCH), does not agree (NOMATCH) or any (ALL). With
+ * DDENUMSURFACES_CANBECREATED and MATCH, the callback gets one new
+ * surface made from the filter, when softgfx can make it. */
+HRESULT dd_enum_surfaces(dd_object *dd, DWORD flags, const DDSURFACEDESC2 *filter, dd_enum_fn fn,
+                         void *ctx) {
+  DWORD how = flags & (DDENUMSURFACES_ALL | DDENUMSURFACES_MATCH | DDENUMSURFACES_NOMATCH);
+  DDSURFACEDESC2 d;
+  dd_surface **list, *s;
+  long n = 0, i;
+  if (!fn || (how != DDENUMSURFACES_ALL && how != DDENUMSURFACES_MATCH &&
+              how != DDENUMSURFACES_NOMATCH))
+    return DDERR_INVALIDPARAMS;
+  if (flags & DDENUMSURFACES_CANBECREATED) {
+    dd_surface *ns = NULL;
+    if ((flags & DDENUMSURFACES_DOESEXIST) || how != DDENUMSURFACES_MATCH || !filter)
+      return DDERR_INVALIDPARAMS;
+    if (FAILED(dd_surface_create2(dd, filter, &ns)) || !ns)
+      return DD_OK;
+    describe2(ns, &d);
+    fn(ctx, ns, &d);
+    return DD_OK;
+  }
+  if (!(flags & DDENUMSURFACES_DOESEXIST))
+    return DDERR_INVALIDPARAMS;
+  if (how != DDENUMSURFACES_ALL && !filter)
+    return DDERR_INVALIDPARAMS;
+  /* Take the list first: the callbacks can release surfaces. */
+  for (s = dd->surfaces; s; s = s->all_next)
+    n++;
+  if (!n)
+    return DD_OK;
+  list = (dd_surface **)malloc((size_t)n * sizeof(*list));
+  if (!list)
+    return DDERR_OUTOFMEMORY;
+  n = 0;
+  for (s = dd->surfaces; s; s = s->all_next) {
+    describe2(s, &d);
+    if (how == DDENUMSURFACES_ALL || desc_matches(&d, filter) == (how == DDENUMSURFACES_MATCH)) {
+      front_of(s)->ref++;
+      list[n++] = s;
+    }
+  }
+  for (i = 0; i < n; i++) {
+    describe2(list[i], &d);
+    if (fn(ctx, list[i], &d) == DDENUMRET_CANCEL) {
+      /* Give back the references of the surfaces that are left. */
+      while (++i < n)
+        surf_Release(&list[i]->iface3);
+      break;
+    }
+  }
+  free(list);
+  return DD_OK;
+}
+
+/* Makes a duplicate of s: a new surface object with the memory, the
+ * format, the caps, the color keys and the palette of s. */
+HRESULT dd_surface_duplicate(dd_surface *s, dd_surface **out) {
+  const DWORD chain = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_BACKBUFFER |
+                      DDSCAPS_FRONTBUFFER | DDSCAPS_COMPLEX | DDSCAPS_MIPMAP;
+  dd_surface *n;
+  HRESULT hr;
+  *out = NULL;
+  if ((s->caps & chain) || s->ext)
+    return DDERR_CANTDUPLICATE;
+  /* A duplicate of a duplicate uses the first surface. */
+  if (s->dup_of)
+    s = s->dup_of;
+  n = new_surface(s->dd, 1, 1, &s->bits.fmt, s->caps, &hr);
+  if (!n)
+    return hr;
+  sgfx_big_free(n->mem);
+  n->mem = NULL;
+  n->bits = s->bits;
+  n->ck_flags = s->ck_flags;
+  n->ck_src = s->ck_src;
+  n->ck_dst = s->ck_dst;
+  n->amask = s->amask;
+  n->caps2 = s->caps2;
+  if (s->pal) {
+    s->pal->iface.lpVtbl->AddRef(&s->pal->iface);
+    n->pal = s->pal;
+  }
+  front_of(s)->ref++;
+  n->dup_of = s;
+  *out = n;
   return DD_OK;
 }

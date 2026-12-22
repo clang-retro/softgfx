@@ -27,6 +27,7 @@ struct dd_object {
   int mode_set;
   int mode_w, mode_h, mode_bpp;
   dd_surface *primary;
+  dd_surface *surfaces; /* all the surfaces of the object (EnumSurfaces) */
   sgfx_rgb default_pal[256];
 };
 
@@ -73,6 +74,8 @@ struct dd_surface {
   dd_private *priv;   /* the private data */
   DWORD priority;     /* SetPriority (version 7) */
   DWORD lod;          /* SetLOD (version 7) */
+  dd_surface *all_next; /* the next surface in dd->surfaces */
+  dd_surface *dup_of;   /* the surface whose memory a duplicate uses, or NULL */
 };
 
 /* A palette of 2 to 256 entries. */
@@ -155,6 +158,24 @@ void dd_desc1_from_desc2(DDSURFACEDESC *d1, const DDSURFACEDESC2 *d2);
 /* Makes a surface from a DirectX 6 description. Gives the surface in
  * *out (with one reference). Gives DD_OK on success. */
 HRESULT dd_surface_create2(dd_object *dd, const DDSURFACEDESC2 *desc, dd_surface **out);
+
+/* The callback of dd_enum_surfaces. It gets a surface with one
+ * reference for the program and its description. Gives DDENUMRET_OK to
+ * continue or DDENUMRET_CANCEL to stop. */
+typedef HRESULT (*dd_enum_fn)(void *ctx, dd_surface *s, DDSURFACEDESC2 *desc);
+
+/* IDirectDraw::EnumSurfaces of all versions, with a DirectX 6 filter
+ * (NULL for no filter). */
+HRESULT dd_enum_surfaces(dd_object *dd, DWORD flags, const DDSURFACEDESC2 *filter, dd_enum_fn fn,
+                         void *ctx);
+
+/* IDirectDraw::DuplicateSurface: makes a surface s2 that uses the
+ * memory of s. Gives DD_OK, or DDERR_CANTDUPLICATE for a surface of a
+ * flip chain, a complex surface or a Direct3D texture. */
+HRESULT dd_surface_duplicate(dd_surface *s, dd_surface **out);
+
+/* The object dd is freed: its surfaces forget it. */
+void dd_surfaces_orphan(dd_object *dd);
 
 /* Gives 1 when the two GUIDs are equal. */
 int dd_guid_equal(const GUID *a, const GUID *b);
