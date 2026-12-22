@@ -148,6 +148,7 @@ dm_synth *dm_synth_new(long rate, int voices, int groups) {
     voices = DM_MAX_VOICES;
   s->rate = rate;
   s->nvoices = voices;
+  s->master = 32768;
   s->voices = (dm_voice *)calloc((size_t)voices, sizeof(dm_voice));
   s->acc = (long *)malloc(sizeof(long) * 2 * DM_BLOCK);
   if (!s->voices || !s->acc || !dm_synth_set_groups(s, groups)) {
@@ -155,6 +156,13 @@ dm_synth *dm_synth_new(long rate, int voices, int groups) {
     return NULL;
   }
   return s;
+}
+
+void dm_synth_set_volume(dm_synth *s, long mb) {
+  if (mb > 600)
+    mb = 600;
+  /* Twice the gain of 6 dB less: 0 dB is 32768 and 6 dB is 65534. */
+  s->master = 2L * dm_cb_gain(60 - mb / 10);
 }
 
 void dm_synth_free(dm_synth *s) {
@@ -689,6 +697,7 @@ static int voice_control(dm_synth *s, dm_voice *v, long *gl, long *gr) {
     gain = 0;
   else
     gain = gain * dm_cb_gain(att) >> 15;
+  gain = gain * s->master >> 15;
   pan = ((long)c->pan - 64) * 500 / 64 + a->pan;
   if (pan < -500)
     pan = -500;

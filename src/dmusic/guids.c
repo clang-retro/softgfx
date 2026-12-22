@@ -1,4 +1,4 @@
-/* guids.c - defines the GUIDs that dmusicc.h declares.
+/* guids.c - defines the GUIDs that dmusicc.h and dmusici.h declare.
  *
  * The system headers and dsound.h are included first, so that only the
  * GUIDs of DirectMusic are defined here.
@@ -20,12 +20,5 @@
   SGFX_GUID_EXTERN SGFX_GUID_WEAK const GUID FAR name = {                                          \
       l, w1, w2, {b1, b2, b3, b4, b5, b6, b7, b8}}
 
-#include "../../include/dmusicc.h"
+#include "../../include/dmusici.h"
 
-/* Windows 3.x and the other systems have no library with the GUIDs of
- * the COM stream interfaces. */
-#ifndef _WIN32
-DEFINE_GUID(IID_IPersist, 0x0000010c, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46);
-DEFINE_GUID(IID_IPersistStream, 0x00000109, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46);
-DEFINE_GUID(IID_IStream, 0x0000000c, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46);
-#endif

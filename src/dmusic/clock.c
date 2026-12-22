@@ -14,6 +14,7 @@
 #include "dmusic_int.h"
 
 const GUID dm_iid_unknown = {0x00000000, 0x0000, 0x0000, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+const GUID dm_guid_null = {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}};
 
 int dm_guid_equal(const GUID *a, const GUID *b) { return memcmp(a, b, sizeof(GUID)) == 0; }
 

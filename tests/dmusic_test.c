@@ -6,6 +6,7 @@
  * Part of clang-retro softgfx.
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -925,11 +926,331 @@ static void test_collection(void) {
   free(w);
 }
 
+/* ---- The performance layer ---- */
+
+/* Writes a Standard MIDI File of one track: a tempo (microseconds a
+ * quarter note), 4/4, program 0 and a note of one beat on channel 1.
+ * The division is 96 ticks a quarter note. Gives its size. */
+static DWORD make_smf(BYTE *f, DWORD tempo) {
+  static const BYTE head[] = {'M', 'T', 'h', 'd', 0,   0,   0,   6, 0, 0, 0,
+                              1,   0,   96,  'M', 'T', 'r', 'k', 0, 0, 0, 0};
+  BYTE *t;
+  DWORD n;
+  memcpy(f, head, sizeof(head));
+  t = f + sizeof(head);
+  n = 0;
+  /* Tempo, time signature, program, note on. */
+  t[n++] = 0, t[n++] = 0xFF, t[n++] = 0x51, t[n++] = 3;
+  t[n++] = (BYTE)(tempo >> 16), t[n++] = (BYTE)(tempo >> 8), t[n++] = (BYTE)tempo;
+  t[n++] = 0, t[n++] = 0xFF, t[n++] = 0x58, t[n++] = 4;
+  t[n++] = 4, t[n++] = 2, t[n++] = 24, t[n++] = 8;
+  t[n++] = 0, t[n++] = 0xC0, t[n++] = 0;
+  t[n++] = 0, t[n++] = 0x90, t[n++] = 69, t[n++] = 110;
+  /* After 96 ticks: note off (running status), end of track. */
+  t[n++] = 96, t[n++] = 69, t[n++] = 0;
+  t[n++] = 0, t[n++] = 0xFF, t[n++] = 0x2F, t[n++] = 0;
+  f[sizeof(head) - 2] = (BYTE)(n >> 8);
+  f[sizeof(head) - 1] = (BYTE)n;
+  return (DWORD)sizeof(head) + n;
+}
+
+/* Copies a byte string to a wide string. */
+static void widen(WCHAR *dst, const char *src) {
+  while ((*dst++ = (WCHAR)(BYTE)*src++) != 0)
+    ;
+}
+
+/* The notifications that a performance gave, and the loudest sample. */
+typedef struct perf_log {
+  int started, stopped, seg_start, seg_end, seg_loop, seg_abort;
+  long peak;
+} perf_log;
+
+/* Lets the sound play and collects the notifications for ms
+ * milliseconds of the master clock, or until the music stops. */
+static void run(IDirectMusicPerformance8 *perf, IReferenceClock *clock, perf_log *log, long ms,
+                int until_stop) {
+  REFERENCE_TIME end = dm_master_time() + (REFERENCE_TIME)ms * 10000;
+  while (dm_master_time() < end) {
+    DMUS_NOTIFICATION_PMSG *n;
+    long frames, pk;
+    const short *out;
+    play(clock, 256);
+    out = (const short *)sgfx_mem_audio_data(&frames);
+    pk = frames ? peak(out, frames) : 0;
+    if (pk > log->peak)
+      log->peak = pk;
+    sgfx_mem_audio_clear();
+    while (IDirectMusicPerformance8_GetNotificationPMsg(perf, &n) == S_OK) {
+      if (dm_guid_equal(&n->guidNotificationType, &GUID_NOTIFICATION_PERFORMANCE)) {
+        log->started += n->dwNotificationOption == DMUS_NOTIFICATION_MUSICSTARTED;
+        log->stopped += n->dwNotificationOption == DMUS_NOTIFICATION_MUSICSTOPPED;
+      } else {
+        log->seg_start += n->dwNotificationOption == DMUS_NOTIFICATION_SEGSTART;
+        log->seg_end += n->dwNotificationOption == DMUS_NOTIFICATION_SEGEND;
+        log->seg_loop += n->dwNotificationOption == DMUS_NOTIFICATION_SEGLOOP;
+        log->seg_abort += n->dwNotificationOption == DMUS_NOTIFICATION_SEGABORT;
+        CHECK(n->punkUser != NULL);
+      }
+      IDirectMusicPerformance8_FreePMsg(perf, (DMUS_PMSG *)n);
+    }
+    if (until_stop && log->stopped)
+      break;
+  }
+}
+
+/* Tests the loader with a file, a memory block and the default
+ * collection. Gives a segment of a memory block. */
+static IDirectMusicSegment8 *test_loader(IDirectMusicLoader8 *ld, const BYTE *smf, DWORD size) {
+  DMUS_OBJECTDESC d;
+  IDirectMusicSegment8 *seg = NULL, *fseg = NULL;
+  IDirectMusicCollection *gm = NULL, *gm2 = NULL;
+  DMUS_TEMPO_PARAM tp;
+  MUSIC_TIME len = 0;
+  WCHAR name[16];
+  FILE *f;
+
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(IDirectMusicLoader8_GetObject(ld, &d, &IID_IDirectMusicSegment8, (void **)&seg) ==
+        DMUS_E_LOADER_NOCLASSID);
+  d.dwValidData = DMUS_OBJ_CLASS | DMUS_OBJ_MEMORY;
+  d.guidClass = CLSID_DirectMusicSegment;
+  d.pbMemData = (BYTE *)smf;
+  d.llMemLength = size;
+  CHECK(IDirectMusicLoader8_GetObject(ld, &d, &IID_IDirectMusicSegment8, (void **)&seg) == S_OK);
+  if (seg) {
+    CHECK(IDirectMusicSegment8_GetLength(seg, &len) == S_OK && len == DMUS_PPQ);
+    CHECK(IDirectMusicSegment8_GetParam(seg, &GUID_TempoParam, 0xFFFFFFFF, 0, 0, NULL, &tp) ==
+          S_OK);
+    CHECK(close_to((long)tp.dblTempo, 120, 1));
+  }
+
+  /* A file in the current directory. */
+  f = fopen("dmtest.mid", "wb");
+  if (f) {
+    fwrite(smf, 1, size, f);
+    fclose(f);
+    widen(name, "dmtest.mid");
+    CHECK(IDirectMusicLoader8_LoadObjectFromFile(ld, &CLSID_DirectMusicSegment,
+                                                 &IID_IDirectMusicSegment8, name,
+                                                 (void **)&fseg) == S_OK);
+    if (fseg) {
+      IDirectMusicSegment8 *again = NULL;
+      CHECK(IDirectMusicSegment8_GetLength(fseg, &len) == S_OK && len == DMUS_PPQ);
+      /* The cache gives the same object. */
+      CHECK(IDirectMusicLoader8_LoadObjectFromFile(ld, &CLSID_DirectMusicSegment,
+                                                   &IID_IDirectMusicSegment8, name,
+                                                   (void **)&again) == S_OK &&
+            again == fseg);
+      if (again)
+        IDirectMusicSegment8_Release(again);
+      CHECK(IDirectMusicLoader8_ReleaseObjectByUnknown(ld, (IUnknown *)fseg) == S_OK);
+      CHECK(IDirectMusicLoader8_ReleaseObjectByUnknown(ld, (IUnknown *)fseg) == S_FALSE);
+      CHECK(IDirectMusicSegment8_Release(fseg) == 0);
+    }
+    remove("dmtest.mid");
+  }
+  widen(name, "nofile.mid");
+  CHECK(IDirectMusicLoader8_LoadObjectFromFile(ld, &CLSID_DirectMusicSegment,
+                                               &IID_IDirectMusicSegment8, name,
+                                               (void **)&fseg) == DMUS_E_LOADER_FAILEDOPEN);
+
+  /* The default collection is empty: the built-in set plays. */
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  d.dwValidData = DMUS_OBJ_OBJECT;
+  d.guidObject = GUID_DefaultGMCollection;
+  CHECK(IDirectMusicLoader8_GetObject(ld, &d, &IID_IDirectMusicCollection, (void **)&gm) == S_OK);
+  CHECK(IDirectMusicLoader8_GetObject(ld, &d, &IID_IDirectMusicCollection, (void **)&gm2) == S_OK &&
+        gm2 == gm);
+  if (gm) {
+    DWORD patch;
+    WCHAR iname[DMUS_MAX_NAME];
+    CHECK(IDirectMusicCollection_EnumInstrument(gm, 0, &patch, iname, DMUS_MAX_NAME) == S_FALSE);
+    if (seg)
+      CHECK(IDirectMusicSegment8_SetParam(seg, &GUID_ConnectToDLSCollection, 0xFFFFFFFF, 0, 0,
+                                          gm) == S_OK);
+    IDirectMusicCollection_Release(gm);
+  }
+  if (gm2)
+    IDirectMusicCollection_Release(gm2);
+  memset(&d, 0, sizeof(d));
+  d.dwSize = sizeof(d);
+  CHECK(IDirectMusicLoader8_EnumObject(ld, &CLSID_DirectMusicCollection, 0, &d) == S_OK &&
+        dm_guid_equal(&d.guidObject, &GUID_DefaultGMCollection));
+  CHECK(IDirectMusicLoader8_EnumObject(ld, &CLSID_DirectMusicCollection, 1, &d) == S_FALSE);
+  return seg;
+}
+
+/* Tests the performance: a segment plays to its end, a segment loops
+ * until a stop, a note of SendPMsg, the times and the global values. */
+static void test_performance(void) {
+  IDirectMusicLoader8 *ld = NULL;
+  IDirectMusicPerformance8 *perf = NULL;
+  IDirectMusicPerformance *perf7 = NULL;
+  IDirectMusicSegment8 *seg = NULL;
+  IDirectMusicSegmentState8 *state = NULL;
+  IDirectMusicAudioPath *path = NULL;
+  IDirectMusicPort *port = NULL;
+  IReferenceClock *clock = NULL;
+  DMUS_NOTE_PMSG *note = NULL;
+  DMUS_TIMESIGNATURE ts;
+  REFERENCE_TIME r0 = 0, r1 = 0, rq = 0, now = 0;
+  MUSIC_TIME mt;
+  perf_log log;
+  BYTE smf[128];
+  DWORD size = make_smf(smf, 500000), group = 0, mch = 9;
+  long vol;
+  float tempo;
+  WORD measure;
+  BYTE beat, grid;
+  short offset;
+  GUID g;
+
+  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusicLoader, &IID_IDirectMusicLoader8, (void **)&ld) ==
+        S_OK);
+  CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusicPerformance, &IID_IDirectMusicPerformance8,
+                              (void **)&perf) == S_OK);
+  if (!ld || !perf)
+    return;
+  seg = test_loader(ld, smf, size);
+  CHECK(IDirectMusicPerformance8_PlaySegmentEx(perf, (IUnknown *)seg, NULL, NULL, 0, 0, NULL, NULL,
+                                               NULL) == DMUS_E_NOT_INIT);
+  CHECK(IDirectMusicPerformance8_InitAudio(
+            perf, NULL, NULL, NULL, DMUS_APATH_SHARED_STEREOPLUSREVERB, 64, 0, NULL) == S_OK);
+  CHECK(IDirectMusicPerformance8_InitAudio(perf, NULL, NULL, NULL,
+                                           DMUS_APATH_SHARED_STEREOPLUSREVERB, 64, 0,
+                                           NULL) == DMUS_E_ALREADY_INITED);
+  CHECK(IDirectMusicPerformance8_QueryInterface(perf, &IID_IDirectMusicPerformance,
+                                                (void **)&perf7) == S_OK);
+  CHECK(IDirectMusicPerformance8_GetDefaultAudioPath(perf, &path) == S_OK && path);
+  CHECK(IDirectMusicPerformance8_PChannelInfo(perf, 63, &port, &group, &mch) == S_OK &&
+        group == 4 && mch == 15);
+  CHECK(IDirectMusicPerformance8_PChannelInfo(perf, 64, NULL, NULL, NULL) == E_INVALIDARG);
+  if (path)
+    CHECK(IDirectMusicAudioPath_SetVolume(path, 1, 0) == E_INVALIDARG);
+  CHECK(IDirectMusicPerformance8_AddNotificationType(perf, &GUID_NOTIFICATION_SEGMENT) == S_OK);
+  CHECK(IDirectMusicPerformance8_AddNotificationType(perf, &GUID_NOTIFICATION_PERFORMANCE) == S_OK);
+  {
+    IDirectMusic8 *dm = NULL;
+    /* The master clock of the DirectMusic object of the port. */
+    CHECK(SgfxDirectMusicCreate(&CLSID_DirectMusic, &IID_IDirectMusic8, (void **)&dm) == S_OK);
+    if (dm) {
+      CHECK(IDirectMusic8_GetMasterClock(dm, &g, &clock) == S_OK);
+      IDirectMusic8_Release(dm);
+    }
+  }
+  if (!seg || !clock || !port || !perf7)
+    goto done;
+  sgfx_mem_audio_play(1L << 20);
+  sgfx_mem_audio_clear();
+
+  /* The segment plays to its end. */
+  CHECK(IDirectMusicSegment8_Download(seg, (IUnknown *)perf) == S_OK);
+  CHECK(IDirectMusicPerformance8_PlaySegmentEx(perf, (IUnknown *)seg, NULL, NULL, 0, 0,
+                                               (IDirectMusicSegmentState **)&state, NULL,
+                                               NULL) == S_OK);
+  memset(&log, 0, sizeof(log));
+  run(perf, clock, &log, 3000, 1);
+  CHECK(log.started == 1 && log.seg_start == 1 && log.seg_end == 1 && log.stopped == 1);
+  CHECK(log.seg_loop == 0 && log.seg_abort == 0);
+  CHECK(log.peak > 1000);
+  CHECK(IDirectMusicPerformance8_IsPlaying(perf, (IDirectMusicSegment *)seg, NULL) == S_FALSE);
+  if (state)
+    state->lpVtbl->Release(state);
+
+  /* The segment loops until a stop. */
+  CHECK(IDirectMusicSegment8_SetRepeats(seg, DMUS_SEG_REPEAT_INFINITE) == S_OK);
+  CHECK(IDirectMusicPerformance_PlaySegment(perf7, (IDirectMusicSegment *)seg, 0, 0, NULL) == S_OK);
+  memset(&log, 0, sizeof(log));
+  run(perf, clock, &log, 1400, 0);
+  CHECK(log.seg_start == 1 && log.seg_loop >= 1 && log.seg_end == 0);
+  CHECK(IDirectMusicPerformance8_IsPlaying(perf, (IDirectMusicSegment *)seg, NULL) == S_OK);
+  CHECK(IDirectMusicPerformance8_GetTime(perf, &now, &mt) == S_OK);
+  CHECK(IDirectMusicPerformance8_StopEx(perf, (IUnknown *)seg, 0, 0) == S_OK);
+  run(perf, clock, &log, 3000, 1);
+  CHECK(log.seg_abort == 1 && log.stopped == 1 && log.seg_end == 0);
+
+  /* A note of SendPMsg. */
+  CHECK(IDirectMusicPerformance8_AllocPMsg(perf, sizeof(DMUS_NOTE_PMSG), (DMUS_PMSG **)&note) ==
+        S_OK);
+  if (note) {
+    note->dwFlags = DMUS_PMSGF_REFTIME;
+    note->dwType = DMUS_PMSGT_NOTE;
+    note->dwPChannel = 0;
+    note->bMidiValue = 72;
+    note->bVelocity = 120;
+    note->mtDuration = DMUS_PPQ / 2;
+    CHECK(IDirectMusicPerformance8_SendPMsg(perf, (DMUS_PMSG *)note) == S_OK);
+    memset(&log, 0, sizeof(log));
+    run(perf, clock, &log, 500, 0);
+    CHECK(log.peak > 1000);
+  }
+
+  /* The times: 120 beats a minute. */
+  CHECK(IDirectMusicPerformance8_GetQueueTime(perf, &rq) == S_OK);
+  CHECK(IDirectMusicPerformance8_GetTime(perf, &now, NULL) == S_OK && rq > now);
+  CHECK(IDirectMusicPerformance8_ReferenceToMusicTime(perf, rq, &mt) == S_OK);
+  CHECK(IDirectMusicPerformance8_MusicToReferenceTime(perf, mt, &r0) == S_OK);
+  CHECK(IDirectMusicPerformance8_MusicToReferenceTime(perf, mt + DMUS_PPQ, &r1) == S_OK);
+  CHECK(close_to((long)((r1 - r0) / 10000), 500, 1));
+  CHECK(IDirectMusicPerformance8_GetResolvedTime(perf, rq, &r0, DMUS_TIME_RESOLVE_MEASURE) ==
+            S_OK &&
+        r0 >= rq);
+  memset(&ts, 0, sizeof(ts));
+  ts.bBeatsPerMeasure = 3;
+  ts.bBeat = 4;
+  ts.wGridsPerBeat = 2;
+  CHECK(IDirectMusicPerformance8_RhythmToTime(perf, 2, 1, 1, 5, &ts, &mt) == S_OK &&
+        mt == 2 * 3 * DMUS_PPQ + DMUS_PPQ + DMUS_PPQ / 2 + 5);
+  CHECK(IDirectMusicPerformance8_TimeToRhythm(perf, mt, &ts, &measure, &beat, &grid, &offset) ==
+        S_OK);
+  CHECK(measure == 2 && beat == 1 && grid == 1 && offset == 5);
+
+  /* The global values. */
+  tempo = 2.0f;
+  CHECK(IDirectMusicPerformance8_SetGlobalParam(perf, &GUID_PerfMasterTempo, &tempo,
+                                                sizeof(tempo)) == S_OK);
+  tempo = 0;
+  CHECK(IDirectMusicPerformance8_GetGlobalParam(perf, &GUID_PerfMasterTempo, &tempo,
+                                                sizeof(tempo)) == S_OK &&
+        tempo == 2.0f);
+  CHECK(IDirectMusicPerformance8_GetQueueTime(perf, &rq) == S_OK);
+  CHECK(IDirectMusicPerformance8_ReferenceToMusicTime(perf, rq + 10000000, &mt) == S_OK);
+  CHECK(IDirectMusicPerformance8_MusicToReferenceTime(perf, mt, &r0) == S_OK);
+  CHECK(IDirectMusicPerformance8_MusicToReferenceTime(perf, mt + DMUS_PPQ, &r1) == S_OK);
+  CHECK(close_to((long)((r1 - r0) / 10000), 250, 1));
+  vol = -600;
+  CHECK(IDirectMusicPerformance8_SetGlobalParam(perf, &GUID_PerfMasterVolume, &vol, sizeof(vol)) ==
+        S_OK);
+  {
+    dm_port *p = dm_port_of(port);
+    CHECK(p && p->synth->master > 12000 && p->synth->master < 20000);
+  }
+
+done:
+  if (clock)
+    IReferenceClock_Release(clock);
+  if (port)
+    IDirectMusicPort_Release(port);
+  if (path)
+    IDirectMusicAudioPath_Release(path);
+  if (perf7)
+    IDirectMusicPerformance_Release(perf7);
+  CHECK(IDirectMusicPerformance8_CloseDown(perf) == S_OK);
+  CHECK(IDirectMusicPerformance8_Release(perf) == 0);
+  CHECK(IDirectMusicLoader8_Release(ld) == 0);
+  if (seg)
+    CHECK(IDirectMusicSegment8_Release(seg) == 0);
+}
+
 int main(void) {
   test_numbers();
   test_builtin();
   test_downloads();
   test_port();
   test_collection();
+  test_performance();
   return DONE("dmusic");
 }

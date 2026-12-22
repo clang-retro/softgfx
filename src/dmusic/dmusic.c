@@ -267,6 +267,18 @@ HRESULT WINAPI SgfxDirectMusicCreate(REFCLSID clsid, REFIID iid, LPVOID FAR *out
     IDirectMusicCollection_Release(&c->iface);
     return hr;
   }
+  if (dm_guid_equal(clsid, &CLSID_DirectMusicLoader))
+    return dm_loader_create(iid, out);
+  if (dm_guid_equal(clsid, &CLSID_DirectMusicPerformance))
+    return dm_perf_create(iid, out);
+  if (dm_guid_equal(clsid, &CLSID_DirectMusicSegment)) {
+    dm_segment *s;
+    if (FAILED(hr = dm_segment_create(&s)))
+      return hr;
+    hr = IDirectMusicSegment8_QueryInterface(&s->iface, iid, out);
+    IDirectMusicSegment8_Release(&s->iface);
+    return hr;
+  }
   if (!dm_guid_equal(clsid, &CLSID_DirectMusic))
     return CLASS_E_CLASSNOTAVAILABLE;
   o = (dm_object *)calloc(1, sizeof(*o));
@@ -283,4 +295,51 @@ HRESULT WINAPI SgfxDirectMusicCreate(REFCLSID clsid, REFIID iid, LPVOID FAR *out
   hr = dm_QueryInterface(&o->iface, iid, out);
   dm_Release(&o->iface);
   return hr;
+}
+
+/* The IUnknown methods of dm_call. */
+enum { DM_QI, DM_ADDREF, DM_RELEASE };
+
+/* Calls an IUnknown method (op) of an object. */
+static long dm_call(IUnknown FAR *u, int op, REFIID iid, LPVOID FAR *out) {
+  dm_segment *s;
+  dm_segstate *st;
+  dm_collection *c;
+  IDirectMusicPerformance8 FAR *p;
+  IDirectMusicAudioPath FAR *a;
+#define DM_CALL(x)                                                                                 \
+  return op == DM_QI       ? (long)(x)->lpVtbl->QueryInterface(x, iid, out)                        \
+         : op == DM_ADDREF ? (long)(x)->lpVtbl->AddRef(x)                                          \
+                           : (long)(x)->lpVtbl->Release(x)
+  if ((s = dm_segment_of(u)) != NULL)
+    DM_CALL(&s->iface);
+  if ((st = dm_segstate_of(u)) != NULL)
+    DM_CALL(&st->iface);
+  if ((c = dm_collection_of(u)) != NULL)
+    DM_CALL(&c->iface);
+  if ((p = dm_perf_iface(u)) != NULL)
+    DM_CALL(p);
+  if ((a = dm_apath_iface(u)) != NULL)
+    DM_CALL(a);
+  DM_CALL(u);
+#undef DM_CALL
+}
+
+HRESULT dm_query(IUnknown FAR *u, REFIID iid, LPVOID FAR *out) {
+  if (!u)
+    return E_POINTER;
+  return (HRESULT)dm_call(u, DM_QI, iid, out);
+}
+
+ULONG dm_addref(IUnknown FAR *u) { return (ULONG)dm_call(u, DM_ADDREF, NULL, NULL); }
+
+ULONG dm_release(IUnknown FAR *u) { return (ULONG)dm_call(u, DM_RELEASE, NULL, NULL); }
+
+void *dm_identity(IUnknown FAR *u) {
+  void *o;
+  if ((o = dm_segment_of(u)) != NULL || (o = dm_segstate_of(u)) != NULL ||
+      (o = dm_collection_of(u)) != NULL || (o = dm_perf_iface(u)) != NULL ||
+      (o = dm_apath_iface(u)) != NULL)
+    return o;
+  return u;
 }

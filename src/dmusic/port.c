@@ -145,9 +145,14 @@ static void fill_port(dm_port *p) {
   }
 }
 
-/* Fills each active port. DirectSound calls it before each mix. */
+void (*dm_before_fill)(void);
+
+/* Fills each active port. DirectSound calls it before each mix. The
+ * performances send their events first. */
 static void dm_fill_ports(void) {
   dm_port *p;
+  if (dm_before_fill)
+    dm_before_fill();
   for (p = ports; p; p = p->next_port)
     fill_port(p);
 }
@@ -274,6 +279,33 @@ static ULONG STDMETHODCALLTYPE port_Release(IDirectMusicPort FAR *This) {
   return 0;
 }
 
+HRESULT dm_port_queue(dm_port *p, REFERENCE_TIME t, DWORD group, const BYTE *data, DWORD n) {
+  dm_event *e = (dm_event *)malloc(sizeof(dm_event) + (n > 4 ? n - 4 : 0)), **pp;
+  if (!e)
+    return E_OUTOFMEMORY;
+  e->time = t;
+  e->group = group;
+  e->len = n;
+  memcpy(e->data, data, n);
+  /* Keep the order of time; an event goes after the events at its time. */
+  for (pp = &p->events; *pp && (*pp)->time <= t; pp = &(*pp)->next)
+    ;
+  e->next = *pp;
+  *pp = e;
+  return S_OK;
+}
+
+void dm_port_flush(dm_port *p, REFERENCE_TIME from) {
+  dm_event **pp = &p->events;
+  while (*pp && (*pp)->time < from)
+    pp = &(*pp)->next;
+  while (*pp) {
+    dm_event *e = *pp;
+    *pp = e->next;
+    free(e);
+  }
+}
+
 static HRESULT STDMETHODCALLTYPE port_PlayBuffer(IDirectMusicPort FAR *This,
                                                  LPDIRECTMUSICBUFFER buf) {
   dm_port *p = PORT(This);
@@ -289,23 +321,11 @@ static HRESULT STDMETHODCALLTYPE port_PlayBuffer(IDirectMusicPort FAR *This,
     return dm_leave(DMUS_E_SYNTHINACTIVE);
   while (at + sizeof(DMUS_EVENTHEADER) <= size) {
     const DMUS_EVENTHEADER *h = (const DMUS_EVENTHEADER *)(const void *)(data + at);
-    dm_event *e, **pp;
     DWORD n = h->cbEvent;
     if (n > size - at - sizeof(*h))
       break;
-    e = (dm_event *)malloc(sizeof(*e) + (n > 4 ? n - 4 : 0));
-    if (!e)
+    if (FAILED(dm_port_queue(p, start + h->rtDelta, h->dwChannelGroup, (const BYTE *)(h + 1), n)))
       return dm_leave(E_OUTOFMEMORY);
-    e->time = start + h->rtDelta;
-    e->group = h->dwChannelGroup;
-    e->len = n;
-    memcpy(e->data, h + 1, n);
-    /* Keep the order of time; an event goes after the events at its
-     * time. */
-    for (pp = &p->events; *pp && (*pp)->time <= e->time; pp = &(*pp)->next)
-      ;
-    e->next = *pp;
-    *pp = e;
     at += DMUS_EVENT_SIZE(n);
   }
   return dm_leave(S_OK);
@@ -757,6 +777,10 @@ static int fix_params(DMUS_PORTPARAMS8 *p) {
                      DMUS_PORTPARAMS_AUDIOCHANNELS | DMUS_PORTPARAMS_SAMPLERATE |
                      DMUS_PORTPARAMS_EFFECTS | DMUS_PORTPARAMS_SHARE;
   return changed;
+}
+
+dm_port *dm_port_of(IDirectMusicPort FAR *port) {
+  return port && (const void *)port->lpVtbl == (const void *)&port_vtbl ? PORT(port) : NULL;
 }
 
 HRESULT dm_port_create(dm_object *dm, const DMUS_PORTPARAMS8 *params, DWORD params_size,

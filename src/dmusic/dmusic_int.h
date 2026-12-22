@@ -20,7 +20,7 @@
 #include <stddef.h>
 
 #include "../../include/dls2.h"
-#include "../../include/dmusicc.h"
+#include "../../include/dmusici.h"
 #ifdef SGFX_WINDOWS
 #ifdef _WIN32
 #include <objbase.h>
@@ -193,6 +193,7 @@ typedef struct dm_synth {
   DWORD lost;            /* notes lost to the voice limit */
   long peak;             /* the peak of the last render, 0 to 32767 */
   long *acc;             /* DM_BLOCK frames, left and right */
+  long master;           /* the master gain, Q15 (32768 is 0 dB) */
 } dm_synth;
 
 /* Makes a synthesizer. Gives NULL when there is no memory. */
@@ -208,6 +209,8 @@ void dm_synth_midi(dm_synth *s, int group, const BYTE *msg, DWORD len);
 void dm_synth_reset(dm_synth *s);
 /* Renders frames (16-bit stereo, left first). */
 void dm_synth_render(dm_synth *s, short *out, long frames);
+/* Sets the master volume in 1/100 dB (-9600 to 600). */
+void dm_synth_set_volume(dm_synth *s, long mb);
 /* Stops a voice now. */
 void dm_voice_stop(dm_voice *v);
 /* Gives the voices that play. */
@@ -323,6 +326,21 @@ struct dm_port {
  * the port can still play at its time. */
 REFERENCE_TIME dm_port_latency(dm_port *p);
 
+/* Puts a MIDI message in the events of a port, in time order. The
+ * caller holds the lock. */
+HRESULT dm_port_queue(dm_port *p, REFERENCE_TIME t, DWORD group, const BYTE *data, DWORD len);
+/* Removes the events of a port at or after a time. */
+void dm_port_flush(dm_port *p, REFERENCE_TIME from);
+
+/* Gives the port of softgfx of an interface, or NULL. */
+dm_port *dm_port_of(IDirectMusicPort FAR *port);
+/* The performances set it: the ports call it before they render. */
+extern void (*dm_before_fill)(void);
+/* Makes a performance. */
+HRESULT dm_perf_create(REFIID iid, LPVOID FAR *out);
+/* Makes a loader. */
+HRESULT dm_loader_create(REFIID iid, LPVOID FAR *out);
+
 /* Makes the software synthesizer port. */
 HRESULT dm_port_create(dm_object *dm, const DMUS_PORTPARAMS8 *params, DWORD params_size,
                        dm_port **out);
@@ -372,6 +390,8 @@ typedef struct dm_dlinst {
 } dm_dlinst;
 
 HRESULT dm_collection_create(dm_collection **out);
+/* Gives the collection of an interface, or NULL. */
+dm_collection *dm_collection_of(IUnknown FAR *u);
 /* Loads a collection from a copy of a DLS file in memory. */
 HRESULT dm_collection_load(dm_collection *c, const void *data, DWORD size);
 /* Gives the instrument of softgfx of an interface, or NULL. */
@@ -385,8 +405,7 @@ HRESULT dm_collection_build_inst(dm_collection *c, int index, DWORD patch,
                                  DWORD (*wave_id)(void *ctx, ULONG pool), void *ctx, DWORD id,
                                  void **out, DWORD *size);
 /* Makes the download of the wave at a pool index. */
-HRESULT dm_collection_build_wave(dm_collection *c, ULONG pool, DWORD id, void **out,
-                                 DWORD *size);
+HRESULT dm_collection_build_wave(dm_collection *c, ULONG pool, DWORD id, void **out, DWORD *size);
 
 /* Downloads an instrument of a collection to a port, and unloads it. */
 HRESULT dm_port_download_instrument(dm_port *p, IDirectMusicInstrument FAR *inst,
@@ -418,9 +437,11 @@ HRESULT dm_leave(HRESULT hr);
 #define DM_FOURCC_INFO mmioFOURCC('I', 'N', 'F', 'O')
 #define DM_FOURCC_INAM mmioFOURCC('I', 'N', 'A', 'M')
 
-/* Reads a little-endian value. */
+/* Reads a little-endian value, or a big-endian value (be). */
 WORD dm_rd16(const BYTE *p);
 DWORD dm_rd32(const BYTE *p);
+WORD dm_rd16be(const BYTE *p);
+DWORD dm_rd32be(const BYTE *p);
 
 /* A cursor on the chunks of a RIFF list. */
 typedef struct dm_riff {
@@ -463,8 +484,141 @@ void *dm_build_ptr(dm_build *b, ULONG i);
 /* Makes the download (free it with free) and frees nothing. */
 HRESULT dm_build_finish(dm_build *b, DWORD type, DWORD id, void **out, DWORD *size);
 
+/* ---- Sequences (smf.c) ---- */
+
+/* A MIDI event of a sequence. A system exclusive message has len 0 and
+ * its bytes in the blob of the sequence. */
+typedef struct dm_mev {
+  MUSIC_TIME time;
+  WORD pchannel;
+  BYTE len;
+  BYTE msg[3];
+  DWORD blob, blob_len;
+  long order; /* the order in the file */
+} dm_mev;
+
+/* A tempo change, in beats (quarter notes) for each minute. */
+typedef struct dm_tempo {
+  MUSIC_TIME time;
+  double bpm;
+} dm_tempo;
+
+/* A time signature. */
+typedef struct dm_tsig {
+  MUSIC_TIME time;
+  BYTE beats, beat;
+  WORD grids;
+} dm_tsig;
+
+/* The music of a segment: events, tempo changes and time signatures in
+ * time order. There is always a tempo and a time signature at time 0. */
+typedef struct dm_seq {
+  dm_mev *ev;
+  long nev;
+  BYTE *blob;
+  long nblob;
+  dm_tempo *tempo;
+  int ntempo;
+  dm_tsig *tsig;
+  int ntsig;
+  MUSIC_TIME length;
+} dm_seq;
+
+/* Reads a Standard MIDI File. */
+HRESULT dm_smf_read(dm_seq *s, const BYTE *data, DWORD size);
+void dm_seq_free(dm_seq *s);
+
+/* ---- Thunks ----
+ *
+ * An object of the performance layer has a DirectX 6 interface and a
+ * DirectX 8 interface with the same first methods. Each method is in a
+ * list: M(return type, name, (, parameters), (, arguments)). The
+ * functions of the object take the object; the thunks of each
+ * interface give the object to them, so each table has functions of its
+ * own type. */
+#define DM_ID(...) __VA_ARGS__
+#define DM_THUNK(I, prefix, impl, get, ret, name, params, args)                                    \
+  static ret STDMETHODCALLTYPE prefix##name(I FAR *This DM_ID params) {                            \
+    return impl##name(get(This) DM_ID args);                                                       \
+  }
+
+/* ---- Segments, segment states and the performance ---- */
+
+typedef struct dm_perf dm_perf;
+
+/* An instrument that a segment downloaded (GUID_Download). */
+typedef struct dm_segdl {
+  struct dm_segdl *next;
+  IDirectMusicDownloadedInstrument FAR *inst;
+  IDirectMusicPort FAR *port;
+} dm_segdl;
+
+/* A segment (IDirectMusicSegment8, IDirectMusicSegment,
+ * IDirectMusicObject, IPersistStream). */
+typedef struct dm_segment {
+  IDirectMusicSegment8 iface;
+  IDirectMusicSegment iface7;
+  IDirectMusicObject iobj;
+  IPersistStream ipersist;
+  ULONG ref;
+  dm_seq seq;
+  DWORD repeats, resolution;
+  MUSIC_TIME start_point, loop_start, loop_end;
+  DMUS_OBJECTDESC desc;
+  dm_collection *dls; /* GUID_ConnectToDLSCollection, or NULL */
+  dm_segdl *downloads;
+} dm_segment;
+
+/* A segment that plays (IDirectMusicSegmentState8,
+ * IDirectMusicSegmentState). */
+typedef struct dm_segstate {
+  IDirectMusicSegmentState8 iface;
+  IDirectMusicSegmentState iface7;
+  ULONG ref;
+  struct dm_segstate *link; /* in the list of the performance */
+  dm_segment *seg;
+  dm_perf *perf;    /* NULL after the performance closes */
+  DWORD flags;      /* DMUS_SEGF_* */
+  MUSIC_TIME start; /* the performance time of the start */
+  MUSIC_TIME base;  /* the performance time of segment time 0 in this pass */
+  MUSIC_TIME pos;   /* the segment time of the next event */
+  MUSIC_TIME end;   /* the segment time of the end of this pass */
+  long next;        /* the index of the next event */
+  MUSIC_TIME stop;  /* the performance time of a stop, or MT_MAX */
+  int next_tempo;   /* the index of the next tempo change */
+  DWORD repeats;    /* the repeats that stay */
+  int state;        /* DM_SS_* */
+} dm_segstate;
+
+#define DM_SS_WAIT 0 /* before its start */
+#define DM_SS_PLAY 1
+#define DM_SS_DONE 2
+
+/* Makes a segment, and a segment state of a segment. */
+HRESULT dm_segment_create(dm_segment **out);
+dm_segment *dm_segment_of(IUnknown FAR *u);
+HRESULT dm_segstate_create(dm_segment *seg, dm_perf *perf, DWORD flags, dm_segstate **out);
+dm_segstate *dm_segstate_of(IUnknown FAR *u);
+
+/* Give the interface of a performance or an audio path of softgfx, or NULL. */
+IDirectMusicPerformance8 FAR *dm_perf_iface(IUnknown FAR *u);
+IDirectMusicAudioPath FAR *dm_apath_iface(IUnknown FAR *u);
+/* QueryInterface of a performance. */
+HRESULT dm_perf_query(dm_perf *p, REFIID iid, LPVOID FAR *out);
+
+/* Call the IUnknown methods of an object through an IUnknown pointer.
+ * For an object of softgfx, the call uses the type of its own interface,
+ * so the function type checks of the sanitizers pass. */
+HRESULT dm_query(IUnknown FAR *u, REFIID iid, LPVOID FAR *out);
+ULONG dm_addref(IUnknown FAR *u);
+ULONG dm_release(IUnknown FAR *u);
+/* Gives the object of an interface of softgfx (one value for all its
+ * interfaces), or u. */
+void *dm_identity(IUnknown FAR *u);
+
 /* Gives 1 when two GUIDs are equal. */
 int dm_guid_equal(const GUID *a, const GUID *b);
 extern const GUID dm_iid_unknown;
+extern const GUID dm_guid_null;
 
 #endif
