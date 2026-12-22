@@ -103,7 +103,8 @@ D2D_SRCS := src/d2d/math.c src/d2d/path.c src/d2d/raster.c src/d2d/stroke.c src/
   src/wic/wicbmp.c src/wic/wicdecode.c src/wic/wicfactory.c src/wic/wicguids.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
   src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
-  src/dplay/lobby.c src/dplay/guids.c
+  src/dplay/lobby.c src/dplay/guids.c src/dplay/dp8addr.c src/dplay/dp8.c \
+  src/dplay/dp8if.c
 
 # The system libraries of a DirectPlay program.
 DPLAY_LIBS ?=
@@ -317,7 +318,7 @@ ifeq ($(GLIDE),1)
 TESTS += glide_test
 endif
 ifeq ($(DPLAY),1)
-TESTS += dplay_test
+TESTS += dplay_test dplay8_test
 endif
 ifeq ($(D2D),1)
 TESTS += d2d_test dwrite_test wic_test
@@ -354,6 +355,10 @@ $(OUT)/tests/glide_test$(EXE): tests/glide_test.c tests/harness.h $(OUT)/libsgfx
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(GLIDE_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
 
 $(OUT)/tests/dplay_test$(EXE): tests/dplay_test.c tests/harness.h $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) $(DPLAY_LIBS) -o $@
+
+$(OUT)/tests/dplay8_test$(EXE): tests/dplay8_test.c tests/harness.h $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) $(DPLAY_LIBS) -o $@
 

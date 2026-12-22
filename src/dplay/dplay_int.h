@@ -91,6 +91,22 @@
 /* The peer ID of the host. */
 #define DP_HOST_PEER 1
 
+/* The value of dp_peer.dead when the peer sent DP_T_BYE. */
+#define DP_DEAD_BYE 2
+
+/* The flags of a DP_OP_DESTROY: the reason, which the system message
+ * gives in dp_sys.value (the values of DPNDESTROYPLAYERREASON_). */
+#define DP_REASON_NORMAL 1
+#define DP_REASON_LOST 2
+#define DP_REASON_HOST 4
+#define DP_REASON_MASK 0xFF
+/* An operation flag: the rules of DirectPlay 8. Each peer can change
+ * a group, and the host can destroy each player. */
+#define DP_OPF_DP8 0x80000000UL
+/* The flags of a DirectPlay 8 group (DPNGROUP_) in dp_ent.flags. */
+#define DP_GROUP_DP8_SHIFT 16
+#define DP_GROUP_DP8 0x00FF0000UL
+
 typedef struct dp_object dp_object;
 
 /* An address of a service provider: an IPv4 address and a port, or the
@@ -207,7 +223,8 @@ typedef struct dp_peer {
   dp_addr addr;
   DWORD conn; /* the connection ID that the client chose */
   DWORD id;   /* the peer ID in the session */
-  int joined, dead;
+  int joined, dead; /* dead: 1, or DP_DEAD_BYE when the peer closed */
+  int asked; /* DirectPlay 8: the join request waits for an answer */
   DWORD next_seq; /* the seq of the next new packet */
   dp_pkt *queue;  /* sent and not acknowledged, then not sent */
   int inflight;
@@ -250,6 +267,8 @@ typedef struct dp_desc {
   DWORD max_players;
   DWORD user[4];
   char *name, *password;
+  unsigned char *appdata; /* DirectPlay 8: the application data */
+  DWORD appsize;
 } dp_desc;
 
 /* An operation or an event. The strings and the data point into a
@@ -299,6 +318,9 @@ typedef struct dp_found {
   DWORD current;
   int has_password;
   unsigned long seen;
+  unsigned long rtt;    /* the time from the last request to the reply */
+  unsigned char *reply; /* DirectPlay 8: the data of the host */
+  DWORD nreply;
 } dp_found;
 
 /* An entry of the list of a remote session (DPENUMPLAYERS_SESSION). */
@@ -377,6 +399,17 @@ struct dp_object {
   dp_msg *queue, *queue_tail;
   DWORD msg_id;
 
+  /* DirectPlay 8. The host gives each join request and each
+   * enumeration request to these functions when they are set, and
+   * answers later with dp_join_answer and dp_enum_answer. owner is
+   * the DirectPlay 8 object. */
+  void (*on_join)(dp_object *dp, dp_peer *p, const unsigned char *data, DWORD size);
+  void (*on_enum)(dp_object *dp, const dp_addr *from, const unsigned char *data, DWORD size);
+  void *owner;
+  dp_wr join_data;  /* a client: the data of its join request */
+  dp_wr join_reply; /* a client: the reply data of the host */
+  dp_wr enum_data;  /* the data of the enumeration requests */
+
   /* IDirectPlay: the instance GUIDs of the sessions of EnumSessions.
    * The dwSession of a session is its index + 1. */
   GUID *v1_sessions;
@@ -391,8 +424,15 @@ extern dp_object *dp_objects;
 void dp_enter(void);
 /* Unlocks the state and gives hr. */
 HRESULT dp_leave(HRESULT hr);
-/* Receives and sends for all the objects (and the timers). */
+/* Receives and sends for all the objects (and the timers). Then calls
+ * dp_after_pump when it is set (DirectPlay 8 gives its messages). */
 void dp_pump_all(void);
+extern void (*dp_after_pump)(void);
+/* Makes a session object with one reference (no interface is given
+ * out). ops can be NULL. */
+dp_object *dp_object_new(const dp_sp_ops *ops);
+/* Destroys an object. */
+void dp_object_free(dp_object *dp);
 
 /* Strings. */
 char *dp_strdup(const char *s);
@@ -403,7 +443,11 @@ DWORD dp_strsize(const char *s, int wide);
 /* Writes a string in the form of the caller at p. Gives the next byte. */
 unsigned char *dp_strout(unsigned char *p, const char *s, int wide);
 int dp_guid_equal(const GUID *a, const GUID *b);
+/* The EnumAddress of the lobby. */
+HRESULT dpl_enum_address(LPDPENUMADDRESSCALLBACK cb, LPCVOID addr, DWORD size, LPVOID ctx);
 extern const GUID dp_guid_null;
+/* IID_IUnknown. */
+extern const GUID dp_iid_unknown;
 void dp_desc_free(dp_desc *d);
 /* Copies a session description of the caller. */
 void dp_desc_in(dp_desc *d, const DPSESSIONDESC2 *sd, int wide);
@@ -440,6 +484,15 @@ void dp_pump(dp_object *dp);
 void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD len);
 /* Closes the session. */
 void dp_close(dp_object *dp);
+/* The functions of session.c for EnumSessions, Open, GetSessionDesc
+ * and SetSessionDesc. */
+HRESULT dps_enum_sessions(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD timeout,
+                          LPDPENUMSESSIONSCALLBACK2 cb, LPVOID ctx, DWORD flags);
+HRESULT dps_open(dp_object *dp, int wide, LPCDPSESSIONDESC2 sd, DWORD flags);
+HRESULT dps_get_desc(dp_object *dp, int wide, LPVOID data, LPDWORD size);
+HRESULT dps_set_desc(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD flags);
+HRESULT dps_start(dp_object *dp, DWORD flags, DPID group);
+
 /* Does an operation: on the host directly, on a client through the
  * host. Fills op->id for DP_OP_CREATE. */
 HRESULT dp_do_op(dp_object *dp, dp_op *op);
@@ -451,6 +504,14 @@ HRESULT dp_sp_open(dp_object *dp, int host);
 void dp_sp_close(dp_object *dp);
 /* Releases the found sessions. */
 void dp_found_free(dp_object *dp);
+/* Sends the enumeration requests. */
+void dp_enum_send(dp_object *dp);
+/* DirectPlay 8: accepts (hr is DP_OK) or refuses the join request of
+ * the peer with the connection ID conn. Gives the peer ID, or 0 when
+ * the peer is not there. */
+DWORD dp_join_answer(dp_object *dp, DWORD conn, HRESULT hr, const void *reply, DWORD n);
+/* DirectPlay 8: answers an enumeration request with optional data. */
+void dp_enum_answer(dp_object *dp, const dp_addr *to, const void *reply, DWORD n);
 /* Gets the players, the groups and the links of a session that
  * EnumSessions found (DPENUMPLAYERS_SESSION) into dp->list. */
 HRESULT dp_list_fetch(dp_object *dp, const GUID *instance);
@@ -481,8 +542,9 @@ void dp_state_free(dp_object *dp);
  * lname. Gives the value of the callback. */
 BOOL dp_enum_call(LPDPENUMPLAYERSCALLBACK2 cb, DPID id, DWORD type, const char *sname,
                   const char *lname, DWORD flags, int wide, LPVOID ctx);
-/* Destroys the players of a peer that left (on the host). */
-void dp_peer_left(dp_object *dp, DWORD peer);
+/* Destroys the players of a peer that left (on the host). bye is 1
+ * when the peer closed, and 0 when it stopped answering. */
+void dp_peer_left(dp_object *dp, DWORD peer, int bye);
 
 /* The receive queue and the system messages (msg.c). */
 /* Puts a data or a chat message into the queue for each local
