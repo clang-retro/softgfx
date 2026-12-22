@@ -14,6 +14,7 @@ for a different folder).
 | `libsgfx-d3drm.a` | Direct3D retained mode. It is built when Direct3D is built. |
 | `libsgfx-glide.a` | Glide 2.x. It is built when Direct3D is built. Set `GLIDE=0` to not build it. |
 | `libsgfx-dplay.a` | DirectPlay. Set `DPLAY=0` to not build it. |
+| `libsgfx-dvoice.a` | DirectPlay Voice. It is built when `DPLAY=1` and `DSOUND=1`. |
 | `libsgfx-d2d.a` | Direct2D. Set `D2D=0` to not build it. Win16 has no Direct2D: set `D2D=0`. |
 | `examples/ddplasma`, `examples/wingdemo`, `examples/d3dcube`, `examples/d3dexec`, `examples/d3dstage`, `examples/d3dtnl`, `examples/rmscene`, `examples/diinput`, `examples/dsplay`, `examples/grdemo`, `examples/dpchat`, `examples/d2ddemo` | The examples (`make examples`) |
 

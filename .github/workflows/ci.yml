@@ -205,7 +205,7 @@ jobs:
             CC="$CLANG_RETRO/bin/clang --config=dos32.cfg" CFLAGS="-O2 -Werror" tests
       - name: Run the tests in DOSBox-X
         run: |
-          for t in core ddraw wing dinput dsound dmusic d3d d3drm glide dplay dplay8 d2d dwrite wic; do
+          for t in core ddraw wing dinput dsound dmusic d3d d3drm glide dplay dplay8 dvoice d2d dwrite wic; do
             sh tools/run-dosbox.sh build-dos32-test/tests/${t}_test.exe "PASS $t"
           done
       - name: Run the examples in DOSBox-X

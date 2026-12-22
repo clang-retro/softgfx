@@ -800,22 +800,25 @@ static int peer_receives(dp_object *dp, DWORD peer, DPID from, DPID to) {
   return 0;
 }
 
-/* Writes a data or chat message. */
-static void put_data(dp_wr *w, int chat, DPID from, DPID to, const void *data, DWORD size) {
-  dp_put8(w, chat ? DP_M_CHAT : DP_M_DATA);
+/* The message type of each kind of message. */
+static const unsigned char kind_type[] = {DP_M_DATA, DP_M_CHAT, DP_M_VOICE};
+
+/* Writes a data, chat or voice message. */
+static void put_data(dp_wr *w, int kind, DPID from, DPID to, const void *data, DWORD size) {
+  dp_put8(w, kind_type[kind]);
   dp_put32(w, from);
   dp_put32(w, to);
   dp_putblob(w, data, size);
 }
 
-/* Sends a data or chat message to the peers with recipients, except
- * the peer "except". */
-static void forward(dp_object *dp, int chat, DPID from, DPID to, const void *data, DWORD size,
+/* Sends a message to the peers with recipients, except the peer
+ * "except". */
+static void forward(dp_object *dp, int kind, DPID from, DPID to, const void *data, DWORD size,
                     int rel, dp_peer *except) {
   dp_peer *p;
   dp_wr w;
   memset(&w, 0, sizeof(w));
-  put_data(&w, chat, from, to, data, size);
+  put_data(&w, kind, from, to, data, size);
   if (!w.err) {
     for (p = dp->peers; p; p = p->next) {
       if (p == except || !p->joined || p->dead)
@@ -827,18 +830,18 @@ static void forward(dp_object *dp, int chat, DPID from, DPID to, const void *dat
   dp_wr_free(&w);
 }
 
-/* Sends a data or chat message from a local player. */
-HRESULT dp_route(dp_object *dp, int chat, DPID from, DPID to, DWORD flags, const void *data,
+/* Sends a message of a kind (DP_KIND_) from a local player. */
+HRESULT dp_route(dp_object *dp, int kind, DPID from, DPID to, DWORD flags, const void *data,
                  DWORD size) {
-  int rel = chat || (flags & DPSEND_GUARANTEED);
+  int rel = kind == DP_KIND_CHAT || (flags & DPSEND_GUARANTEED);
   dp_ent *e;
   int remote = 0;
-  dp_deliver(dp, chat, from, to, data, size);
+  dp_deliver(dp, kind, from, to, data, size);
   for (e = dp->ents; e && !remote; e = e->next)
     if (!e->group && e->peer != dp->my_peer && dp_receives(dp, e, from, to))
       remote = 1;
   if (remote)
-    forward(dp, chat, from, to, data, size, rel, NULL);
+    forward(dp, kind, from, to, data, size, rel, NULL);
   return DP_OK;
 }
 
@@ -908,15 +911,18 @@ void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD l
       dp_op_get(&r, &op);
       if (!r.err)
         host_op(dp, &op, p->id, opid, p);
-    } else if ((type == DP_M_DATA || type == DP_M_CHAT) && p->joined) {
+    } else if (type >= DP_M_DATA && type <= DP_M_VOICE && p->joined) {
       DPID from = dp_get32(&r), to = dp_get32(&r);
       DWORD size;
       const unsigned char *data = dp_getblob(&r, &size);
       dp_ent *e = dp_player(dp, from);
+      int kind = type - DP_M_DATA;
       if (r.err || !e || e->peer != p->id)
         return;
-      dp_deliver(dp, type == DP_M_CHAT, from, to, data, size);
-      forward(dp, type == DP_M_CHAT, from, to, data, size, 1, p);
+      dp_deliver(dp, kind, from, to, data, size);
+      /* The host relays voice without acknowledgement: late speech has
+       * no value. */
+      forward(dp, kind, from, to, data, size, kind != DP_KIND_VOICE, p);
     }
     return;
   }
@@ -957,12 +963,12 @@ void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD l
       dp->op_id = op.id;
       dp->op_done = 1;
     }
-  } else if ((type == DP_M_DATA || type == DP_M_CHAT) && dp->join_state == 1) {
+  } else if (type >= DP_M_DATA && type <= DP_M_VOICE && dp->join_state == 1) {
     DPID from = dp_get32(&r), to = dp_get32(&r);
     DWORD size;
     const unsigned char *data = dp_getblob(&r, &size);
     if (!r.err)
-      dp_deliver(dp, type == DP_M_CHAT, from, to, data, size);
+      dp_deliver(dp, type - DP_M_DATA, from, to, data, size);
   }
 }
 

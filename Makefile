@@ -21,6 +21,8 @@
 #   GLIDE=0   does not build libsgfx-glide.a (Glide 2.x). The default is
 #             the value of D3D: Glide also uses softgl.
 #   DPLAY=0   does not build libsgfx-dplay.a (DirectPlay)
+#             libsgfx-dvoice.a (DirectPlay Voice) needs DPLAY=1 and
+#             DSOUND=1
 #   D2D=0     does not build libsgfx-d2d.a (Direct2D). Direct2D needs
 #             32 bits: use D2D=0 for Windows 3.x.
 #   DPLAY_LIBS the system libraries of a DirectPlay program (for
@@ -112,6 +114,11 @@ DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dpla
   src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
   src/dplay/lobby.c src/dplay/guids.c src/dplay/dp8addr.c src/dplay/dp8.c \
   src/dplay/dp8if.c src/dplay/dp8lobby.c
+DVOICE_SRCS := src/dvoice/dvoice.c src/dvoice/dvcodec.c src/dvoice/dvclient.c src/dvoice/dvserver.c \
+  src/dvoice/dvguids.c
+
+# The libraries of a DirectPlay Voice program.
+DVOICE_LINK = $(OUT)/libsgfx-dvoice.a $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx-dsound.a $(OUT)/libsgfx.a
 
 # The system libraries of a DirectPlay program.
 DPLAY_LIBS ?=
@@ -161,6 +168,9 @@ LIBS += $(OUT)/libsgfx-glide.a
 endif
 ifeq ($(DPLAY),1)
 LIBS += $(OUT)/libsgfx-dplay.a
+endif
+ifeq ($(DPLAY)$(DSOUND),11)
+LIBS += $(OUT)/libsgfx-dvoice.a
 endif
 ifeq ($(D2D),1)
 LIBS += $(OUT)/libsgfx-d2d.a
@@ -230,6 +240,10 @@ $(OUT)/libsgfx-dmusic.a: $(call obj,$(DMUSIC_SRCS))
 	$(AR) rcs $@ $^
 
 $(OUT)/libsgfx-dplay.a: $(call obj,$(DPLAY_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/libsgfx-dvoice.a: $(call obj,$(DVOICE_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
@@ -337,6 +351,9 @@ endif
 ifeq ($(DPLAY),1)
 TESTS += dplay_test dplay8_test
 endif
+ifeq ($(DPLAY)$(DSOUND),11)
+TESTS += dvoice_test
+endif
 ifeq ($(D2D),1)
 TESTS += d2d_test dwrite_test wic_test
 endif
@@ -378,6 +395,10 @@ $(OUT)/tests/dplay_test$(EXE): tests/dplay_test.c tests/harness.h $(OUT)/libsgfx
 $(OUT)/tests/dplay8_test$(EXE): tests/dplay8_test.c tests/harness.h $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(OUT)/libsgfx-dplay.a $(OUT)/libsgfx.a $(LDFLAGS) $(DPLAY_LIBS) -o $@
+
+$(OUT)/tests/dvoice_test$(EXE): tests/dvoice_test.c tests/harness.h $(DVOICE_LINK)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(DVOICE_LINK) $(LDFLAGS) $(DPLAY_LIBS) -o $@
 
 # The Direct2D test also uses the GDI subset (GetDC) of libsgfx-wing.a
 # for the DC render target.

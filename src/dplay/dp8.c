@@ -326,6 +326,16 @@ static HRESULT map_hr(HRESULT hr) {
 /* Gives 1 when o is in a session. */
 static int in_session(dp8_obj *o) { return o->state == DP8_HOST || o->state == DP8_JOINED; }
 
+int dp8_in_session(dp8_obj *o) { return in_session(o); }
+
+/* Tells the voice hooks that the session ended. */
+static void voice_ended(dp8_obj *o, HRESULT hr) {
+  int i;
+  for (i = 0; i < 2; i++)
+    if (o->voice[i])
+      o->voice[i]->ended(o->voice[i]->ctx, hr);
+}
+
 /* Puts a DESTROY_PLAYER or a DESTROY_GROUP for each player and group
  * of the session, with a reason. */
 static void post_destroy_all(dp8_obj *o, DWORD player_reason, DWORD group_reason) {
@@ -349,6 +359,7 @@ static void session_end(dp8_obj *o, HRESULT hr) {
   e = post(o, DPN_MSGID_TERMINATE_SESSION);
   if (e)
     e->hr = hr;
+  voice_ended(o, hr);
   post_destroy_all(o, DPNDESTROYPLAYERREASON_SESSIONTERMINATED,
                    DPNDESTROYGROUPREASON_SESSIONTERMINATED);
   dp_close(o->dp);
@@ -391,6 +402,15 @@ static void auto_destruct(dp8_obj *o) {
  * memory of m. */
 static void convert(dp8_obj *o, dp_msg *m) {
   dp8_ev *e;
+  if (m->sys == 2) {
+    dp8_voice *v = m->size ? o->voice[(m->data[0] & DP8_VOICE_TO_SERVER) ? DP8_VOICE_SERVER
+                                                                         : DP8_VOICE_CLIENT]
+                           : NULL;
+    if (v)
+      v->recv(v->ctx, m->from, m->data, m->size);
+    free(m);
+    return;
+  }
   if (!m->sys) {
     /* A client receives only from its server. */
     if (o->kind == DP8_CLIENT && m->from != dp8_server_id(o)) {
@@ -421,8 +441,14 @@ static void convert(dp8_obj *o, dp_msg *m) {
       if (!group && s->id == o->me) {
         /* The host destroyed the local player. */
         session_end(o, DPNERR_HOSTTERMINATEDSESSION);
-      } else if (o->kind != DP8_CLIENT &&
-                 (e = post(o, group ? DPN_MSGID_DESTROY_GROUP : DPN_MSGID_DESTROY_PLAYER))) {
+      } else {
+        int i;
+        for (i = 0; i < 2 && !group; i++)
+          if (o->voice[i])
+            o->voice[i]->gone(o->voice[i]->ctx, s->id);
+        if (o->kind == DP8_CLIENT ||
+            !(e = post(o, group ? DPN_MSGID_DESTROY_GROUP : DPN_MSGID_DESTROY_PLAYER)))
+          break;
         e->id = s->id;
         e->value = s->value ? s->value : DPNDESTROYPLAYERREASON_NORMAL;
         if (!group)
@@ -883,11 +909,15 @@ static void after_pump(void) {
     return;
   busy = 1;
   for (o = dp8_objects; o; o = o->next) {
+    int i;
     if (!o->dp || o->dispatching)
       continue;
     enum_step(o);
     drain(o);
     dp8_dispatch(o);
+    for (i = 0; i < 2; i++)
+      if (o->voice[i])
+        o->voice[i]->pump(o->voice[i]->ctx);
   }
   busy = 0;
 }
@@ -983,6 +1013,7 @@ HRESULT dp8_close(dp8_obj *o, DWORD flags) {
     return DPNERR_UNINITIALIZED;
   dp_enter();
   enum_stop(o, DPNERR_USERCANCEL);
+  voice_ended(o, DPNERR_USERCANCEL);
   if (in_session(o)) {
     post_destroy_all(o, DPNDESTROYPLAYERREASON_NORMAL, DPNDESTROYGROUPREASON_NORMAL);
     dp_close(o->dp);
@@ -1489,7 +1520,7 @@ HRESULT dp8_send(dp8_obj *o, DPNID to, const DPN_BUFFER_DESC *bufs, DWORD count,
     size += bufs[i].dwBufferSize;
   }
   hr = map_hr(
-      dp_route(dp, 0, o->me, to, (flags & DPNSEND_GUARANTEED) ? DPSEND_GUARANTEED : 0, msg, size));
+      dp_route(dp, DP_KIND_DATA, o->me, to, (flags & DPNSEND_GUARANTEED) ? DPSEND_GUARANTEED : 0, msg, size));
   /* The engine does not give a message to its sender: DirectPlay 8
    * does, unless DPNSEND_NOLOOPBACK is set. */
   if (SUCCEEDED(hr) && o->kind != DP8_CLIENT &&
@@ -1989,4 +2020,29 @@ HRESULT dp8_local_addresses(dp8_obj *o, IDirectPlay8Address **addrs, LPDWORD cou
     dp8_addr_set_host(addrs[0], &CLSID_DP8SP_TCPIP, NULL, DP_DEFAULT_PORT);
   *count = 1;
   return dp_leave(addrs[0] ? DPN_OK : DPNERR_OUTOFMEMORY);
+}
+
+/* ---- The transport of DirectPlay Voice ---- */
+
+HRESULT dp8_voice_attach(dp8_obj *o, int slot, dp8_voice *v) {
+  dp_enter();
+  if (v && o->voice[slot])
+    return dp_leave(DPNERR_ALREADYREGISTERED);
+  o->voice[slot] = v;
+  if (o->dp)
+    o->dp->voice = o->voice[0] || o->voice[1];
+  return dp_leave(DPN_OK);
+}
+
+HRESULT dp8_voice_send(dp8_obj *o, DPNID to, const void *data, DWORD size, int reliable) {
+  HRESULT hr;
+  if (size > DP_MAX_MSG - 64)
+    return DPNERR_SENDTOOLARGE;
+  dp_enter();
+  if (!in_session(o))
+    return dp_leave(DPNERR_NOCONNECTION);
+  if (to && !dp_ent_find(o->dp, to))
+    return dp_leave(DPNERR_INVALIDPLAYER);
+  hr = dp_route(o->dp, DP_KIND_VOICE, o->me, to, reliable ? DPSEND_GUARANTEED : 0, data, size);
+  return dp_leave(map_hr(hr));
 }

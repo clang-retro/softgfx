@@ -25,6 +25,7 @@ implementations. All headers and all code are new.
 | [glide.md](glide.md) | The Glide library: what it does and its limits |
 | [directplay.md](directplay.md) | The DirectPlay library: what it does and its limits |
 | [directplay8.md](directplay8.md) | DirectPlay 8: addresses, peers, clients, servers and the lobby |
+| [directplayvoice.md](directplayvoice.md) | DirectPlay Voice: voice clients, voice servers and codecs |
 | [direct2d.md](direct2d.md) | The Direct2D library: what it does and its limits |
 | [directwrite.md](directwrite.md) | DirectWrite and the font engine: what they do and their limits |
 | [wic.md](wic.md) | The WIC decoders for BMP and PNG files: what they do and their limits |

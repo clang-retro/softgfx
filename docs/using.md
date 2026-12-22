@@ -57,6 +57,9 @@ it also links `-lwsock32`:
 cc -Isoftgfx/include game.c softgfx/build/libsgfx-dplay.a softgfx/build/libsgfx.a -lX11
 ```
 
+A DirectPlay Voice program links `libsgfx-dvoice.a`, `libsgfx-dplay.a`,
+`libsgfx-dsound.a` and `libsgfx.a`, in this sequence.
+
 A Direct2D program links `libsgfx-d2d.a`, `libsgfx.a` and the math
 library. On Win32, it also links `-lgdi32 -luser32`. The same library
 has DirectWrite (`dwrite.h`) and WIC (`wincodec.h`). Refer to

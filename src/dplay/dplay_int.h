@@ -75,6 +75,12 @@
 #define DP_M_EVENT 5
 #define DP_M_DATA 6
 #define DP_M_CHAT 7
+#define DP_M_VOICE 8 /* DirectPlay Voice (dp_object.voice) */
+
+/* The kinds of a message that dp_route sends. */
+#define DP_KIND_DATA 0
+#define DP_KIND_CHAT 1
+#define DP_KIND_VOICE 2
 
 /* The operations (changes of the session state). */
 #define DP_OP_NONE 0
@@ -289,7 +295,7 @@ typedef struct dp_op {
 typedef struct dp_msg {
   struct dp_msg *next;
   DPID from, to;
-  int sys;
+  int sys; /* 0: data, 1: a system message (dp_sys), 2: voice */
   DWORD size;
   unsigned char *data;
 } dp_msg;
@@ -365,6 +371,7 @@ struct dp_object {
   dp_sp sp;
   int initialized;
   int state;
+  int voice; /* 1: DirectPlay Voice receives DP_KIND_VOICE (dp_msg.sys 2) */
   DWORD my_peer;
   DWORD next_peer;
   DPID next_id;
@@ -496,8 +503,9 @@ HRESULT dps_start(dp_object *dp, DWORD flags, DPID group);
 /* Does an operation: on the host directly, on a client through the
  * host. Fills op->id for DP_OP_CREATE. */
 HRESULT dp_do_op(dp_object *dp, dp_op *op);
-/* Sends a data or a chat message from a local player. */
-HRESULT dp_route(dp_object *dp, int chat, DPID from, DPID to, DWORD flags, const void *data,
+/* Sends a message of a kind (DP_KIND_) from a local player. A voice
+ * message from a player to itself goes into its own queue. */
+HRESULT dp_route(dp_object *dp, int kind, DPID from, DPID to, DWORD flags, const void *data,
                  DWORD size);
 /* Opens the endpoint of the service provider when it is not open. */
 HRESULT dp_sp_open(dp_object *dp, int host);
@@ -547,9 +555,9 @@ BOOL dp_enum_call(LPDPENUMPLAYERSCALLBACK2 cb, DPID id, DWORD type, const char *
 void dp_peer_left(dp_object *dp, DWORD peer, int bye);
 
 /* The receive queue and the system messages (msg.c). */
-/* Puts a data or a chat message into the queue for each local
+/* Puts a message of a kind (DP_KIND_) into the queue for each local
  * recipient. */
-void dp_deliver(dp_object *dp, int chat, DPID from, DPID to, const void *data, DWORD size);
+void dp_deliver(dp_object *dp, int kind, DPID from, DPID to, const void *data, DWORD size);
 /* Gives 1 when the player (a recipient of a message to "to" from
  * "from") receives it. */
 int dp_receives(dp_object *dp, const dp_ent *player, DPID from, DPID to);

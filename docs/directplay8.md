@@ -214,7 +214,8 @@ The cost is the engine of DirectPlay 4 and one copy of each message.
   queued: they go to the handler during the call.
 - No `DPLSESSION_HOSTMIGRATED` status, because there is no host
   migration.
-- No DirectPlay Voice (`dvoice.h`).
+- DirectPlay Voice is a separate library. Refer to
+  [directplayvoice.md](directplayvoice.md).
 - `GetConnectionInfo` gives only the round trip time.
 - `GetLocalHostAddresses` gives one address: the provider and the port.
 - A DirectPlay 4 program cannot join a DirectPlay 8 session.

@@ -217,11 +217,14 @@ void dp_peer_timers(dp_object *dp, dp_peer *p, unsigned long now) {
     return;
   }
   for (k = p->queue; k && k->sent; k = k->next) {
-    if (now - k->first > DP_PEER_TIMEOUT_MS) {
+    /* A time of 0 is stored as 1 (0 marks a packet not sent), so the
+     * clock can be 1 ms behind a time: the differences are signed. The
+     * clock of DOS starts at 0 with the program. */
+    if ((long)(now - k->first) > (long)DP_PEER_TIMEOUT_MS) {
       p->dead = 1;
       return;
     }
-    if (now - k->sent >= p->rto) {
+    if ((long)(now - k->sent) >= (long)p->rto) {
       dp->sp.ops->send(&dp->sp, &p->addr, k->buf, k->len);
       k->sent = now ? now : 1;
       p->last_send = now;

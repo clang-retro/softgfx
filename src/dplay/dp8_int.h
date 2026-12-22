@@ -78,6 +78,26 @@ typedef struct dp8_buf {
   void *block;
 } dp8_buf;
 
+/* The transport of DirectPlay Voice (src/dvoice). A voice object puts
+ * its hooks in a slot of a DirectPlay 8 object. The engine calls them
+ * with the state locked. The first byte of a voice message selects the
+ * slot: with bit 7 set, the message goes to the server. */
+#define DP8_VOICE_SERVER 0
+#define DP8_VOICE_CLIENT 1
+#define DP8_VOICE_TO_SERVER 0x80
+
+typedef struct dp8_voice {
+  void *ctx;
+  /* A voice message from a player. */
+  void (*recv)(void *ctx, DPNID from, const BYTE *data, DWORD size);
+  /* A player left the session. */
+  void (*gone)(void *ctx, DPNID player);
+  /* The session ended (hr is the reason), or the transport closes. */
+  void (*ended)(void *ctx, HRESULT hr);
+  /* After each pump of the engine. */
+  void (*pump)(void *ctx);
+} dp8_voice;
+
 /* A DirectPlay 8 object. The interface is the first member. */
 typedef struct dp8_obj {
   union {
@@ -110,10 +130,22 @@ typedef struct dp8_obj {
   unsigned long enum_last;
   struct IDirectPlay8LobbiedApplication FAR *lobby; /* RegisterLobby */
   DPNHANDLE lobby_conn;
+  dp8_voice *voice[2]; /* DP8_VOICE_SERVER, DP8_VOICE_CLIENT */
 } dp8_obj;
 
 /* Makes an object of a kind with one reference. */
 dp8_obj *dp8_new(int kind);
+/* Gives the object of an IDirectPlay8Peer, IDirectPlay8Client or
+ * IDirectPlay8Server pointer, or NULL. */
+dp8_obj *dp8_from_iface(IUnknown FAR *p);
+/* Gives 1 while the object is the host of a session or is in one. */
+int dp8_in_session(dp8_obj *o);
+/* Puts v in a slot (DP8_VOICE_), or with v NULL empties the slot.
+ * Gives DPNERR_ALREADYREGISTERED when the slot is full. */
+HRESULT dp8_voice_attach(dp8_obj *o, int slot, dp8_voice *v);
+/* Sends a voice message from the local player to a player or a group.
+ * A message to the local player goes to its own slots. */
+HRESULT dp8_voice_send(dp8_obj *o, DPNID to, const void *data, DWORD size, int reliable);
 /* Gives the message handler the waiting messages of each object. */
 void dp8_dispatch(dp8_obj *o);
 

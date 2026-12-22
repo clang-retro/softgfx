@@ -28,6 +28,7 @@ softgl stays a separate OpenGL library. softgfx uses it as a dependency.
 | DirectSound (DirectX 3 to 7) | `dsound.h` | `libsgfx-dsound.a` | Milestone 3 (done) |
 | DirectInput (DirectX 3 to 7) | `dinput.h` | `libsgfx-dinput.a` | Milestone 3 (done) |
 | DirectPlay (DirectX 3 to 7) | `dplay.h`, `dplobby.h` | `libsgfx-dplay.a` | Milestone 5 (done) |
+| DirectPlay 8 and DirectPlay Voice | `dplay8.h`, `dpaddr.h`, `dplobby8.h`, `dvoice.h` | `libsgfx-dplay.a`, `libsgfx-dvoice.a` | Milestone 12 (done) |
 | Glide 2.x | `glide.h`, `glideutl.h` | `libsgfx-glide.a` | Milestone 4 (done) |
 | Direct3D retained mode (DirectX 3 to 7) | `d3drm.h`, `d3drmobj.h`, `d3drmdef.h`, `d3drmwin.h` | `libsgfx-d3drm.a` | Milestone 6 (part 1 done) |
 | Direct2D 1.0 | `d2d1.h` | `libsgfx-d2d.a` | Milestone 7 (parts 1 and 2 done) |
@@ -261,10 +262,11 @@ Refer to [directplay8.md](directplay8.md).
 Part 3: the lobby of DirectPlay 8 (`dplobby8.h`), in one process.
 Part 3 is done.
 
-Part 4: DirectPlay Voice (`dvoice.h`). Its first step is done:
-DirectSoundCapture, which records the voice. Refer to
-[directsound.md](directsound.md#capture). The next step is the voice
-client, the voice server and the codecs.
+Part 4: DirectPlay Voice (`dvoice.h`). Part 4 is done. The first step
+is DirectSoundCapture, which records the voice. Refer to
+[directsound.md](directsound.md#capture). The second step is the voice
+client, the voice server and the codecs. Refer to
+[directplayvoice.md](directplayvoice.md).
 
 These items stay open: host migration and the IPX, modem and serial
 providers.
