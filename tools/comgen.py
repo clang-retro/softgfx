@@ -49,7 +49,7 @@ def declare(name, parent, methods, pattern):
     name, which derives from parent and has the methods (all of them,
     from IUnknown on). pattern matches the interface types that must be
     written as structures."""
-    out = ["#define INTERFACE %s" % name, "DECLARE_INTERFACE_(%s, %s) {" % (name, parent)]
+    out = ["#undef INTERFACE", "#define INTERFACE %s" % name, "DECLARE_INTERFACE_(%s, %s) {" % (name, parent)]
     for meth in methods:
         ret, mname, args = parse(meth)
         args = struct_refs(args, pattern)

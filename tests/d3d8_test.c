@@ -290,8 +290,11 @@ static void test_textures(IDirect3DDevice8 *dev) {
   CHECK(IDirect3DDevice8_SetTexture(dev, 0, (IDirect3DBaseTexture8 *)t) == D3D_OK);
   CHECK(IDirect3DDevice8_GetTexture(dev, 0, &got) == D3D_OK);
   CHECK(got == (IDirect3DBaseTexture8 *)t);
+  /* The vtable of the texture has the functions of IDirect3DTexture8.
+   * A call through the base interface is correct COM, but the function
+   * sanitizer of clang reports it, so the test uses the texture type. */
   if (got)
-    IDirect3DBaseTexture8_Release(got);
+    IDirect3DTexture8_Release((IDirect3DTexture8 *)got);
   CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1) ==
         D3D_OK);
   CHECK(IDirect3DDevice8_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE) ==

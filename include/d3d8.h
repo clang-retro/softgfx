@@ -79,6 +79,7 @@ typedef struct IDirect3DIndexBuffer8 *LPDIRECT3DINDEXBUFFER8, *PDIRECT3DINDEXBUF
 typedef struct IDirect3DSurface8 *LPDIRECT3DSURFACE8, *PDIRECT3DSURFACE8;
 typedef struct IDirect3DVolume8 *LPDIRECT3DVOLUME8, *PDIRECT3DVOLUME8;
 
+#undef INTERFACE
 #define INTERFACE IDirect3D8
 DECLARE_INTERFACE_(IDirect3D8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -100,6 +101,7 @@ DECLARE_INTERFACE_(IDirect3D8, IUnknown) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DDevice8
 DECLARE_INTERFACE_(IDirect3DDevice8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -202,6 +204,7 @@ DECLARE_INTERFACE_(IDirect3DDevice8, IUnknown) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DSwapChain8
 DECLARE_INTERFACE_(IDirect3DSwapChain8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -212,6 +215,7 @@ DECLARE_INTERFACE_(IDirect3DSwapChain8, IUnknown) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DResource8
 DECLARE_INTERFACE_(IDirect3DResource8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -228,6 +232,7 @@ DECLARE_INTERFACE_(IDirect3DResource8, IUnknown) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DBaseTexture8
 DECLARE_INTERFACE_(IDirect3DBaseTexture8, IDirect3DResource8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -247,6 +252,7 @@ DECLARE_INTERFACE_(IDirect3DBaseTexture8, IDirect3DResource8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DTexture8
 DECLARE_INTERFACE_(IDirect3DTexture8, IDirect3DBaseTexture8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -271,6 +277,7 @@ DECLARE_INTERFACE_(IDirect3DTexture8, IDirect3DBaseTexture8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DVolumeTexture8
 DECLARE_INTERFACE_(IDirect3DVolumeTexture8, IDirect3DBaseTexture8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -295,6 +302,7 @@ DECLARE_INTERFACE_(IDirect3DVolumeTexture8, IDirect3DBaseTexture8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DCubeTexture8
 DECLARE_INTERFACE_(IDirect3DCubeTexture8, IDirect3DBaseTexture8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -319,6 +327,7 @@ DECLARE_INTERFACE_(IDirect3DCubeTexture8, IDirect3DBaseTexture8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DVertexBuffer8
 DECLARE_INTERFACE_(IDirect3DVertexBuffer8, IDirect3DResource8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -338,6 +347,7 @@ DECLARE_INTERFACE_(IDirect3DVertexBuffer8, IDirect3DResource8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DIndexBuffer8
 DECLARE_INTERFACE_(IDirect3DIndexBuffer8, IDirect3DResource8) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -357,6 +367,7 @@ DECLARE_INTERFACE_(IDirect3DIndexBuffer8, IDirect3DResource8) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DSurface8
 DECLARE_INTERFACE_(IDirect3DSurface8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
@@ -373,6 +384,7 @@ DECLARE_INTERFACE_(IDirect3DSurface8, IUnknown) {
 };
 #undef INTERFACE
 
+#undef INTERFACE
 #define INTERFACE IDirect3DVolume8
 DECLARE_INTERFACE_(IDirect3DVolume8, IUnknown) {
   STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObj) PURE;
