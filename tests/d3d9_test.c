@@ -593,6 +593,69 @@ out:
     IDirect3DPixelShader9_Release(psh);
 }
 
+/* Draws a quad of the whole render target with the texture of stage 0. */
+static void draw_tex_quad(IDirect3DDevice9 *dev) {
+  tex_vertex v[4];
+  int i;
+  for (i = 0; i < 4; i++) {
+    v[i].x = i & 1 ? (float)RT : 0.0f;
+    v[i].y = i & 2 ? (float)RT : 0.0f;
+    v[i].z = 0.5f;
+    v[i].rhw = 1.0f;
+    v[i].u = i & 1 ? 1.0f : 0.0f;
+    v[i].v = i & 2 ? 1.0f : 0.0f;
+  }
+  CHECK(IDirect3DDevice9_SetFVF(dev, TEX_FVF) == D3D_OK);
+  CHECK(IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, v, sizeof(v[0])) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetFVF(dev, TL_FVF) == D3D_OK);
+}
+
+/* Tests the sRGB reads (D3DSAMP_SRGBTEXTURE) and writes
+ * (D3DRS_SRGBWRITEENABLE). */
+static void test_srgb(IDirect3D9 *d3d, IDirect3DDevice9 *dev) {
+  IDirect3DTexture9 *t = NULL;
+  D3DLOCKED_RECT lr;
+  int i;
+  CHECK(IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8,
+                                     D3DUSAGE_QUERY_SRGBREAD, D3DRTYPE_TEXTURE,
+                                     D3DFMT_A8R8G8B8) == D3D_OK);
+  CHECK(IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8,
+                                     D3DUSAGE_QUERY_SRGBREAD, D3DRTYPE_TEXTURE,
+                                     D3DFMT_DXT1) == D3D_OK);
+  CHECK(IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8,
+                                     D3DUSAGE_QUERY_SRGBWRITE, D3DRTYPE_TEXTURE,
+                                     D3DFMT_R5G6B5) == D3DERR_NOTAVAILABLE);
+  CHECK(IDirect3DDevice9_CreateTexture(dev, 2, 2, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &t,
+                                       NULL) == D3D_OK);
+  if (!t)
+    return;
+  CHECK(IDirect3DTexture9_LockRect(t, 0, &lr, NULL, 0) == D3D_OK);
+  for (i = 0; i < 2; i++)
+    ((DWORD *)(void *)((BYTE *)lr.pBits + i * lr.Pitch))[0] =
+        ((DWORD *)(void *)((BYTE *)lr.pBits + i * lr.Pitch))[1] = 0x808080;
+  IDirect3DTexture9_UnlockRect(t, 0);
+  CHECK(IDirect3DDevice9_SetTexture(dev, 0, (IDirect3DBaseTexture9 *)t) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1) ==
+        D3D_OK);
+  /* sRGB 0x80 is 0.216 linear (0x37). */
+  draw_tex_quad(dev);
+  CHECK(back_pixel(dev, 30, 30) == 0x808080);
+  CHECK(IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_SRGBTEXTURE, TRUE) == D3D_OK);
+  draw_tex_quad(dev);
+  CHECK(near_color(back_pixel(dev, 30, 30), 0x373737));
+  /* The write changes the linear value back to sRGB. */
+  CHECK(IDirect3DDevice9_SetRenderState(dev, D3DRS_SRGBWRITEENABLE, TRUE) == D3D_OK);
+  draw_tex_quad(dev);
+  CHECK(near_color(back_pixel(dev, 30, 30), 0x808080));
+  CHECK(IDirect3DDevice9_SetRenderState(dev, D3DRS_SRGBWRITEENABLE, FALSE) == D3D_OK);
+  CHECK(IDirect3DDevice9_SetSamplerState(dev, 0, D3DSAMP_SRGBTEXTURE, FALSE) == D3D_OK);
+  draw_tex_quad(dev);
+  CHECK(back_pixel(dev, 30, 30) == 0x808080);
+  CHECK(IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) == D3D_OK);
+  IDirect3DDevice9_SetTexture(dev, 0, NULL);
+  IDirect3DTexture9_Release(t);
+}
+
 /* Tests the shaders of shader model 2 and 3. */
 static void test_shader_models(IDirect3DDevice9 *dev) {
   static const D3DVERTEXELEMENT9 elems[] = {
@@ -1079,6 +1142,7 @@ int main(void) {
     test_declaration(dev);
     test_shaders(dev);
     test_shader_models(dev);
+    test_srgb(d3d, dev);
     test_textures(dev);
     test_autogen(dev);
     test_raster(dev);

@@ -251,7 +251,7 @@ Shader models 2 and 3 of Direct3D 9 with the GLSL of softgl.
 
 Milestone 13 is done. Refer to [shaders.md](shaders.md). These items
 stay open: vertex texture fetch, the samplers 8 to 15, the gradients
-of `texldd`, multiple render targets, sRGB, `GetDC` and
+of `texldd`, multiple render targets, `GetDC` and
 `ComposeRects`.
 
 ## Limits of milestone 1

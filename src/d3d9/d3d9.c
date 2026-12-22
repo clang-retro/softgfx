@@ -168,6 +168,16 @@ static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceType(IDirect3D9Ex *This, UINT a
 }
 
 /* Tells if a device can use a format for a resource type and usage. */
+/* Gives 1 when the format fmt accepts the sRGB queries of usage. A
+ * texture reads sRGB with 8 bits for each channel or with DXT; a render
+ * target writes sRGB with 8 bits for each channel. */
+static int srgb_ok(D3DFORMAT fmt, DWORD usage) {
+  int rgb8 = fmt == D3DFMT_A8R8G8B8 || fmt == D3DFMT_X8R8G8B8;
+  if ((usage & D3DUSAGE_QUERY_SRGBWRITE) && !rgb8)
+    return 0;
+  return rgb8 || d3dc_format_dxt(fmt);
+}
+
 static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceFormat(IDirect3D9Ex *This, UINT adapter,
                                                        D3DDEVTYPE type, D3DFORMAT adapter_fmt,
                                                        DWORD usage, D3DRESOURCETYPE rtype,
@@ -196,10 +206,11 @@ static HRESULT STDMETHODCALLTYPE d3d9_CheckDeviceFormat(IDirect3D9Ex *This, UINT
   default:
     return D3DERR_INVALIDCALL;
   }
-  /* softgfx has no sRGB conversion, no vertex textures and no
-   * displacement maps. */
-  if (usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE | D3DUSAGE_QUERY_VERTEXTEXTURE |
-               D3DUSAGE_DMAP))
+  /* The sRGB reads and writes need 8 bits for each channel. softgfx
+   * has no vertex textures and no displacement maps. */
+  if ((usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) && !srgb_ok(fmt, usage))
+    return D3DERR_NOTAVAILABLE;
+  if (usage & (D3DUSAGE_QUERY_VERTEXTEXTURE | D3DUSAGE_DMAP))
     return D3DERR_NOTAVAILABLE;
   if (usage & D3DUSAGE_DEPTHSTENCIL)
     use = D3DC_USE_DEPTH;

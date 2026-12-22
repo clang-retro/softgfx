@@ -42,9 +42,23 @@ the pixel shaders (`ps_1_1` to `ps_3_0`). It uses the core of Direct3D 8 and 9 i
 ## Formats
 
 The formats are the formats of Direct3D 8. Refer to
-[direct3d8.md](direct3d8.md). The sRGB formats, the floating point
-formats and the vertex textures are not available:
-`CheckDeviceFormat` gives `D3DERR_NOTAVAILABLE` for them.
+[direct3d8.md](direct3d8.md). The floating point formats and the
+vertex textures are not available: `CheckDeviceFormat` gives
+`D3DERR_NOTAVAILABLE` for them.
+
+## sRGB
+
+- `D3DSAMP_SRGBTEXTURE` changes the texels of the texture from sRGB to
+  linear values before the filter. `D3DUSAGE_QUERY_SRGBREAD` is
+  available for `D3DFMT_A8R8G8B8`, `D3DFMT_X8R8G8B8` and the DXT
+  formats.
+- `D3DRS_SRGBWRITEENABLE` changes the colors of a draw from linear to
+  sRGB values before the blend writes them. `D3DUSAGE_QUERY_SRGBWRITE`
+  is available for `D3DFMT_A8R8G8B8` and `D3DFMT_X8R8G8B8`. Clears do
+  not change their color.
+- softgl does the two changes (`GL_EXT_texture_sRGB` and
+  `GL_EXT_framebuffer_sRGB`). A texture that changes between linear
+  and sRGB reads is sent to softgl again.
 
 ## Vertex declarations
 
@@ -175,7 +189,7 @@ screen device and no display mode for a window. Shared resources
 - `texldd` does not use its gradients. It reads the texture like
   `texld`.
 - There is one render target (`NumSimultaneousRTs` is 1).
-- There is no multisampling and there are no sRGB reads or writes.
+- There is no multisampling.
 - `DrawRectPatch`, `DrawTriPatch` and `DeletePatch` give
   `D3DERR_INVALIDCALL`. `ComposeRects` gives `D3DERR_NOTAVAILABLE`.
 - `IDirect3DSurface9::GetDC` gives `D3DERR_INVALIDCALL`.

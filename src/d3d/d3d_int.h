@@ -56,7 +56,7 @@ typedef struct d3d_sblock d3d_sblock;
 /* The number of texture stages, and of their states (D3DTSS_CONSTANT
  * of Direct3D 9 + 1). DirectX 7 uses the first 25. */
 #define D3D_NUM_STAGES 8
-#define D3D_NUM_TSS 33
+#define D3D_NUM_TSS 34
 /* The texture stage states that DirectX 6 and 7 accept. */
 #define D3D_NUM_TSS7 25
 /* The number of texture stages that softgl can do at one time (its
@@ -100,6 +100,7 @@ typedef struct d3d_sblock d3d_sblock;
 #define SGFX_RS_CCW_STENCILFUNC 189
 #define SGFX_RS_COLORWRITEENABLE1 190
 #define SGFX_RS_BLENDFACTOR 193
+#define SGFX_RS_SRGBWRITEENABLE 194
 #define SGFX_RS_DEPTHBIAS 195
 #define SGFX_RS_SEPARATEALPHABLENDENABLE 206
 #define SGFX_RS_SRCBLENDALPHA 207
@@ -110,6 +111,7 @@ typedef struct d3d_sblock d3d_sblock;
 #define SGFX_TSS_ALPHAARG0 27
 #define SGFX_TSS_RESULTARG 28
 #define SGFX_TSS_CONSTANT 32
+#define SGFX_TSS_SRGB 33 /* D3DSAMP_SRGBTEXTURE */
 #define SGFX_TA_CONSTANT 6
 #define SGFX_TOP_MULTIPLYADD 25
 #define SGFX_TOP_LERP 26
@@ -379,7 +381,7 @@ HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc 
  * to softgl when they changed. Gives the GL target (GL_TEXTURE_2D,
  * GL_TEXTURE_CUBE_MAP or GL_TEXTURE_3D) and sets *levels to the number
  * of mipmap levels. */
-GLenum d3dc_res_bind(d3dc_res *t, int *levels);
+GLenum d3dc_res_bind(d3dc_res *t, int srgb, int *levels);
 /* Adds and removes a reference of the texture t, when t is not NULL. */
 void d3dc_res_ref(d3dc_res *t, int add);
 

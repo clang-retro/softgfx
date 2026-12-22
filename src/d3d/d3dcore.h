@@ -150,6 +150,7 @@ struct d3dc_res {
   unsigned gl;         /* the softgl texture, or 0 */
   unsigned long gl_serial; /* the serial of the texels of gl */
   int gl_valid;
+  int gl_srgb;         /* 1 when gl has the sRGB formats (D3DSAMP_SRGBTEXTURE) */
   DWORD lod, priority;
   /* Direct3D 9: the texture makes its levels from level 0
    * (D3DUSAGE_AUTOGENMIPMAP), with the filter autogen_filter. */

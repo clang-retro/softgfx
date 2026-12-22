@@ -1404,7 +1404,7 @@ static HRESULT STDMETHODCALLTYPE dev9_SetTextureStageState(IDEV *This, DWORD sta
 
 /* The texture stage state of Direct3D 8 of each sampler state, or 0
  * for a state that the core does not have. */
-static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 0, 0, 0};
+static const BYTE samp_tss[D3D9_SAMP_STATES] = {0, 13, 14, 25, 15, 16, 17, 18, 19, 20, 21, 33, 0, 0};
 
 static HRESULT STDMETHODCALLTYPE dev9_GetSamplerState(IDEV *This, DWORD sampler,
                                                      D3DSAMPLERSTATETYPE t, DWORD *v) {

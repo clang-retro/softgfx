@@ -1187,7 +1187,7 @@ static GLenum min_filter(DWORD min, DWORD mip, int levels) {
  * coordinates that the texture uses. */
 static int bind_xtex(d3dc_res *x, const DWORD *t) {
   int levels;
-  GLenum target = d3dc_res_bind(x, &levels);
+  GLenum target = d3dc_res_bind(x, (int)t[SGFX_TSS_SRGB], &levels);
   GLfloat border[4];
   DWORD maxlevel = t[D3DTSS_MAXMIPLEVEL];
   enable_target(target);
@@ -1621,6 +1621,11 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
           pmax = dw_float(rs[SGFX_RS_POINTSIZE_MAX]);
     glColorMask((m & 1) ? GL_TRUE : GL_FALSE, (m & 2) ? GL_TRUE : GL_FALSE,
                 (m & 4) ? GL_TRUE : GL_FALSE, (m & 8) ? GL_TRUE : GL_FALSE);
+    /* Direct3D 9: the draw writes sRGB values. */
+    if (rs[SGFX_RS_SRGBWRITEENABLE])
+      glEnable(GL_FRAMEBUFFER_SRGB_EXT);
+    else
+      glDisable(GL_FRAMEBUFFER_SRGB_EXT);
     if (ps < pmin)
       ps = pmin;
     if (ps > pmax)
@@ -2112,6 +2117,7 @@ HRESULT d3d_device_draw_ix(d3d_device *dev, D3DPRIMITIVETYPE pt, const d3d_vsrc 
       dev->glsl_on = 0;
     }
   }
+  glDisable(GL_FRAMEBUFFER_SRGB_EXT);
   glDisable(GL_SCISSOR_TEST);
   dev->stats.dwVerticesProcessed += n;
   dev->dirty = 1;
