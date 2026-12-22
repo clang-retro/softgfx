@@ -135,16 +135,49 @@ and each buffered item has the `uAppData` of its action.
 | --- | --- | --- |
 | `DIKEYBOARD_` values | Keyboard | The key |
 | `DIMOUSE_` values | Mouse | The axis or the button |
-| A genre (`DIVIRTUAL_`) or any (`DIAXIS_ANY_`, `DIBUTTON_ANY`, `DIPOV_ANY_`) | Mouse, joystick | The first free object of the type (axis, button or POV) |
+| An action of a genre (for example `DIAXIS_DRIVINGR_STEER`), or any (`DIAXIS_ANY_`, `DIBUTTON_ANY`, `DIPOV_ANY_`) | Mouse, joystick | A free object of the type (axis, button or POV). For an axis, the axis of its hint when that axis is free, else the first free axis. |
 
 The keyboard has no default keys for the actions of a genre. A
 program sets the keys with `DIKEYBOARD_` semantics or with
 `DIA_APPMAPPED`.
 
-`softgfx` encodes a semantic in its own `dinput.h` (refer to the
-`DISEM_` macros). The macro `DISEMANTIC(genre, type, number, priority)`
-makes a semantic of a genre. The header has the genres
-(`DIVIRTUAL_`), but not the names of the actions of each genre.
+### The genre header
+
+`include/dinputgenre.h` has the 41 genres (`DIVIRTUAL_`) and the
+names of all their actions (`DIAXIS_`, `DIBUTTON_` and
+`DIHATSWITCH_`). `dinput.h` includes it. The names and the priorities
+are from the published DirectInput reference (the "Action Mapping
+Constants" pages). The reference does not give the values. Thus
+`tools/gen-digenre.py` gives each name a value of softgfx from
+`tools/digenre.txt`.
+
+A softgfx semantic has these parts (refer to the `DISEM_` macros of
+`dinput.h`):
+
+| Bits | Part |
+| --- | --- |
+| 24 to 31 | The genre. 0x81 is a key of the keyboard, 0x82 an object of the mouse, 0xFF any object. |
+| 16 to 18 | The axis hint (`DISEM_HINT_`): the axis to select when it is free |
+| 14 | Set for a priority 2 action |
+| 9 and 10 | The type: axis, button or POV |
+| 8 | Set for an axis with relative data |
+| 0 to 7 | The number of the action in its genre, the `DIK_` code, or the `DIMOFS_` offset |
+
+The script gives the hints from the last word of an axis name. For
+example, `STEER` and `LATERAL` prefer the X axis, `MOVE` and
+`ACCELERATE` the Y axis, and `THROTTLE` the Z axis.
+
+The values of softgfx are not the values of other DirectInput
+headers. A program that is compiled with `dinput.h` of softgfx gets
+the correct values. A program that writes semantics as numbers must
+use the macros.
+
+The reference writes three actions of the hockey defense genre with
+the prefix of the hockey offense genre (`HOCKEYO_`). In softgfx they
+have the prefix `HOCKEYD_`.
+
+To change the data, edit `tools/digenre.txt` and run
+`python3 tools/gen-digenre.py`.
 
 `SetActionMap` also sets the buffer size (`dwBufferSize`) and, for a
 joystick, the range of each axis (`lAxisMin` to `lAxisMax`, not for an
@@ -214,7 +247,6 @@ DirectInput reads the back end (`sgfx_plat_input_poll`) in
 - No force feedback. `CreateEffect` gives `DIERR_DEVICENOTREG`.
 - No Unicode ("W") interfaces.
 - No user interface for `ConfigureDevices`, and no device images.
-- No names for the actions of each genre in `dinput.h`.
 - The mouse axes give the movement of the pointer of the system. The
   pointer stops at the edge of the screen. Exclusive mode does not
   hide or capture the pointer.

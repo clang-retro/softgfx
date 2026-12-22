@@ -43,10 +43,19 @@ static DWORD types_of(DWORD sem) {
   }
 }
 
+/* Gives the type GUID of the axis that a DISEM_HINT_ value prefers, or
+ * NULL. */
+static const GUID *hint_guid(DWORD hint) {
+  static const GUID *const guids[] = {NULL,       &GUID_XAxis,  &GUID_YAxis,  &GUID_ZAxis,
+                                      &GUID_RxAxis, &GUID_RyAxis, &GUID_RzAxis, &GUID_Slider};
+  return hint < sizeof(guids) / sizeof(guids[0]) ? guids[hint] : NULL;
+}
+
 /* Gives the number of the object of d for the semantic sem, or -1.
  * used marks the objects that have an action. A key or a mouse
- * semantic selects one object. A genre semantic selects the first free
- * object of its type on the mouse or on a joystick. */
+ * semantic selects one object. A genre semantic selects a free object
+ * of its type on the mouse or on a joystick: for an axis, the axis of
+ * its hint when that axis is free, else the first free axis. */
 static int object_for(di_device *d, DWORD sem, const char *used) {
   DWORD genre = DISEM_GENRE_GET(sem), types = types_of(sem), index = DISEM_INDEX_GET(sem);
   int i;
@@ -66,6 +75,12 @@ static int object_for(di_device *d, DWORD sem, const char *used) {
   /* The keyboard has no default keys for the actions of a genre. */
   if (d->type == DIDEVTYPE_KEYBOARD)
     return -1;
+  if (types == DIDFT_AXIS) {
+    const GUID *want = hint_guid(DISEM_HINT_GET(sem));
+    for (i = 0; want && i < d->nobjs; i++)
+      if (!used[i] && (d->objs[i].type & DIDFT_AXIS) && di_guid_equal(d->objs[i].guid, want))
+        return i;
+  }
   for (i = 0; i < d->nobjs; i++)
     if (!used[i] && (d->objs[i].type & types))
       return i;

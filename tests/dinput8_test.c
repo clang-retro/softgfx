@@ -289,6 +289,22 @@ static void test_genre_actions(void) {
   CHECK(!same_guid(&acts[0].guidInstance, &GUID_SysMouse));
   CHECK(IDirectInputDevice8_Release(mouse) == 0);
 
+  /* The named actions of a genre, and the axis hints: steering takes
+   * the X axis, also when acceleration comes first. */
+  IDirectInputDevice8_Unacquire(joy);
+  set_action(&acts[0], 10, DIAXIS_DRIVINGR_ACCELERATE, 0);
+  set_action(&acts[1], 11, DIAXIS_DRIVINGR_STEER, 0);
+  set_action(&acts[2], 12, DIBUTTON_DRIVINGR_SHIFTUP, 0);
+  set_action(&acts[3], 13, DIHATSWITCH_DRIVINGR_GLANCE, 0);
+  make_format(&af, acts, 4);
+  af.dwGenre = DIVIRTUAL_DRIVING_RACE;
+  CHECK(DISEM_GENRE_GET(DIAXIS_DRIVINGR_STEER) == DISEM_GENRE_GET(DIVIRTUAL_DRIVING_RACE));
+  CHECK((DIHATSWITCH_DRIVINGR_GLANCE & DISEM_PRI_MASK) != 0);
+  CHECK(IDirectInputDevice8_BuildActionMap(joy, &af, NULL, 0) == DI_OK);
+  CHECK(acts[0].dwHow == DIAH_DEFAULT && acts[1].dwHow == DIAH_DEFAULT);
+  CHECK(DIDFT_GETINSTANCE(acts[1].dwObjID) == 0 && DIDFT_GETINSTANCE(acts[0].dwObjID) == 1);
+  CHECK(acts[2].dwHow == DIAH_DEFAULT && acts[3].dwHow == DIAH_DEFAULT);
+
   CHECK(IDirectInputDevice8_Release(joy) == 0);
   CHECK(IDirectInput8_ConfigureDevices(di, NULL, NULL, DICD_DEFAULT, NULL) == DIERR_INVALIDPARAM);
   CHECK(IDirectInput8_Release(di) == 0);
