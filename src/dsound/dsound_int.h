@@ -114,6 +114,10 @@ typedef struct ds_device {
 
 extern ds_device ds_dev;
 
+/* A function that ds_update calls before it mixes, or NULL. DirectMusic
+ * writes the frames of its synthesizer there. */
+extern void (*ds_before_mix)(void);
+
 /* Locks the state (Win32) and mixes the sound. Each method calls it. */
 void ds_enter(void);
 /* Unlocks the state and gives hr. */

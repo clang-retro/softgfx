@@ -21,6 +21,7 @@ implementations. All headers and all code are new.
 | [direct3drm.md](direct3drm.md) | The Direct3D retained mode library: what it does and its limits |
 | [directinput.md](directinput.md) | The DirectInput library: what it does and its limits |
 | [directsound.md](directsound.md) | The DirectSound library: what it does and its limits |
+| [directmusic.md](directmusic.md) | The DirectMusic core: ports, the synthesizer, downloads and the built-in instruments |
 | [glide.md](glide.md) | The Glide library: what it does and its limits |
 | [directplay.md](directplay.md) | The DirectPlay library: what it does and its limits |
 | [directplay8.md](directplay8.md) | DirectPlay 8: addresses, peers, clients, servers and the lobby |
