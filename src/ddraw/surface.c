@@ -644,7 +644,7 @@ static HRESULT STDMETHODCALLTYPE surf_GetDC(SURF FAR *This, HDC FAR *hdc) {
   if (!s->dc)
     return DDERR_CANTCREATEDC;
   s->locks++;
-  *hdc = (HDC)h;
+  *hdc = (HDC)(uintptr_t)h;
   return DD_OK;
 }
 

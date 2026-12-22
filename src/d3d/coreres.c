@@ -521,7 +521,7 @@ HRESULT d3dc_surf_get_dc(d3dc_surf *s, HDC *hdc) {
     return D3DC_INVALIDCALL;
   s->locked = 1;
   s->lock_flags = 0;
-  *hdc = (HDC)h;
+  *hdc = (HDC)(uintptr_t)h;
   return D3D_OK;
 }
 
