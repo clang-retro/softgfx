@@ -122,14 +122,19 @@ void dp_sys_post(dp_object *dp, const dp_sys *s) {
     dp_sys_post_to(dp, s, 0);
 }
 
-/* Puts a data or a chat message into the queue for each local
+/* Puts a message of a kind (DP_KIND_) into the queue for each local
  * recipient. */
-void dp_deliver(dp_object *dp, int chat, DPID from, DPID to, const void *data, DWORD size) {
+void dp_deliver(dp_object *dp, int kind, DPID from, DPID to, const void *data, DWORD size) {
   dp_ent *e;
+  /* A voice message from a player to itself: the voice client and the
+   * voice server of a host use the same player. */
+  int self = kind == DP_KIND_VOICE && from == to;
+  if (kind == DP_KIND_VOICE && !dp->voice)
+    return;
   for (e = dp->ents; e; e = e->next) {
-    if (e->group || !dp_is_local(dp, e) || !dp_receives(dp, e, from, to))
+    if (e->group || !dp_is_local(dp, e) || !(self ? e->id == to : dp_receives(dp, e, from, to)))
       continue;
-    if (chat) {
+    if (kind == DP_KIND_CHAT) {
       dp_sys s;
       memset(&s, 0, sizeof(s));
       s.type = DPSYS_CHAT;
@@ -146,7 +151,7 @@ void dp_deliver(dp_object *dp, int chat, DPID from, DPID to, const void *data, D
         continue;
       m->from = from;
       m->to = e->id;
-      m->sys = 0;
+      m->sys = kind == DP_KIND_VOICE ? 2 : 0;
       m->size = size;
       m->data = (unsigned char *)(m + 1);
       if (size)
@@ -513,7 +518,7 @@ HRESULT dpm_send(dp_object *dp, DPID from, DPID to, DWORD flags, LPVOID data, DW
   hr = check_route(dp, from, to);
   if (FAILED(hr))
     return hr;
-  return dp_route(dp, 0, from, to, flags, data, size);
+  return dp_route(dp, DP_KIND_DATA, from, to, flags, data, size);
 }
 
 /* SendChatMessage. */
@@ -528,7 +533,7 @@ HRESULT dpm_chat(dp_object *dp, int wide, DPID from, DPID to, LPDPCHAT chat) {
   text = dp_strin(chat->SGFX_U1 lpszMessageA, wide);
   if (!text)
     return DPERR_OUTOFMEMORY;
-  hr = dp_route(dp, 1, from, to, DPSEND_GUARANTEED, text, (DWORD)strlen(text) + 1);
+  hr = dp_route(dp, DP_KIND_CHAT, from, to, DPSEND_GUARANTEED, text, (DWORD)strlen(text) + 1);
   free(text);
   return hr;
 }

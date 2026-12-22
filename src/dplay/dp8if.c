@@ -493,3 +493,11 @@ HRESULT WINAPI DirectPlay8Create(const GUID FAR *iid, LPVOID FAR *out, LPUNKNOWN
   *out = o;
   return DPN_OK;
 }
+
+dp8_obj *dp8_from_iface(IUnknown FAR *p) {
+  const void *v = p ? (const void *)p->lpVtbl : NULL;
+  if (v && (v == (const void *)&peer_vtbl || v == (const void *)&client_vtbl ||
+            v == (const void *)&server_vtbl))
+    return OBJ(p);
+  return NULL;
+}
