@@ -93,6 +93,20 @@ the indices and the shader constants. `tools/gen-d3d8.py` makes
 `include/d3d8.h` from the lists of the methods. Refer to
 [direct3d8.md](direct3d8.md).
 
+## Direct3D 9
+
+`src/d3d9/` gives the interfaces of `d3d9.h` on the same core. It keeps
+the states that the core does not have: the vertex declaration, the
+streams with their offsets and frequencies, the indices, the shaders,
+the shader constants and the sampler states. Before each draw, it
+makes the vertex elements of the core from the declaration and the
+streams. A vertex shader reads the elements in the input registers of
+its `dcl` instructions. The vertex declarations, the shaders, the
+queries and the state blocks are COM objects with two counts: the
+references of the program and the bindings of the device.
+`tools/gen-d3d9.py` makes `include/d3d9.h`. Refer to
+[direct3d9.md](direct3d9.md).
+
 ## Direct3D retained mode
 
 `src/d3drm/` implements `d3drm.h` on the public Direct3D interfaces
@@ -197,6 +211,7 @@ systems that are not Windows.
 | `include/ddraw.h` | DirectDraw of DirectX 3 to 7 |
 | `include/d3d.h`, `include/d3dtypes.h`, `include/d3dcaps.h` | Direct3D immediate mode of DirectX 3 to 7 |
 | `include/d3d8.h`, `include/d3d8types.h`, `include/d3d8caps.h` | Direct3D 8 |
+| `include/d3d9.h`, `include/d3d9types.h`, `include/d3d9caps.h` | Direct3D 9 and Direct3D 9Ex |
 | `include/d3drm.h`, `include/d3drmobj.h`, `include/d3drmdef.h`, `include/d3drmwin.h` | Direct3D retained mode of DirectX 3 to 7 |
 | `include/dinput.h` | DirectInput of DirectX 3, 5 and 7 |
 | `include/dsound.h` | DirectSound of DirectX 3, 5 and 7 |

@@ -88,6 +88,7 @@ DSOUND_SRCS := src/dsound/dsound.c src/dsound/buffer.c src/dsound/ds3d.c src/dso
 D3D_SRCS := src/d3d/d3d.c src/d3d/device.c src/d3d/viewport.c src/d3d/texture.c src/d3d/execute.c src/d3d/dx6.c src/d3d/dx7.c \
   src/d3d/vbuf.c src/d3d/guids.c src/d3d/core.c src/d3d/coreres.c src/d3d/shader.c
 D3D8_SRCS := src/d3d8/d3d8.c src/d3d8/device8.c src/d3d8/res8.c
+D3D9_SRCS := src/d3d9/d3d9.c src/d3d9/device9.c src/d3d9/res9.c
 D3DRM_SRCS := src/d3drm/d3drm.c src/d3drm/object.c src/d3drm/math.c src/d3drm/frame.c \
   src/d3drm/face.c src/d3drm/mb.c src/d3drm/mesh.c src/d3drm/light.c src/d3drm/texture.c \
   src/d3drm/device.c src/d3drm/viewport.c src/d3drm/render.c src/d3drm/xfile.c src/d3drm/xload.c \
@@ -114,6 +115,9 @@ D3D_LIBS ?= -lm
 # The libraries of a Direct3D 8 program.
 D3D8_LINK = $(OUT)/libsgfx-d3d8.a $(D3D_LINK)
 
+# The libraries of a Direct3D 9 program.
+D3D9_LINK = $(OUT)/libsgfx-d3d9.a $(D3D_LINK)
+
 # The libraries of a Direct3D retained mode program.
 D3DRM_LINK = $(OUT)/libsgfx-d3drm.a $(D3D_LINK)
 
@@ -139,7 +143,7 @@ ifeq ($(DSOUND),1)
 LIBS += $(OUT)/libsgfx-dsound.a
 endif
 ifeq ($(D3D),1)
-LIBS += $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d8.a
+LIBS += $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d8.a $(OUT)/libsgfx-d3d9.a
 endif
 ifeq ($(GLIDE),1)
 LIBS += $(OUT)/libsgfx-glide.a
@@ -166,7 +170,7 @@ EXAMPLES += $(OUT)/examples/dsplay$(EXE)
 endif
 ifeq ($(D3D),1)
 EXAMPLES += $(OUT)/examples/d3dcube$(EXE) $(OUT)/examples/d3dexec$(EXE) $(OUT)/examples/d3dstage$(EXE) $(OUT)/examples/d3dtnl$(EXE)
-EXAMPLES += $(OUT)/examples/rmscene$(EXE) $(OUT)/examples/d3d8cube$(EXE)
+EXAMPLES += $(OUT)/examples/rmscene$(EXE) $(OUT)/examples/d3d8cube$(EXE) $(OUT)/examples/d3d9cube$(EXE)
 endif
 ifeq ($(GLIDE),1)
 EXAMPLES += $(OUT)/examples/grdemo$(EXE)
@@ -238,6 +242,15 @@ $(OUT)/libsgfx-d3d8.a: $(call obj,$(D3D8_SRCS))
 	rm -f $@
 	$(AR) rcs $@ $^
 
+$(OUT)/libsgfx-d3d9.a: $(call obj,$(D3D9_SRCS))
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(OUT)/examples/d3d9cube$(EXE): examples/d3d9cube.c $(OUT)/libsgfx-d3d9.a $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a \
+  $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) $< $(D3D9_LINK) $(LDFLAGS) $(BACKEND_LIBS) $(D3D_LIBS) $(LDLIBS) -o $@
+
 $(OUT)/examples/d3d8cube$(EXE): examples/d3d8cube.c $(OUT)/libsgfx-d3d8.a $(OUT)/libsgfx-d3d.a $(OUT)/libsgfx-ddraw.a \
   $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
@@ -298,7 +311,7 @@ ifeq ($(DSOUND),1)
 TESTS += dsound_test
 endif
 ifeq ($(D3D),1)
-TESTS += d3d_test d3drm_test d3d8_test
+TESTS += d3d_test d3drm_test d3d8_test d3d9_test
 endif
 ifeq ($(GLIDE),1)
 TESTS += glide_test
@@ -325,6 +338,11 @@ $(OUT)/tests/d3d8_test$(EXE): tests/d3d8_test.c tests/harness.h $(OUT)/libsgfx-d
   $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3D8_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
+
+$(OUT)/tests/d3d9_test$(EXE): tests/d3d9_test.c tests/harness.h $(OUT)/libsgfx-d3d9.a $(OUT)/libsgfx-d3d.a \
+  $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(SGFX_CFLAGS) -Isrc $< $(D3D9_LINK) $(LDFLAGS) $(D3D_LIBS) -o $@
 
 $(OUT)/tests/d3drm_test$(EXE): tests/d3drm_test.c tests/harness.h $(OUT)/libsgfx-d3drm.a $(OUT)/libsgfx-d3d.a \
   $(OUT)/libsgfx-ddraw.a $(OUT)/libsgfx.a

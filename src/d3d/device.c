@@ -302,6 +302,22 @@ HRESULT d3d_device_clear(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count, c
   return d3d_device_clear2(dev, vp, count, rects, flags, color, 1.0f, 0);
 }
 
+/* Makes the rectangle (x0, y0) to (x1, y1) smaller to the scissor
+ * rectangle of Direct3D 9 when the scissor test is on. */
+static void apply_scissor(const d3d_device *dev, long *x0, long *y0, long *x1, long *y1) {
+  const long *s = dev->scissor;
+  if (!dev->rs[SGFX_RS_SCISSORTESTENABLE])
+    return;
+  if (*x0 < s[0])
+    *x0 = s[0];
+  if (*y0 < s[1])
+    *y0 = s[1];
+  if (*x1 > s[2])
+    *x1 = s[2];
+  if (*y1 > s[3])
+    *y1 = s[3];
+}
+
 /* Clears count rectangles of the viewport vp of dev, with the depth z
  * and the stencil value stencil. */
 HRESULT d3d_device_clear2(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count,
@@ -335,6 +351,7 @@ HRESULT d3d_device_clear2(d3d_device *dev, const D3DVIEWPORT2 *vp, DWORD count,
   vy0 = (long)vp->dwY;
   vx1 = vx0 + (long)vp->dwWidth;
   vy1 = vy0 + (long)vp->dwHeight;
+  apply_scissor(dev, &vx0, &vy0, &vx1, &vy1);
   for (i = 0; i < count; i++) {
     long x0 = rects[i].x1, y0 = rects[i].y1, x1 = rects[i].x2, y1 = rects[i].y2;
     if (x0 < vx0)
@@ -916,11 +933,25 @@ static GLenum stage_source(DWORD arg, int u) {
   case D3DTA_TEXTURE:
     return GL_TEXTURE;
   case D3DTA_TFACTOR:
+  case SGFX_TA_CONSTANT: /* the constant of the stage (Direct3D 9) */
     return GL_CONSTANT;
   default: /* D3DTA_DIFFUSE, and D3DTA_SPECULAR, which softgl cannot
               give to a texture stage */
     return GL_PRIMARY_COLOR;
   }
+}
+
+/* Gives 1 when an argument of the stage states t is D3DTA_CONSTANT. A
+ * stage has one constant color in GL, so such a stage cannot also use
+ * D3DTA_TFACTOR. */
+static int uses_constant(const DWORD *t) {
+  static const int args[6] = {D3DTSS_COLORARG1, D3DTSS_COLORARG2, SGFX_TSS_COLORARG0,
+                              D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, SGFX_TSS_ALPHAARG0};
+  int i;
+  for (i = 0; i < 6; i++)
+    if ((t[args[i]] & D3DTA_SELECTMASK) == SGFX_TA_CONSTANT)
+      return 1;
+  return 0;
 }
 
 /* Gives the GL operand of a texture stage argument. alpha is 1 for the
@@ -1225,7 +1256,13 @@ static int setup_stages(d3d_device *dev, const d3d_vsrc *src, draw_ctx *dc) {
     }
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
     glTexEnvi(GL_POINT_SPRITE, GL_COORD_REPLACE, dev->rs[SGFX_RS_POINTSPRITEENABLE] ? GL_TRUE : GL_FALSE);
-    glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, factor);
+    if (uses_constant(t)) {
+      GLfloat k[4];
+      color_floats(k, t[SGFX_TSS_CONSTANT]);
+      glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, k);
+    } else {
+      glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, factor);
+    }
     stage_combine(u, 0, t[D3DTSS_COLOROP], t[SGFX_TSS_COLORARG0], t[D3DTSS_COLORARG1],
                   t[D3DTSS_COLORARG2]);
     stage_combine(u, 1,
@@ -1329,7 +1366,13 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
   d3d_device_viewport(dev, &vp);
   vy = (GLint)(dev->sh - (long)vp.dwY - (long)vp.dwHeight);
   glEnable(GL_SCISSOR_TEST);
-  glScissor((GLint)vp.dwX, vy, (GLsizei)vp.dwWidth, (GLsizei)vp.dwHeight);
+  {
+    long x0 = (long)vp.dwX, y0 = (long)vp.dwY, x1 = x0 + (long)vp.dwWidth,
+         y1 = y0 + (long)vp.dwHeight;
+    apply_scissor(dev, &x0, &y0, &x1, &y1);
+    glScissor((GLint)x0, (GLint)(dev->sh - y1), (GLsizei)(x1 > x0 ? x1 - x0 : 0),
+              (GLsizei)(y1 > y0 ? y1 - y0 : 0));
+  }
 
   if (dev->vs) {
     /* The vertex shader gives positions in clip space (shader.c changes
@@ -1444,6 +1487,16 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
     glStencilOp(gl_stencil_op(rs[D3DRENDERSTATE_STENCILFAIL]),
                 gl_stencil_op(rs[D3DRENDERSTATE_STENCILZFAIL]),
                 gl_stencil_op(rs[D3DRENDERSTATE_STENCILPASS]));
+    if (rs[SGFX_RS_TWOSIDEDSTENCILMODE]) {
+      /* Direct3D 9: the counterclockwise faces, which are the front
+       * faces of GL (see the cull mode), use the CCW states. */
+      glStencilFuncSeparate(GL_FRONT, gl_cmp(rs[SGFX_RS_CCW_STENCILFUNC]),
+                            (GLint)rs[D3DRENDERSTATE_STENCILREF],
+                            (GLuint)rs[D3DRENDERSTATE_STENCILMASK]);
+      glStencilOpSeparate(GL_FRONT, gl_stencil_op(rs[SGFX_RS_CCW_STENCILFAIL]),
+                          gl_stencil_op(rs[SGFX_RS_CCW_STENCILZFAIL]),
+                          gl_stencil_op(rs[SGFX_RS_CCW_STENCILPASS]));
+    }
     glStencilMask((GLuint)rs[D3DRENDERSTATE_STENCILWRITEMASK]);
   } else {
     glDisable(GL_STENCIL_TEST);
@@ -1577,12 +1630,17 @@ static void setup(d3d_device *dev, draw_ctx *dc, DWORD flags) {
       glEnable(GL_POINT_SPRITE);
     else
       glDisable(GL_POINT_SPRITE);
-    if (rs[D3DRENDERSTATE_ZBIAS]) {
-      /* Z bias 0 to 16: a larger bias is nearer. */
+    if (rs[D3DRENDERSTATE_ZBIAS] || rs[SGFX_RS_DEPTHBIAS] || rs[SGFX_RS_SLOPESCALEDEPTHBIAS]) {
+      /* Z bias 0 to 16 (DirectX 5 to 8): a larger bias is nearer. The
+       * depth bias of Direct3D 9 is a part of the depth range: GL counts
+       * it in steps of the depth buffer. */
+      int bits = sgl_depth_bits();
+      float step = (float)(1UL << (bits > 24 ? 24 : bits));
       glEnable(GL_POLYGON_OFFSET_FILL);
       glEnable(GL_POLYGON_OFFSET_LINE);
       glEnable(GL_POLYGON_OFFSET_POINT);
-      glPolygonOffset(0.0f, -(GLfloat)rs[D3DRENDERSTATE_ZBIAS]);
+      glPolygonOffset(dw_float(rs[SGFX_RS_SLOPESCALEDEPTHBIAS]),
+                      dw_float(rs[SGFX_RS_DEPTHBIAS]) * step - (GLfloat)rs[D3DRENDERSTATE_ZBIAS]);
     } else {
       glDisable(GL_POLYGON_OFFSET_FILL);
       glDisable(GL_POLYGON_OFFSET_LINE);
@@ -1684,6 +1742,20 @@ static void blend_vertex(const draw_ctx *dc, DWORD i, float *p, float *n) {
 
 /* Reads the value of the vertex input e at p into v (4 floats). The
  * missing values are (0, 0, 0, 1). */
+/* Gives the value of a 16-bit float (1 sign bit, 5 exponent bits and 10
+ * fraction bits). */
+static float half_float(uint16_t h) {
+  int e = (h >> 10) & 0x1F;
+  float m = (float)(h & 0x3FF), v;
+  if (e == 0)
+    v = ldexpf(m, -24); /* a denormal */
+  else if (e == 31)
+    v = m ? NAN : INFINITY;
+  else
+    v = ldexpf(m + 1024.0f, e - 25);
+  return (h & 0x8000) ? -v : v;
+}
+
 static void read_input(const d3dc_elem *e, const BYTE *p, float *v) {
   int j;
   v[0] = v[1] = v[2] = 0.0f;
@@ -1705,6 +1777,25 @@ static void read_input(const d3dc_elem *e, const BYTE *p, float *v) {
   case 8: /* UBYTE4N (Direct3D 9) */
     for (j = 0; j < 4; j++)
       v[j] = e->type == 5 ? (float)p[j] : p[j] / 255.0f;
+    break;
+  case 13: /* UDEC3: 3 x 10 bits, unsigned */
+  case 14: { /* DEC3N: 3 x 10 bits, signed and normalized */
+    uint32_t w;
+    memcpy(&w, p, 4);
+    for (j = 0; j < 3; j++) {
+      uint32_t b = (w >> (10 * j)) & 0x3FF;
+      v[j] = e->type == 13 ? (float)b : (float)((int32_t)(b << 22) >> 22) / 511.0f;
+    }
+    v[3] = 1.0f;
+    break;
+  }
+  case 15: /* FLOAT16_2 */
+  case 16: /* FLOAT16_4 */
+    for (j = 0; j < (e->type == 15 ? 2 : 4); j++) {
+      uint16_t h;
+      memcpy(&h, p + 2 * j, 2);
+      v[j] = half_float(h);
+    }
     break;
   default: { /* SHORT2, SHORT4, and the normalized shorts of Direct3D 9 */
     int t = e->type, n = (t == 6 || t == 9 || t == 11) ? 2 : 4;
@@ -2651,7 +2742,7 @@ HRESULT d3d_device_set_tss(d3d_device *dev, DWORD stage, DWORD t, DWORD v) {
 /* Gives D3DERR_UNSUPPORTEDCOLORARG (or the alpha error, when alpha is
  * 1) when softgfx cannot give the argument a to a stage. */
 static HRESULT check_arg(DWORD a, int alpha) {
-  if ((a & D3DTA_SELECTMASK) > D3DTA_TFACTOR ||
+  if (((a & D3DTA_SELECTMASK) > D3DTA_TFACTOR && (a & D3DTA_SELECTMASK) != SGFX_TA_CONSTANT) ||
       (a & ~(DWORD)(D3DTA_SELECTMASK | D3DTA_COMPLEMENT | D3DTA_ALPHAREPLICATE)))
     return alpha ? D3DERR_UNSUPPORTEDALPHAARG : D3DERR_UNSUPPORTEDCOLORARG;
   return D3D_OK;

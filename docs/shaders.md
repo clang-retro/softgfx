@@ -9,8 +9,9 @@ program of [softgl](https://github.com/clang-retro/softgl):
 
 softgl reads the program text and runs it in its interpreter. The code
 is in `src/d3d/shader.c`. Its interface is in `src/d3d/d3dcore.h`
-("Shaders"). Direct3D 8 uses it now. Direct3D 9 will use it for
-shader model 1.
+("Shaders"). Direct3D 8 and Direct3D 9 use it. In Direct3D 9, the
+`dcl` instructions of a vertex shader connect the usages of the vertex
+declaration to the input registers.
 
 ## How a shader goes to softgl
 
