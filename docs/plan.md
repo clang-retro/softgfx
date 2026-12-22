@@ -251,6 +251,15 @@ Part 2: the effects of DirectSound 8 (`SetFX`). Part 2 is done.
 
 DirectPlay 8.
 
+Part 1: `dplay8.h`, `dpaddr.h`, `IDirectPlay8Address` and
+`IDirectPlay8AddressIP`. Part 1 is done.
+
+Part 2: `IDirectPlay8Peer`, `IDirectPlay8Client`, `IDirectPlay8Server`
+and `IDirectPlay8ThreadPool` on the DirectPlay 4 engine. Part 2 is done.
+Refer to [directplay8.md](directplay8.md).
+
+Part 3: the lobby of DirectPlay 8 (`dplobby8.h`).
+
 ## Milestone 13
 
 Shader models 2 and 3 of Direct3D 9 with the GLSL of softgl.

@@ -29,8 +29,8 @@ The A interfaces use ANSI strings. The other interfaces use Unicode
 strings. softgfx keeps 8-bit strings: a Unicode character above 255
 becomes `?`.
 
-DirectX 7 has no new DirectPlay interfaces. DirectX 8 DirectPlay
-(`IDirectPlay8Peer` and the other interfaces) is not in scope.
+DirectX 7 has no new DirectPlay interfaces. Refer to
+[directplay8.md](directplay8.md) for DirectPlay 8 (DirectX 8 and 9).
 
 ## Service providers
 

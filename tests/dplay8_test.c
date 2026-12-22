@@ -10,6 +10,7 @@
 #include "../include/dplay.h"
 #include "../include/dplay8.h"
 #include "../include/dplobby.h"
+#include "dplay/dplay_int.h"
 #include "harness.h"
 
 /* Gives a WCHAR copy of an ASCII string. Each call uses the next of
@@ -193,8 +194,540 @@ static void test_dp4_address(void) {
   IDirectPlay8Address_Release(a);
 }
 
+/* ---- Sessions ---- */
+
+/* The application of the tests. */
+static const GUID test_app = {
+    0x1A2B3C4D, 0x5E6F, 0x4071, {0x82, 0x93, 0xA4, 0xB5, 0xC6, 0xD7, 0xE8, 0xF9}};
+
+/* What the message handler of an object saw, and how it answers. */
+typedef struct rec {
+  int n[32]; /* the number of each message (by its low bits) */
+  DPNID created[8];
+  int ncreated;
+  PVOID create_ctx; /* the context of the last CREATE_PLAYER */
+  PVOID give_ctx;   /* the player context for INDICATE_CONNECT */
+  DPNID group;
+  PVOID group_ctx;
+  char recv[64];
+  DPNID recv_from;
+  PVOID recv_ctx;
+  int keep; /* keep the next receive buffer */
+  DPNHANDLE kept;
+  HRESULT connect_hr;
+  DPNID local;
+  char reply[32];
+  DPNID destroyed;
+  DWORD reason;
+  HRESULT term_hr;
+  char query[32], session[32], appdata[8], response[32];
+  DWORD send_done;
+  int reject;
+} rec;
+
+#define COUNT(r, id) ((r)->n[(id) & 31])
+
+/* Copies a block of bytes into a text buffer (with a 0). */
+static void copy_text(char *dst, size_t cap, const void *src, DWORD n) {
+  if (n >= cap)
+    n = (DWORD)cap - 1;
+  if (n)
+    memcpy(dst, src, n);
+  dst[n] = 0;
+}
+
+/* The message handler of the tests. */
+static HRESULT FAR PASCAL handler(PVOID ctx, DWORD id, PVOID msg) {
+  rec *r = (rec *)ctx;
+  r->n[id & 31]++;
+  switch (id) {
+  case DPN_MSGID_CREATE_PLAYER: {
+    DPNMSG_CREATE_PLAYER *m = (DPNMSG_CREATE_PLAYER *)msg;
+    if (r->ncreated < 8)
+      r->created[r->ncreated++] = m->dpnidPlayer;
+    r->create_ctx = m->pvPlayerContext;
+    break;
+  }
+  case DPN_MSGID_CREATE_GROUP: {
+    DPNMSG_CREATE_GROUP *m = (DPNMSG_CREATE_GROUP *)msg;
+    r->group = m->dpnidGroup;
+    r->group_ctx = m->pvGroupContext;
+    break;
+  }
+  case DPN_MSGID_DESTROY_PLAYER: {
+    DPNMSG_DESTROY_PLAYER *m = (DPNMSG_DESTROY_PLAYER *)msg;
+    r->destroyed = m->dpnidPlayer;
+    r->reason = m->dwReason;
+    break;
+  }
+  case DPN_MSGID_RECEIVE: {
+    DPNMSG_RECEIVE *m = (DPNMSG_RECEIVE *)msg;
+    copy_text(r->recv, sizeof(r->recv), m->pReceiveData, m->dwReceiveDataSize);
+    r->recv_from = m->dpnidSender;
+    r->recv_ctx = m->pvPlayerContext;
+    if (r->keep) {
+      r->keep = 0;
+      r->kept = m->hBufferHandle;
+      return DPNSUCCESS_PENDING;
+    }
+    break;
+  }
+  case DPN_MSGID_CONNECT_COMPLETE: {
+    DPNMSG_CONNECT_COMPLETE *m = (DPNMSG_CONNECT_COMPLETE *)msg;
+    r->connect_hr = m->hResultCode;
+    r->local = m->dpnidLocal;
+    copy_text(r->reply, sizeof(r->reply), m->pvApplicationReplyData, m->dwApplicationReplyDataSize);
+    break;
+  }
+  case DPN_MSGID_INDICATE_CONNECT: {
+    static char welcome[] = "welcome";
+    DPNMSG_INDICATE_CONNECT *m = (DPNMSG_INDICATE_CONNECT *)msg;
+    copy_text(r->query, sizeof(r->query), m->pvUserConnectData, m->dwUserConnectDataSize);
+    m->pvPlayerContext = r->give_ctx;
+    m->pvReplyData = welcome;
+    m->dwReplyDataSize = 7;
+    return r->reject ? DPNERR_GENERIC : DPN_OK;
+  }
+  case DPN_MSGID_ENUM_HOSTS_QUERY: {
+    static char resp[] = "here";
+    DPNMSG_ENUM_HOSTS_QUERY *m = (DPNMSG_ENUM_HOSTS_QUERY *)msg;
+    copy_text(r->query, sizeof(r->query), m->pvReceivedData, m->dwReceivedDataSize);
+    m->pvResponseData = resp;
+    m->dwResponseDataSize = 4;
+    break;
+  }
+  case DPN_MSGID_ENUM_HOSTS_RESPONSE: {
+    DPNMSG_ENUM_HOSTS_RESPONSE *m = (DPNMSG_ENUM_HOSTS_RESPONSE *)msg;
+    const DPN_APPLICATION_DESC *d = m->pApplicationDescription;
+    int i;
+    for (i = 0; d->pwszSessionName && d->pwszSessionName[i] && i < 31; i++)
+      r->session[i] = (char)d->pwszSessionName[i];
+    r->session[i] = 0;
+    copy_text(r->appdata, sizeof(r->appdata), d->pvApplicationReservedData,
+              d->dwApplicationReservedDataSize);
+    copy_text(r->response, sizeof(r->response), m->pvResponseData, m->dwResponseDataSize);
+    break;
+  }
+  case DPN_MSGID_TERMINATE_SESSION:
+    r->term_hr = ((DPNMSG_TERMINATE_SESSION *)msg)->hResultCode;
+    break;
+  case DPN_MSGID_SEND_COMPLETE:
+    r->send_done++;
+    break;
+  default:
+    break;
+  }
+  return DPN_OK;
+}
+
+static IDirectPlay8ThreadPool *pool;
+
+/* Lets the objects work for about ms milliseconds. */
+static void pump(DWORD ms) { IDirectPlay8ThreadPool_DoWork(pool, ms, 0); }
+
+/* Makes a loopback address (the device and the host of the tests). */
+static IDirectPlay8Address *loop_addr(void) {
+  IDirectPlay8Address *a = new_addr();
+  if (a)
+    IDirectPlay8Address_SetSP(a, &CLSID_DP8SP_SGFXLOOPBACK);
+  return a;
+}
+
+/* Fills an application description. */
+static void app_desc(DPN_APPLICATION_DESC *d, DWORD flags, DWORD max) {
+  memset(d, 0, sizeof(*d));
+  d->dwSize = sizeof(*d);
+  d->dwFlags = flags;
+  d->guidApplication = test_app;
+  d->dwMaxPlayers = max;
+  d->pwszSessionName = W("Test session");
+}
+
+/* Sets the name of the local player. */
+static void set_name(IDirectPlay8Peer *p, const char *name) {
+  DPN_PLAYER_INFO info;
+  memset(&info, 0, sizeof(info));
+  info.dwSize = sizeof(info);
+  info.dwInfoFlags = DPNINFO_NAME;
+  info.pwszName = W(name);
+  CHECK(IDirectPlay8Peer_SetPeerInfo(p, &info, NULL, NULL, DPNSETPEERINFO_SYNC) == DPN_OK);
+}
+
+/* Makes and initializes a peer. */
+static IDirectPlay8Peer *new_peer(rec *r) {
+  IDirectPlay8Peer *p = NULL;
+  memset(r, 0, sizeof(*r));
+  CHECK(DirectPlay8Create(&IID_IDirectPlay8Peer, (void **)&p, NULL) == DPN_OK);
+  if (p)
+    CHECK(IDirectPlay8Peer_Initialize(p, r, handler, 0) == DPN_OK);
+  return p;
+}
+
+/* Sends a text from a peer. */
+static HRESULT send_text(IDirectPlay8Peer *p, DPNID to, const char *text, DWORD flags) {
+  DPN_BUFFER_DESC b;
+  DPNHANDLE h = 0;
+  b.dwBufferSize = (DWORD)strlen(text);
+  b.pBufferData = (BYTE *)(void *)text;
+  return IDirectPlay8Peer_SendTo(p, to, &b, 1, 0, NULL, &h, flags);
+}
+
+/* Tests a peer-to-peer session: hosting, enumeration, joining,
+ * messages, groups, information and the end of the session. */
+static void test_peer(void) {
+  rec ra, rb;
+  IDirectPlay8Peer *a = new_peer(&ra), *b = new_peer(&rb);
+  IDirectPlay8Address *dev = loop_addr();
+  DPN_APPLICATION_DESC d;
+  DPN_GROUP_INFO gi;
+  DPNID ida, idb, ids[8];
+  DWORD n, size;
+  BYTE buf[512];
+  int ctx_a, ctx_b, ctx_g;
+  char appdata[] = "app";
+  if (!a || !b || !dev)
+    return;
+
+  /* The providers. */
+  size = 0;
+  CHECK(IDirectPlay8Peer_EnumServiceProviders(a, NULL, NULL, NULL, &size, &n, 0) ==
+        DPNERR_BUFFERTOOSMALL);
+  CHECK(size <= sizeof(buf));
+  CHECK(IDirectPlay8Peer_EnumServiceProviders(a, NULL, NULL, (DPN_SERVICE_PROVIDER_INFO *)buf,
+                                              &size, &n, 0) == DPN_OK);
+  CHECK(n >= 1);
+
+  /* Host. */
+  set_name(a, "host");
+  app_desc(&d, 0, 4);
+  d.pvApplicationReservedData = appdata;
+  d.dwApplicationReservedDataSize = 3;
+  CHECK(IDirectPlay8Peer_Host(a, &d, &dev, 1, NULL, NULL, &ctx_a, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_Host(a, &d, &dev, 1, NULL, NULL, &ctx_a, 0) == DPNERR_HOSTING);
+  pump(0);
+  CHECK(COUNT(&ra, DPN_MSGID_CREATE_PLAYER) == 1 && ra.create_ctx == &ctx_a);
+  ida = ra.created[0];
+
+  /* Enumeration with query and response data. */
+  app_desc(&d, 0, 0);
+  CHECK(IDirectPlay8Peer_EnumHosts(b, &d, NULL, dev, "find", 4, 2, 30, 60, NULL, NULL,
+                                   DPNENUMHOSTS_SYNC) == DPN_OK);
+  CHECK(COUNT(&rb, DPN_MSGID_ENUM_HOSTS_RESPONSE) >= 1);
+  CHECK(!strcmp(ra.query, "find") && !strcmp(rb.session, "Test session"));
+  CHECK(!strcmp(rb.appdata, "app") && !strcmp(rb.response, "here"));
+  CHECK(COUNT(&ra, DPN_MSGID_RETURN_BUFFER) >= 1);
+
+  /* Join with connect data and a reply. */
+  set_name(b, "joiner");
+  ra.give_ctx = &ctx_b;
+  CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, "hello", 5, &ctx_b, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPN_OK);
+  CHECK(rb.connect_hr == DPN_OK && !strcmp(rb.reply, "welcome"));
+  CHECK(!strcmp(ra.query, "hello"));
+  CHECK(COUNT(&rb, DPN_MSGID_CREATE_PLAYER) == 2 && rb.created[0] == ida);
+  idb = rb.local;
+  CHECK(rb.created[1] == idb && rb.create_ctx == &ctx_b);
+  pump(20);
+  CHECK(COUNT(&ra, DPN_MSGID_CREATE_PLAYER) == 2 && ra.created[1] == idb);
+  CHECK(ra.create_ctx == &ctx_b);
+
+  /* Messages, the completion, the loopback and a kept buffer. */
+  CHECK(send_text(b, ida, "to host", DPNSEND_GUARANTEED) == DPNSUCCESS_PENDING);
+  pump(20);
+  CHECK(!strcmp(ra.recv, "to host") && ra.recv_from == idb && ra.recv_ctx == &ctx_b);
+  CHECK(rb.send_done == 1);
+  rb.recv[0] = 0;
+  ra.recv[0] = 0;
+  CHECK(send_text(a, DPNID_ALL_PLAYERS_GROUP, "all", DPNSEND_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(!strcmp(rb.recv, "all") && rb.recv_from == ida && !strcmp(ra.recv, "all"));
+  ra.recv[0] = 0;
+  rb.keep = 1;
+  CHECK(send_text(a, DPNID_ALL_PLAYERS_GROUP, "none", DPNSEND_NOLOOPBACK | DPNSEND_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(ra.recv[0] == 0 && !strcmp(rb.recv, "none") && rb.kept);
+  CHECK(IDirectPlay8Peer_ReturnBuffer(b, rb.kept, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_ReturnBuffer(b, rb.kept, 0) == DPNERR_INVALIDHANDLE);
+  CHECK(send_text(a, 0x7777, "x", DPNSEND_SYNC) == DPNERR_INVALIDPLAYER);
+
+  /* Groups. */
+  memset(&gi, 0, sizeof(gi));
+  gi.dwSize = sizeof(gi);
+  gi.dwInfoFlags = DPNINFO_NAME;
+  gi.pwszName = W("team");
+  CHECK(IDirectPlay8Peer_CreateGroup(a, &gi, &ctx_g, NULL, NULL, DPNCREATEGROUP_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(COUNT(&ra, DPN_MSGID_CREATE_GROUP) == 1 && ra.group_ctx == &ctx_g);
+  CHECK(COUNT(&rb, DPN_MSGID_CREATE_GROUP) == 1 && rb.group == ra.group);
+  CHECK(IDirectPlay8Peer_AddPlayerToGroup(a, ra.group, idb, NULL, NULL, DPNOP_SYNC) == DPN_OK);
+  CHECK(IDirectPlay8Peer_AddPlayerToGroup(a, ra.group, idb, NULL, NULL, DPNOP_SYNC) ==
+        DPNERR_PLAYERALREADYINGROUP);
+  pump(20);
+  CHECK(COUNT(&ra, DPN_MSGID_ADD_PLAYER_TO_GROUP) == 1);
+  CHECK(COUNT(&rb, DPN_MSGID_ADD_PLAYER_TO_GROUP) == 1);
+  n = 8;
+  CHECK(IDirectPlay8Peer_EnumGroupMembers(a, ra.group, ids, &n, 0) == DPN_OK);
+  CHECK(n == 1 && ids[0] == idb);
+  ra.recv[0] = rb.recv[0] = 0;
+  CHECK(send_text(a, ra.group, "group", DPNSEND_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(!strcmp(rb.recv, "group") && ra.recv[0] == 0);
+  size = sizeof(buf);
+  ((DPN_GROUP_INFO *)buf)->dwSize = sizeof(DPN_GROUP_INFO);
+  CHECK(IDirectPlay8Peer_GetGroupInfo(b, ra.group, (DPN_GROUP_INFO *)buf, &size, 0) == DPN_OK);
+  CHECK(weq(((DPN_GROUP_INFO *)buf)->pwszName, "team"));
+  {
+    DPNHANDLE h = 0;
+    CHECK(IDirectPlay8Peer_DestroyGroup(b, ra.group, &ctx_g, &h, 0) == DPNSUCCESS_PENDING);
+    CHECK(h != 0);
+  }
+  pump(20);
+  CHECK(COUNT(&rb, DPN_MSGID_ASYNC_OP_COMPLETE) == 1);
+  CHECK(COUNT(&ra, DPN_MSGID_DESTROY_GROUP) == 1 && COUNT(&rb, DPN_MSGID_DESTROY_GROUP) == 1);
+  n = 8;
+  CHECK(IDirectPlay8Peer_EnumPlayersAndGroups(a, ids, &n, DPNENUM_PLAYERS | DPNENUM_GROUPS) ==
+        DPN_OK);
+  CHECK(n == 2);
+
+  /* Player information and the application description. */
+  size = sizeof(buf);
+  ((DPN_PLAYER_INFO *)buf)->dwSize = sizeof(DPN_PLAYER_INFO);
+  CHECK(IDirectPlay8Peer_GetPeerInfo(b, ida, (DPN_PLAYER_INFO *)buf, &size, 0) == DPN_OK);
+  CHECK(weq(((DPN_PLAYER_INFO *)buf)->pwszName, "host"));
+  CHECK(((DPN_PLAYER_INFO *)buf)->dwPlayerFlags == DPNPLAYER_HOST);
+  set_name(b, "renamed");
+  pump(20);
+  CHECK(COUNT(&ra, DPN_MSGID_PEER_INFO) == 1);
+  size = sizeof(buf);
+  ((DPN_PLAYER_INFO *)buf)->dwSize = sizeof(DPN_PLAYER_INFO);
+  CHECK(IDirectPlay8Peer_GetPeerInfo(a, idb, (DPN_PLAYER_INFO *)buf, &size, 0) == DPN_OK);
+  CHECK(weq(((DPN_PLAYER_INFO *)buf)->pwszName, "renamed"));
+  size = sizeof(buf);
+  ((DPN_APPLICATION_DESC *)buf)->dwSize = sizeof(DPN_APPLICATION_DESC);
+  CHECK(IDirectPlay8Peer_GetApplicationDesc(b, (DPN_APPLICATION_DESC *)buf, &size, 0) == DPN_OK);
+  CHECK(((DPN_APPLICATION_DESC *)buf)->dwCurrentPlayers == 2);
+  CHECK(weq(((DPN_APPLICATION_DESC *)buf)->pwszSessionName, "Test session"));
+  app_desc(&d, 0, 8);
+  d.pwszSessionName = W("New name");
+  CHECK(IDirectPlay8Peer_SetApplicationDesc(b, &d, 0) == DPNERR_NOTHOST);
+  CHECK(IDirectPlay8Peer_SetApplicationDesc(a, &d, 0) == DPN_OK);
+  pump(20);
+  CHECK(COUNT(&rb, DPN_MSGID_APPLICATION_DESC) == 1);
+  {
+    PVOID c = NULL;
+    CHECK(IDirectPlay8Peer_GetPlayerContext(a, idb, &c, 0) == DPN_OK && c == &ctx_b);
+  }
+
+  /* The host destroys the peer. */
+  CHECK(IDirectPlay8Peer_DestroyPeer(b, ida, NULL, 0, 0) == DPNERR_NOTHOST);
+  CHECK(IDirectPlay8Peer_DestroyPeer(a, idb, NULL, 0, 0) == DPN_OK);
+  pump(50);
+  CHECK(ra.destroyed == idb && ra.reason == DPNDESTROYPLAYERREASON_HOSTDESTROYEDPLAYER);
+  CHECK(rb.term_hr == DPNERR_HOSTTERMINATEDSESSION);
+  CHECK(send_text(b, ida, "late", DPNSEND_SYNC) == DPNERR_CONNECTIONLOST);
+  CHECK(IDirectPlay8Peer_Close(b, 0) == DPN_OK);
+
+  /* Join again, then leave with Close. */
+  CHECK(IDirectPlay8Peer_Initialize(b, &rb, handler, 0) == DPN_OK);
+  app_desc(&d, 0, 0);
+  CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPN_OK);
+  pump(20);
+  idb = rb.local;
+  rb.n[DPN_MSGID_DESTROY_PLAYER & 31] = 0;
+  CHECK(IDirectPlay8Peer_Close(b, 0) == DPN_OK);
+  CHECK(COUNT(&rb, DPN_MSGID_DESTROY_PLAYER) == 2);
+  pump(50);
+  CHECK(ra.destroyed == idb && ra.reason == DPNDESTROYPLAYERREASON_NORMAL);
+
+  CHECK(IDirectPlay8Peer_Close(a, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_Close(a, 0) == DPNERR_UNINITIALIZED);
+  IDirectPlay8Address_Release(dev);
+  CHECK(IDirectPlay8Peer_Release(a) == 0);
+  CHECK(IDirectPlay8Peer_Release(b) == 0);
+}
+
+/* Tests the refusals of a join: the handler, the password and a full
+ * session. */
+static void test_refuse(void) {
+  rec ra, rb;
+  IDirectPlay8Peer *a = new_peer(&ra), *b = new_peer(&rb);
+  IDirectPlay8Address *dev = loop_addr();
+  DPN_APPLICATION_DESC d;
+  if (!a || !b || !dev)
+    return;
+  app_desc(&d, DPNSESSION_REQUIREPASSWORD, 3);
+  d.pwszPassword = W("secret");
+  CHECK(IDirectPlay8Peer_Host(a, &d, &dev, 1, NULL, NULL, NULL, 0) == DPN_OK);
+  d.pwszPassword = W("wrong");
+  CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPNERR_INVALIDPASSWORD);
+  CHECK(rb.connect_hr == DPNERR_INVALIDPASSWORD);
+  d.pwszPassword = W("secret");
+  ra.reject = 1;
+  CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPNERR_HOSTREJECTEDCONNECTION);
+  CHECK(!strcmp(rb.reply, "welcome"));
+  ra.reject = 0;
+  d.dwMaxPlayers = 1;
+  CHECK(IDirectPlay8Peer_SetApplicationDesc(a, &d, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPNERR_SESSIONFULL);
+  {
+    DPNHANDLE h = 0;
+    d.dwMaxPlayers = 0;
+    CHECK(IDirectPlay8Peer_SetApplicationDesc(a, &d, 0) == DPN_OK);
+    rb.connect_hr = E_FAIL;
+    CHECK(IDirectPlay8Peer_Connect(b, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL, &h, 0) ==
+          DPNSUCCESS_PENDING);
+    pump(20);
+    CHECK(h && rb.connect_hr == DPN_OK);
+  }
+  /* The host ends the session. */
+  CHECK(IDirectPlay8Peer_TerminateSession(b, NULL, 0, 0) == DPNERR_NOTHOST);
+  CHECK(IDirectPlay8Peer_TerminateSession(a, NULL, 0, 0) == DPN_OK);
+  CHECK(ra.term_hr == DPN_OK);
+  pump(50);
+  CHECK(ra.term_hr == DPNERR_HOSTTERMINATEDSESSION && rb.term_hr == DPNERR_HOSTTERMINATEDSESSION);
+  IDirectPlay8Address_Release(dev);
+  CHECK(IDirectPlay8Peer_Release(a) == 0);
+  CHECK(IDirectPlay8Peer_Release(b) == 0);
+}
+
+/* Tests a client and a server. */
+static void test_client_server(void) {
+  rec rs, rc;
+  IDirectPlay8Server *s = NULL;
+  IDirectPlay8Client *c = NULL;
+  IDirectPlay8Address *dev = loop_addr();
+  DPN_APPLICATION_DESC d;
+  DPN_PLAYER_INFO info;
+  DPN_BUFFER_DESC b;
+  BYTE buf[256];
+  DWORD size;
+  DPNID idc;
+  memset(&rs, 0, sizeof(rs));
+  memset(&rc, 0, sizeof(rc));
+  CHECK(DirectPlay8Create(&IID_IDirectPlay8Server, (void **)&s, NULL) == DPN_OK);
+  CHECK(DirectPlay8Create(&IID_IDirectPlay8Client, (void **)&c, NULL) == DPN_OK);
+  if (!s || !c || !dev)
+    return;
+  CHECK(IDirectPlay8Client_QueryInterface(c, &IID_IDirectPlay8Peer, (void **)&b.pBufferData) ==
+        E_NOINTERFACE);
+  CHECK(IDirectPlay8Server_Initialize(s, &rs, handler, 0) == DPN_OK);
+  CHECK(IDirectPlay8Client_Initialize(c, &rc, handler, 0) == DPN_OK);
+  memset(&info, 0, sizeof(info));
+  info.dwSize = sizeof(info);
+  info.dwInfoFlags = DPNINFO_NAME;
+  info.pwszName = W("server");
+  CHECK(IDirectPlay8Server_SetServerInfo(s, &info, NULL, NULL, DPNOP_SYNC) == DPN_OK);
+  app_desc(&d, 0, 0);
+  CHECK(IDirectPlay8Server_Host(s, &d, &dev, 1, NULL, NULL, NULL, 0) == DPNERR_INVALIDPARAM);
+  app_desc(&d, DPNSESSION_CLIENT_SERVER, 0);
+  CHECK(IDirectPlay8Server_Host(s, &d, &dev, 1, NULL, NULL, NULL, 0) == DPN_OK);
+  CHECK(IDirectPlay8Client_Connect(c, &d, dev, NULL, NULL, NULL, NULL, 0, NULL, NULL,
+                                   DPNCONNECT_SYNC) == DPN_OK);
+  CHECK(rc.connect_hr == DPN_OK && COUNT(&rc, DPN_MSGID_CREATE_PLAYER) == 0);
+  idc = rc.local;
+  pump(20);
+  CHECK(COUNT(&rs, DPN_MSGID_CREATE_PLAYER) == 2 && rs.created[1] == idc);
+
+  b.pBufferData = (BYTE *)"up";
+  b.dwBufferSize = 2;
+  CHECK(IDirectPlay8Client_Send(c, &b, 1, 0, NULL, NULL, DPNSEND_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(!strcmp(rs.recv, "up") && rs.recv_from == idc);
+  b.pBufferData = (BYTE *)"down";
+  b.dwBufferSize = 4;
+  CHECK(IDirectPlay8Server_SendTo(s, idc, &b, 1, 0, NULL, NULL, DPNSEND_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(!strcmp(rc.recv, "down"));
+
+  size = sizeof(buf);
+  ((DPN_PLAYER_INFO *)buf)->dwSize = sizeof(DPN_PLAYER_INFO);
+  CHECK(IDirectPlay8Client_GetServerInfo(c, (DPN_PLAYER_INFO *)buf, &size, 0) == DPN_OK);
+  CHECK(weq(((DPN_PLAYER_INFO *)buf)->pwszName, "server"));
+  info.pwszName = W("client");
+  CHECK(IDirectPlay8Client_SetClientInfo(c, &info, NULL, NULL, DPNOP_SYNC) == DPN_OK);
+  info.pwszName = W("server2");
+  CHECK(IDirectPlay8Server_SetServerInfo(s, &info, NULL, NULL, DPNOP_SYNC) == DPN_OK);
+  pump(20);
+  CHECK(COUNT(&rs, DPN_MSGID_CLIENT_INFO) == 1 && COUNT(&rc, DPN_MSGID_SERVER_INFO) == 1);
+  size = sizeof(buf);
+  ((DPN_PLAYER_INFO *)buf)->dwSize = sizeof(DPN_PLAYER_INFO);
+  CHECK(IDirectPlay8Server_GetClientInfo(s, idc, (DPN_PLAYER_INFO *)buf, &size, 0) == DPN_OK);
+  CHECK(weq(((DPN_PLAYER_INFO *)buf)->pwszName, "client"));
+
+  CHECK(IDirectPlay8Server_Close(s, 0) == DPN_OK);
+  pump(50);
+  CHECK(rc.term_hr == DPNERR_HOSTTERMINATEDSESSION);
+  CHECK(IDirectPlay8Client_Close(c, 0) == DPN_OK);
+  IDirectPlay8Address_Release(dev);
+  CHECK(IDirectPlay8Server_Release(s) == 0);
+  CHECK(IDirectPlay8Client_Release(c) == 0);
+}
+
+/* Tests a peer session over TCP/IP (UDP on 127.0.0.1). */
+static void test_tcpip(void) {
+  rec ra, rb;
+  IDirectPlay8Peer *a, *b;
+  IDirectPlay8Address *dev, *host;
+  DPN_APPLICATION_DESC d;
+  dp_sp sp;
+  memset(&sp, 0, sizeof(sp));
+  sp.ops = dp_sp_find(&DPSPGUID_TCPIP);
+  if (!sp.ops || sp.ops->open(&sp, 0) != DP_OK) {
+    printf("dplay8: TCP/IP is not available, test skipped\n");
+    return;
+  }
+  sp.ops->close(&sp);
+  a = new_peer(&ra);
+  b = new_peer(&rb);
+  dev = new_addr();
+  host = new_addr();
+  if (!a || !b || !dev || !host)
+    return;
+  CHECK(IDirectPlay8Address_BuildFromURLA(dev, "x-directplay:/provider=IP;port=23471") == DPN_OK);
+  CHECK(IDirectPlay8Address_BuildFromURLA(
+            host, "x-directplay:/provider=IP;hostname=127.0.0.1;port=23471") == DPN_OK);
+  app_desc(&d, 0, 0);
+  CHECK(IDirectPlay8Peer_Host(a, &d, &dev, 1, NULL, NULL, NULL, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_Connect(b, &d, host, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL,
+                                 DPNCONNECT_SYNC) == DPN_OK);
+  CHECK(send_text(b, ra.created[0], "udp", DPNSEND_GUARANTEED | DPNSEND_SYNC) == DPN_OK);
+  pump(50);
+  CHECK(!strcmp(ra.recv, "udp"));
+  {
+    IDirectPlay8Address *pa = NULL;
+    char url[128];
+    DWORD n = sizeof(url);
+    CHECK(IDirectPlay8Peer_GetPeerAddress(b, ra.created[0], &pa, 0) == DPN_OK);
+    if (pa) {
+      CHECK(IDirectPlay8Address_GetURLA(pa, url, &n) == DPN_OK);
+      CHECK(strstr(url, "hostname=127.0.0.1;port=23471") != NULL);
+      IDirectPlay8Address_Release(pa);
+    }
+  }
+  CHECK(IDirectPlay8Peer_Close(b, 0) == DPN_OK);
+  CHECK(IDirectPlay8Peer_Close(a, 0) == DPN_OK);
+  IDirectPlay8Address_Release(dev);
+  IDirectPlay8Address_Release(host);
+  IDirectPlay8Peer_Release(a);
+  IDirectPlay8Peer_Release(b);
+}
+
 int main(void) {
   test_address();
   test_dp4_address();
+  CHECK(DirectPlay8Create(&IID_IDirectPlay8ThreadPool, (void **)&pool, NULL) == DPN_OK);
+  if (pool) {
+    CHECK(IDirectPlay8ThreadPool_Initialize(pool, NULL, handler, 0) == DPN_OK);
+    test_peer();
+    test_refuse();
+    test_client_server();
+    test_tcpip();
+    CHECK(IDirectPlay8ThreadPool_Close(pool, 0) == DPN_OK);
+    CHECK(IDirectPlay8ThreadPool_Release(pool) == 0);
+  }
   return DONE("dplay8");
 }

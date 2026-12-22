@@ -94,6 +94,8 @@ void dp_sys_post_to(dp_object *dp, const dp_sys *s, DPID player) {
   c->text = scopy(&p, s->text);
   c->desc.name = scopy(&p, s->desc.name);
   c->desc.password = scopy(&p, s->desc.password);
+  c->desc.appdata = NULL; /* DirectPlay 8 reads it from the session */
+  c->desc.appsize = 0;
   c->data = bcopy_(&p, s->data, s->size);
   c->size = c->data ? s->size : 0;
   c->data2 = bcopy_(&p, s->data2, s->size2);

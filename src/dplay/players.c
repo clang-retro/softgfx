@@ -250,7 +250,8 @@ HRESULT dp_op_check(dp_object *dp, dp_op *op, DWORD origin) {
   case DP_OP_SETNAME:
     if (!e || e->group != op->group)
       return op->group ? DPERR_INVALIDGROUP : DPERR_INVALIDPLAYER;
-    if (e->peer != origin)
+    if (e->peer != origin &&
+        !((op->flags & DP_OPF_DP8) && (e->group || origin == DP_HOST_PEER)))
       return DPERR_ACCESSDENIED;
     return DP_OK;
   case DP_OP_ADDMEMBER:
@@ -287,7 +288,7 @@ HRESULT dp_op_check(dp_object *dp, dp_op *op, DWORD origin) {
 
 /* Destroys a player or a group and makes the system messages. A group
  * takes its subgroups with it. */
-static void destroy(dp_object *dp, DPID id, int notify) {
+static void destroy(dp_object *dp, DPID id, int notify, DWORD reason) {
   dp_ent *e = dp_ent_find(dp, id), **pp;
   dp_lnk *l;
   dp_sys s;
@@ -301,7 +302,7 @@ static void destroy(dp_object *dp, DPID id, int notify) {
           break;
       if (!c)
         break;
-      destroy(dp, c->id, notify);
+      destroy(dp, c->id, notify, reason);
     }
   }
   /* Remove the links of the player or the group. */
@@ -333,10 +334,15 @@ static void destroy(dp_object *dp, DPID id, int notify) {
     s.lname = e->lname;
     s.parent = e->parent;
     s.flags = e->flags;
+    s.value = reason;
     dp_sys_post(dp, &s);
   }
-  if (!e->group)
+  if (!e->group) {
     dp_queue_drop(dp, id);
+    /* DirectPlay 8 must know that the host destroyed its player. */
+    if (notify && dp->owner && dp_is_local(dp, e))
+      dp_sys_post_to(dp, &s, 0);
+  }
   for (pp = &dp->ents; *pp; pp = &(*pp)->next)
     if (*pp == e) {
       *pp = e->next;
@@ -361,7 +367,7 @@ void dp_op_apply(dp_object *dp, const dp_op *op, DWORD origin) {
       return;
     e->id = op->id;
     e->group = op->group;
-    e->flags = op->flags & (op->group ? (DWORD)(DPGROUP_STAGINGAREA | DPGROUP_HIDDEN)
+    e->flags = op->flags & (op->group ? (DWORD)(DPGROUP_STAGINGAREA | DPGROUP_HIDDEN | DP_GROUP_DP8)
                                       : (DWORD)(DPPLAYER_SERVERPLAYER | DPPLAYER_SPECTATOR));
     e->peer = origin;
     e->parent = op->group ? op->parent : 0;
@@ -388,7 +394,7 @@ void dp_op_apply(dp_object *dp, const dp_op *op, DWORD origin) {
     break;
   }
   case DP_OP_DESTROY:
-    destroy(dp, op->id, notify);
+    destroy(dp, op->id, notify, op->flags & DP_REASON_MASK);
     break;
   case DP_OP_ADDMEMBER:
   case DP_OP_DELMEMBER:

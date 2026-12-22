@@ -292,7 +292,10 @@ unsigned char *dp_strout(unsigned char *p, const char *s, int wide) {
 void dp_desc_free(dp_desc *d) {
   free(d->name);
   free(d->password);
+  free(d->appdata);
   d->name = d->password = NULL;
+  d->appdata = NULL;
+  d->appsize = 0;
 }
 
 /* Copies a session description of the caller (the strings too). */
@@ -306,6 +309,8 @@ void dp_desc_in(dp_desc *d, const DPSESSIONDESC2 *sd, int wide) {
     d->user[i] = (&sd->dwUser1)[i];
   d->name = dp_strin(sd->SGFX_U1 lpszSessionNameA, wide);
   d->password = dp_strin(sd->SGFX_U2 lpszPasswordA, wide);
+  d->appdata = NULL;
+  d->appsize = 0;
   if (d->password && !d->password[0]) {
     free(d->password);
     d->password = NULL;
@@ -317,6 +322,15 @@ void dp_desc_copy(dp_desc *to, const dp_desc *from) {
   *to = *from;
   to->name = dp_strdup(from->name);
   to->password = dp_strdup(from->password);
+  to->appdata = NULL;
+  to->appsize = 0;
+  if (from->appsize) {
+    to->appdata = (unsigned char *)malloc(from->appsize);
+    if (to->appdata) {
+      memcpy(to->appdata, from->appdata, from->appsize);
+      to->appsize = from->appsize;
+    }
+  }
 }
 
 /* Gives the bytes of a DPSESSIONDESC2 with its strings. */
@@ -359,6 +373,7 @@ void dp_desc_put(dp_wr *w, const dp_desc *d) {
     dp_put32(w, d->user[i]);
   dp_putstr(w, d->name);
   dp_putstr(w, d->password);
+  dp_putblob(w, d->appdata, d->appsize);
 }
 
 /* Reads a session description of dp_desc_put. The strings point into
@@ -373,6 +388,9 @@ void dp_desc_get(dp_rd *r, dp_desc *d) {
     d->user[i] = dp_get32(r);
   d->name = (char *)dp_getstr(r);
   d->password = (char *)dp_getstr(r);
+  d->appdata = (unsigned char *)dp_getblob(r, &d->appsize);
+  if (!d->appsize)
+    d->appdata = NULL;
 }
 
 /* The lock. */
@@ -402,6 +420,7 @@ static DWORD WINAPI dp_thread(LPVOID arg) {
 #endif
 
 static int dp_in_pump;
+void (*dp_after_pump)(void);
 
 /* Receives and sends for all the objects. */
 void dp_pump_all(void) {
@@ -412,6 +431,8 @@ void dp_pump_all(void) {
   for (dp = dp_objects; dp; dp = dp->next)
     dp_pump(dp);
   dp_in_pump = 0;
+  if (dp_after_pump)
+    dp_after_pump();
 }
 
 /* Locks the state and receives the waiting datagrams. */
@@ -452,7 +473,7 @@ static int dp_wide_of(void *iface) {
 }
 
 /* Destroys an object. */
-static void dp_destroy(dp_object *dp) {
+void dp_object_free(dp_object *dp) {
   dp_object **pp;
   dp_close(dp);
   dp_sp_close(dp);
@@ -460,6 +481,9 @@ static void dp_destroy(dp_object *dp) {
   dp_list_free(dp);
   free(dp->v1_sessions);
   free(dp->enum_password);
+  dp_wr_free(&dp->join_data);
+  dp_wr_free(&dp->join_reply);
+  dp_wr_free(&dp->enum_data);
   for (pp = &dp_objects; *pp; pp = &(*pp)->next)
     if (*pp == dp) {
       *pp = dp->next;
@@ -505,7 +529,7 @@ static ULONG dp_release(dp_object *dp) {
   dp_enter();
   r = --dp->ref;
   if (!r)
-    dp_destroy(dp);
+    dp_object_free(dp);
   dp_leave(DP_OK);
   return r;
 }
@@ -1041,14 +1065,6 @@ static HRESULT STDMETHODCALLTYPE dp_EnumPlayers(IDirectPlay4 *This, LPGUID insta
   return dp_leave(dpm_enum(dp_of(This), dp_wide_of(This), 0, 0, instance, cb, ctx, flags));
 }
 
-/* The functions of session.c for EnumSessions, Open, GetSessionDesc
- * and SetSessionDesc. */
-HRESULT dps_enum_sessions(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD timeout,
-                          LPDPENUMSESSIONSCALLBACK2 cb, LPVOID ctx, DWORD flags);
-HRESULT dps_open(dp_object *dp, int wide, LPCDPSESSIONDESC2 sd, DWORD flags);
-HRESULT dps_get_desc(dp_object *dp, int wide, LPVOID data, LPDWORD size);
-HRESULT dps_set_desc(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD flags);
-HRESULT dps_start(dp_object *dp, DWORD flags, DPID group);
 
 /* EnumSessions: finds the sessions of the service provider. */
 static HRESULT STDMETHODCALLTYPE dp_EnumSessions(IDirectPlay4 *This, LPDPSESSIONDESC2 sd,
@@ -1565,23 +1581,11 @@ const IDirectPlay4Vtbl dp_vtbl = {
     dp_CancelPriority,
 };
 
-/* Makes a DirectPlay object. */
-HRESULT WINAPI DirectPlayCreate(LPGUID sp, LPDIRECTPLAY FAR *out, IUnknown FAR *outer) {
-  dp_object *dp;
-  const dp_sp_ops *ops = NULL;
-  if (!out)
-    return DPERR_INVALIDPARAMS;
-  *out = NULL;
-  if (outer)
-    return CLASS_E_NOAGGREGATION;
-  if (sp && !dp_guid_equal(sp, &dp_guid_null)) {
-    ops = dp_sp_find(sp);
-    if (!ops)
-      return DPERR_UNAVAILABLE;
-  }
-  dp = (dp_object *)calloc(1, sizeof(*dp));
+/* Makes a session object with one reference and the provider ops. */
+dp_object *dp_object_new(const dp_sp_ops *ops) {
+  dp_object *dp = (dp_object *)calloc(1, sizeof(*dp));
   if (!dp)
-    return DPERR_OUTOFMEMORY;
+    return NULL;
   dp->i1.iface.lpVtbl = (void *)&dp_vtbl1; /* const in some headers only */
   dp->i1.dp = dp;
   dp->ia.iface.lpVtbl = (void *)&dp_vtbl; /* const in some headers only */
@@ -1607,6 +1611,26 @@ HRESULT WINAPI DirectPlayCreate(LPGUID sp, LPDIRECTPLAY FAR *out, IUnknown FAR *
   }
 #endif
   dp_leave(DP_OK);
+  return dp;
+}
+
+/* Makes a DirectPlay object. */
+HRESULT WINAPI DirectPlayCreate(LPGUID sp, LPDIRECTPLAY FAR *out, IUnknown FAR *outer) {
+  dp_object *dp;
+  const dp_sp_ops *ops = NULL;
+  if (!out)
+    return DPERR_INVALIDPARAMS;
+  *out = NULL;
+  if (outer)
+    return CLASS_E_NOAGGREGATION;
+  if (sp && !dp_guid_equal(sp, &dp_guid_null)) {
+    ops = dp_sp_find(sp);
+    if (!ops)
+      return DPERR_UNAVAILABLE;
+  }
+  dp = dp_object_new(ops);
+  if (!dp)
+    return DPERR_OUTOFMEMORY;
   *out = &dp->i1.iface;
   return DP_OK;
 }

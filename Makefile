@@ -103,7 +103,8 @@ D2D_SRCS := src/d2d/math.c src/d2d/path.c src/d2d/raster.c src/d2d/stroke.c src/
   src/wic/wicbmp.c src/wic/wicdecode.c src/wic/wicfactory.c src/wic/wicguids.c
 DPLAY_SRCS := src/dplay/dplay.c src/dplay/session.c src/dplay/players.c src/dplay/msg.c \
   src/dplay/link.c src/dplay/sp_loop.c src/dplay/sp_udp.c src/dplay/ipnet.c src/dplay/pktdrv.c \
-  src/dplay/lobby.c src/dplay/guids.c src/dplay/dp8addr.c
+  src/dplay/lobby.c src/dplay/guids.c src/dplay/dp8addr.c src/dplay/dp8.c \
+  src/dplay/dp8if.c
 
 # The system libraries of a DirectPlay program.
 DPLAY_LIBS ?=

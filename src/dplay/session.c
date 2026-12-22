@@ -40,12 +40,13 @@ void dp_found_free(dp_object *dp) {
     dp_found *f = dp->found;
     dp->found = f->next;
     dp_desc_free(&f->desc);
+    free(f->reply);
     free(f);
   }
 }
 
 /* Sends the enumeration requests. */
-static void enum_send(dp_object *dp) {
+void dp_enum_send(dp_object *dp) {
   dp_addr to[8];
   dp_wr w;
   int n, i;
@@ -53,6 +54,7 @@ static void enum_send(dp_object *dp) {
   dp_putguid(&w, &dp->enum_app);
   dp_put32(&w, dp->enum_flags);
   dp_putstr(&w, dp->enum_password);
+  dp_putblob(&w, dp->enum_data.p, dp->enum_data.len);
   n = dp->sp.ops->enum_targets(&dp->sp, to, 8);
   for (i = 0; i < n && !w.err; i++)
     dp_send_raw(dp, &to[i], DP_T_ENUM_REQ, 0, w.p, (int)w.len);
@@ -60,13 +62,31 @@ static void enum_send(dp_object *dp) {
   dp->enum_last = dp_ticks();
 }
 
+/* Answers an enumeration request with optional data. */
+void dp_enum_answer(dp_object *dp, const dp_addr *to, const void *reply, DWORD n) {
+  dp_desc d;
+  dp_wr w;
+  if (dp->state != DP_HOST)
+    return;
+  d = dp->desc;
+  d.password = NULL;
+  memset(&w, 0, sizeof(w));
+  dp_desc_put(&w, &d);
+  dp_put32(&w, dp_player_count(dp));
+  dp_put8(&w, dp->desc.password != NULL);
+  dp_putblob(&w, reply, n);
+  if (!w.err && w.len <= DP_MTU)
+    dp_send_raw(dp, to, DP_T_ENUM_REPLY, 0, w.p, (int)w.len);
+  dp_wr_free(&w);
+}
+
 /* The host answers an enumeration request. */
 static void enum_reply(dp_object *dp, const dp_addr *from, const unsigned char *b, int len) {
   dp_rd r;
   GUID app;
   const char *pw;
-  dp_desc d;
-  dp_wr w;
+  const unsigned char *data;
+  DWORD size;
   r.p = b;
   r.len = (DWORD)len;
   r.pos = 0;
@@ -74,6 +94,7 @@ static void enum_reply(dp_object *dp, const dp_addr *from, const unsigned char *
   dp_getguid(&r, &app);
   dp_get32(&r);
   pw = dp_getstr(&r);
+  data = dp_getblob(&r, &size);
   if (r.err)
     return;
   if (!dp_guid_equal(&app, &dp_guid_null) && !dp_guid_equal(&app, &dp->desc.application))
@@ -82,24 +103,20 @@ static void enum_reply(dp_object *dp, const dp_addr *from, const unsigned char *
   if ((dp->desc.flags & DPSESSION_PRIVATE) && dp->desc.password &&
       (!pw || strcmp(pw, dp->desc.password) != 0))
     return;
-  d = dp->desc;
-  d.password = NULL;
-  memset(&w, 0, sizeof(w));
-  dp_desc_put(&w, &d);
-  dp_put32(&w, dp_player_count(dp));
-  dp_put8(&w, dp->desc.password != NULL);
-  if (!w.err && w.len <= DP_MTU)
-    dp_send_raw(dp, from, DP_T_ENUM_REPLY, 0, w.p, (int)w.len);
-  dp_wr_free(&w);
+  if (dp->on_enum)
+    dp->on_enum(dp, from, data, size);
+  else
+    dp_enum_answer(dp, from, NULL, 0);
 }
 
 /* A client records an enumeration reply. */
 static void enum_record(dp_object *dp, const dp_addr *from, const unsigned char *b, int len) {
   dp_rd r;
   dp_desc d;
-  DWORD cur;
+  DWORD cur, nreply;
   int pw;
   dp_found *f;
+  const unsigned char *reply;
   r.p = b;
   r.len = (DWORD)len;
   r.pos = 0;
@@ -107,6 +124,7 @@ static void enum_record(dp_object *dp, const dp_addr *from, const unsigned char 
   dp_desc_get(&r, &d);
   cur = dp_get32(&r);
   pw = (int)dp_get8(&r);
+  reply = dp_getblob(&r, &nreply);
   if (r.err)
     return;
   for (f = dp->found; f; f = f->next)
@@ -120,12 +138,23 @@ static void enum_record(dp_object *dp, const dp_addr *from, const unsigned char 
     dp->found = f;
   } else {
     dp_desc_free(&f->desc);
+    free(f->reply);
+    f->reply = NULL;
+    f->nreply = 0;
   }
   dp_desc_copy(&f->desc, &d);
   f->addr = *from;
   f->current = cur;
   f->has_password = pw;
   f->seen = dp_ticks();
+  f->rtt = f->seen - dp->enum_last;
+  if (nreply) {
+    f->reply = (unsigned char *)malloc(nreply);
+    if (f->reply) {
+      memcpy(f->reply, reply, nreply);
+      f->nreply = nreply;
+    }
+  }
 }
 
 /* Releases the list of a remote session. */
@@ -340,13 +369,14 @@ static dp_peer *find_peer(dp_object *dp, const dp_addr *from, DWORD conn) {
 }
 
 /* Makes the client lose the session. */
-static void session_lost(dp_object *dp) {
+static void session_lost(dp_object *dp, int bye) {
   dp_sys s;
   if (dp->state != DP_CLIENT)
     return;
   dp->state = DP_LOST;
   memset(&s, 0, sizeof(s));
   s.type = DPSYS_SESSIONLOST;
+  s.value = (DWORD)bye; /* 1: the host closed the session */
   dp_sys_post(dp, &s);
 }
 
@@ -355,7 +385,7 @@ static HRESULT host_op(dp_object *dp, dp_op *op, DWORD origin, DWORD opid, dp_pe
 /* Destroys the players of a client that left. The other objects of the
  * session receive DPSYS_DESTROYPLAYERORGROUP. The groups of the client
  * stay. */
-void dp_peer_left(dp_object *dp, DWORD peer) {
+void dp_peer_left(dp_object *dp, DWORD peer, int bye) {
   for (;;) {
     dp_ent *e;
     dp_op op;
@@ -367,6 +397,7 @@ void dp_peer_left(dp_object *dp, DWORD peer) {
     memset(&op, 0, sizeof(op));
     op.code = DP_OP_DESTROY;
     op.id = e->id;
+    op.flags = bye ? DP_REASON_NORMAL : DP_REASON_LOST;
     if (FAILED(host_op(dp, &op, peer, 0, NULL)))
       break;
   }
@@ -383,9 +414,9 @@ static void reap(dp_object *dp) {
     }
     *pp = p->next;
     if (dp->state == DP_HOST && p->joined)
-      dp_peer_left(dp, p->id);
+      dp_peer_left(dp, p->id, p->dead == DP_DEAD_BYE);
     else if (dp->state == DP_CLIENT)
-      session_lost(dp);
+      session_lost(dp, p->dead == DP_DEAD_BYE);
     dp_peer_free(p);
   }
 }
@@ -434,7 +465,7 @@ void dp_pump(dp_object *dp) {
     if (!p)
       continue;
     if (t == DP_T_BYE) {
-      p->dead = 1;
+      p->dead = DP_DEAD_BYE;
       continue;
     }
     dp_peer_input(dp, p, t, body, len);
@@ -444,7 +475,7 @@ void dp_pump(dp_object *dp) {
     dp_peer_timers(dp, p, now);
   reap(dp);
   if (dp->enum_async && dp->state == DP_CLOSED && now - dp->enum_last >= DP_ENUM_RESEND_MS * 3)
-    enum_send(dp);
+    dp_enum_send(dp);
 }
 
 /* Gives 1 when a session passes the filter of EnumSessions. */
@@ -533,7 +564,7 @@ HRESULT dps_enum_sessions(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD ti
     if (!dp->enum_async) {
       dp->enum_async = 1;
       dp_found_free(dp);
-      enum_send(dp);
+      dp_enum_send(dp);
     }
     dp_pump(dp);
     if (enum_report(dp, wide, cb, ctx, flags))
@@ -550,7 +581,7 @@ HRESULT dps_enum_sessions(dp_object *dp, int wide, LPDPSESSIONDESC2 sd, DWORD ti
       if (now - start >= timeout)
         break;
       if (!last || now - last >= DP_ENUM_RESEND_MS) {
-        enum_send(dp);
+        dp_enum_send(dp);
         last = now ? now : 1;
       }
       dp_pump_all();
@@ -651,7 +682,9 @@ HRESULT dps_open(dp_object *dp, int wide, LPCDPSESSIONDESC2 sd, DWORD flags) {
     memset(&w, 0, sizeof(w));
     dp_put8(&w, DP_M_JOIN_REQ);
     dp_putstr(&w, pw);
+    dp_putblob(&w, dp->join_data.p, dp->join_data.len);
     free(pw);
+    dp_wr_free(&dp->join_reply);
     send_msg(dp, p, &w, 1);
     wait_for(dp, &dp->join_state, DP_CLIENT, DP_JOIN_TIMEOUT_MS);
     if (dp->join_state == 1 && dp->state == DP_CLIENT) {
@@ -809,6 +842,38 @@ HRESULT dp_route(dp_object *dp, int chat, DPID from, DPID to, DWORD flags, const
   return DP_OK;
 }
 
+/* Accepts or refuses the join request of the peer with the
+ * connection ID conn. */
+DWORD dp_join_answer(dp_object *dp, DWORD conn, HRESULT hr, const void *reply, DWORD n) {
+  dp_peer *p;
+  dp_wr w;
+  for (p = dp->peers; p; p = p->next)
+    if (p->conn == conn && !p->dead && !p->joined)
+      break;
+  if (!p || dp->state != DP_HOST)
+    return 0;
+  memset(&w, 0, sizeof(w));
+  if (FAILED(hr)) {
+    dp_put8(&w, DP_M_JOIN_NAK);
+    dp_putblob(&w, reply, n);
+    dp_put32(&w, (DWORD)hr);
+    send_msg(dp, p, &w, 1);
+    return 0;
+  }
+  p->id = dp->next_peer++;
+  p->joined = 1;
+  dp_put8(&w, DP_M_JOIN_ACK);
+  dp_putblob(&w, reply, n);
+  dp_put32(&w, p->id);
+  dp_desc_put(&w, &dp->desc);
+  dp_state_put(&w, dp);
+  if (send_msg(dp, p, &w, 1)) {
+    p->dead = 1;
+    return 0;
+  }
+  return p->id;
+}
+
 /* Handles one complete message of a peer. */
 void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD len) {
   dp_rd r;
@@ -819,31 +884,24 @@ void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD l
   r.err = 0;
   type = dp_get8(&r);
   if (dp->state == DP_HOST) {
-    if (type == DP_M_JOIN_REQ && !p->joined) {
+    if (type == DP_M_JOIN_REQ && !p->joined && !p->asked) {
       const char *pw = dp_getstr(&r);
+      const unsigned char *data;
+      DWORD size;
       HRESULT hr = DP_OK;
-      dp_wr w;
+      data = dp_getblob(&r, &size);
       if (r.err)
         return;
       if (dp->desc.flags & DPSESSION_JOINDISABLED)
         hr = DPERR_NONEWPLAYERS;
       else if (dp->desc.password && (!pw || strcmp(pw, dp->desc.password) != 0))
         hr = DPERR_INVALIDPASSWORD;
-      memset(&w, 0, sizeof(w));
-      if (FAILED(hr)) {
-        dp_put8(&w, DP_M_JOIN_NAK);
-        dp_put32(&w, (DWORD)hr);
-        send_msg(dp, p, &w, 1);
-        return;
+      if (SUCCEEDED(hr) && dp->on_join) {
+        p->asked = 1;
+        dp->on_join(dp, p, data, size);
+      } else {
+        dp_join_answer(dp, p->conn, hr, NULL, 0);
       }
-      p->id = dp->next_peer++;
-      p->joined = 1;
-      dp_put8(&w, DP_M_JOIN_ACK);
-      dp_put32(&w, p->id);
-      dp_desc_put(&w, &dp->desc);
-      dp_state_put(&w, dp);
-      if (send_msg(dp, p, &w, 1))
-        p->dead = 1;
     } else if (type == DP_M_OP && p->joined) {
       DWORD opid = dp_get32(&r);
       dp_op op;
@@ -866,16 +924,24 @@ void dp_session_msg(dp_object *dp, dp_peer *p, const unsigned char *msg, DWORD l
     return;
   if (type == DP_M_JOIN_ACK && dp->join_state == 0) {
     dp_desc d;
+    const unsigned char *reply;
+    DWORD n;
+    reply = dp_getblob(&r, &n);
     dp->my_peer = dp_get32(&r);
     dp_desc_get(&r, &d);
     if (r.err)
       return;
     dp_desc_copy(&dp->desc, &d);
     dp_state_get(&r, dp);
+    dp_putbytes(&dp->join_reply, reply, n);
     dp->join_state = r.err ? -1 : 1;
     dp->join_hr = DPERR_GENERIC;
   } else if (type == DP_M_JOIN_NAK && dp->join_state == 0) {
+    const unsigned char *reply;
+    DWORD n;
+    reply = dp_getblob(&r, &n);
     dp->join_hr = (HRESULT)dp_get32(&r);
+    dp_putbytes(&dp->join_reply, reply, n);
     dp->join_state = -1;
   } else if (type == DP_M_EVENT && dp->join_state == 1) {
     DWORD origin = dp_get32(&r), opid = dp_get32(&r);
