@@ -108,6 +108,8 @@ typedef struct dp8_obj {
   PVOID enum_ctx;
   DWORD enum_left, enum_retry, enum_timeout;
   unsigned long enum_last;
+  struct IDirectPlay8LobbiedApplication FAR *lobby; /* RegisterLobby */
+  DPNHANDLE lobby_conn;
 } dp8_obj;
 
 /* Makes an object of a kind with one reference. */
@@ -146,6 +148,8 @@ HRESULT dp8_get_info(dp8_obj *o, DPNID player, DPN_PLAYER_INFO *info, LPDWORD si
 HRESULT dp8_get_address(dp8_obj *o, DPNID player, IDirectPlay8Address **addr);
 HRESULT dp8_local_addresses(dp8_obj *o, IDirectPlay8Address **addrs, LPDWORD count);
 HRESULT dp8_close(dp8_obj *o, DWORD flags);
+HRESULT dp8_register_lobby(dp8_obj *o, DPNHANDLE h, struct IDirectPlay8LobbiedApplication *lobby,
+                           DWORD flags);
 HRESULT dp8_enum_hosts(dp8_obj *o, const DPN_APPLICATION_DESC *desc, IDirectPlay8Address *host,
                        IDirectPlay8Address *device, PVOID data, DWORD size, DWORD count,
                        DWORD retry, DWORD timeout, PVOID ctx, PDPNHANDLE handle, DWORD flags);

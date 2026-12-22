@@ -28,3 +28,4 @@
 #include "../../include/dplobby.h"
 #include "../../include/dpaddr.h"
 #include "../../include/dplay8.h"
+#include "../../include/dplobby8.h"

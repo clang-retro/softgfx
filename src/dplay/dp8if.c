@@ -82,8 +82,7 @@ static HRESULT obj_qi(dp8_obj *o, REFIID iid, LPVOID FAR *out) {
   }                                                                                                \
   M(HRESULT, P, RegisterLobby)                                                                     \
   (I FAR * This, DPNHANDLE h, struct IDirectPlay8LobbiedApplication FAR * lobby, DWORD flags) {    \
-    (void)This, (void)h, (void)lobby, (void)flags;                                                 \
-    return DPNERR_UNSUPPORTED;                                                                     \
+    return dp8_register_lobby(OBJ(This), h, lobby, flags);                                         \
   }
 
 /* The methods of the peer and the server (the host of the players). */
@@ -462,6 +461,9 @@ HRESULT WINAPI DirectPlay8Create(const GUID FAR *iid, LPVOID FAR *out, LPUNKNOWN
   *out = NULL;
   if (outer)
     return CLASS_E_NOAGGREGATION;
+  if (dp_guid_equal(iid, &IID_IDirectPlay8Address) ||
+      dp_guid_equal(iid, &IID_IDirectPlay8AddressIP))
+    return DirectPlay8AddressCreate(iid, out, NULL);
   if (dp_guid_equal(iid, &IID_IDirectPlay8ThreadPool)) {
     tp_obj *t = (tp_obj *)calloc(1, sizeof(*t));
     if (!t)

@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../include/dplobby8.h"
 #include "dp8_int.h"
 
 /* The defaults of the enumeration (DPN_SP_CAPS). */
@@ -812,8 +813,49 @@ static int deliver(dp8_obj *o, dp8_ev *e) {
 }
 
 /* Gives the handler the waiting messages of o, one at a time. */
+/* Tells the registered lobby (RegisterLobby) the status of the
+ * session. */
+static void lobby_status(dp8_obj *o, DWORD status) {
+  if (o->lobby)
+    IDirectPlay8LobbiedApplication_UpdateStatus(o->lobby, o->lobby_conn, status, 0);
+}
+
+/* Gives the lobby status that a message causes, or 0. */
+static DWORD lobby_status_of(const dp8_ev *e) {
+  if (e->type == DPN_MSGID_CONNECT_COMPLETE)
+    return SUCCEEDED(e->hr) ? DPLSESSION_CONNECTED : DPLSESSION_COULDNOTCONNECT;
+  if (e->type == DPN_MSGID_TERMINATE_SESSION)
+    return DPLSESSION_TERMINATED;
+  return 0;
+}
+
+HRESULT dp8_register_lobby(dp8_obj *o, DPNHANDLE h, IDirectPlay8LobbiedApplication *lobby,
+                           DWORD flags) {
+  if (flags != DPNLOBBY_REGISTER && flags != DPNLOBBY_UNREGISTER)
+    return DPNERR_INVALIDFLAGS;
+  if (flags == DPNLOBBY_REGISTER && !lobby)
+    return DPNERR_INVALIDPOINTER;
+  if (o->state == DP8_NEW)
+    return DPNERR_UNINITIALIZED;
+  dp_enter();
+  if (flags == DPNLOBBY_REGISTER) {
+    if (o->lobby)
+      return dp_leave(DPNERR_ALREADYREGISTERED);
+    IDirectPlay8LobbiedApplication_AddRef(lobby);
+    o->lobby = lobby;
+    o->lobby_conn = h;
+  } else {
+    if (!o->lobby)
+      return dp_leave(DPNERR_NOTREADY);
+    IDirectPlay8LobbiedApplication_Release(o->lobby);
+    o->lobby = NULL;
+  }
+  return dp_leave(DPN_OK);
+}
+
 void dp8_dispatch(dp8_obj *o) {
   dp8_ev *e;
+  DWORD status;
   if (o->dispatching || !o->handler)
     return;
   o->dispatching = 1;
@@ -821,10 +863,13 @@ void dp8_dispatch(dp8_obj *o) {
     o->head = e->next;
     if (!o->head)
       o->tail = NULL;
+    status = lobby_status_of(e);
     if (deliver(o, e))
       free(e); /* the program keeps the block */
     else
       ev_free(e);
+    if (status)
+      lobby_status(o, status);
   }
   o->dispatching = 0;
 }
@@ -941,9 +986,14 @@ HRESULT dp8_close(dp8_obj *o, DWORD flags) {
   if (in_session(o)) {
     post_destroy_all(o, DPNDESTROYPLAYERREASON_NORMAL, DPNDESTROYGROUPREASON_NORMAL);
     dp_close(o->dp);
+    lobby_status(o, DPLSESSION_DISCONNECTED);
   }
   /* The program receives the last messages before Close returns. */
   dp8_dispatch(o);
+  if (o->lobby) {
+    IDirectPlay8LobbiedApplication_Release(o->lobby);
+    o->lobby = NULL;
+  }
   obj_clear(o);
   o->dp->owner = NULL;
   o->dp->on_join = NULL;
@@ -1151,6 +1201,7 @@ HRESULT dp8_host(dp8_obj *o, const DPN_APPLICATION_DESC *desc, IDirectPlay8Addre
     dp_close(o->dp);
     o->state = DP8_IDLE;
   }
+  lobby_status(o, SUCCEEDED(hr) ? DPLSESSION_CONNECTED : DPLSESSION_COULDNOTCONNECT);
   return dp_leave(hr);
 }
 
