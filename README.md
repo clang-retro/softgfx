@@ -2,26 +2,24 @@
 
 [![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
 
-softgfx is a clean-room implementation of the graphics APIs of old PC
-games: WinG, DirectDraw, Direct3D (immediate mode up to Direct3D 9, and
-retained mode),
-DirectInput, DirectSound, DirectMusic, DirectPlay (with DirectPlay Voice), Glide 2.x, Direct2D,
-DirectWrite and WIC (BMP and PNG). It operates on Linux and other Unix systems, Mac OS X,
-Windows 3.x and 32-bit DOS. Each API is a separate static library, so a
-program links only the APIs that it uses. Direct3D and Glide draw
-with [softgl](https://github.com/clang-retro/softgl).
+softgfx is a clean-room implementation of the graphics, sound and input
+APIs of old PC games. It has WinG, DirectDraw, Direct3D, DirectInput,
+DirectSound, DirectMusic, DirectPlay, Glide 2.x, Direct2D, DirectWrite
+and WIC. It operates on Linux and other UNIX systems, Mac OS X,
+Windows 3.x and 32-bit DOS. Each API is a separate library, so a program
+links only the APIs that it uses. Direct3D and Glide draw with
+[softgl](https://github.com/clang-retro/softgl).
 
-## Quick start
+## Get started
 
-    git clone https://github.com/clang-retro/softgl ../softgl
-    make -C ../softgl NURBS=0
-    make check
-    make examples
-    build/examples/d3dcube
+- [Quick start](docs/quick-start.md)
+- [Using the libraries](docs/using.md)
 
 ## Documentation
 
-Refer to [docs/index.md](docs/index.md).
+- [All documentation](docs/index.md)
+- [Supported platforms](docs/platforms.md)
+- [Tests](docs/tests.md)
 
 ## License
 
